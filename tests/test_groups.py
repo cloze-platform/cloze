@@ -250,3 +250,30 @@ def test_home_shows_the_groups_line_escaped(setup, login_as, v2):
 
     assert "Start &lt;b&gt;here&lt;/b&gt;" in page
     assert page.index("Warm-up") < page.index("Characters")
+
+
+def test_a_participant_moved_to_another_researcher_keeps_the_names_they_had(app, make_user, login_as, v2):
+    """Group names and lines are read live only from the participant's own
+    researcher's flows (as greetings, casts and guides are). The old
+    researcher's later edits don't reach someone who has moved."""
+    a, b = make_user("a", role="provider"), make_user("b", role="provider")
+    pt = make_user("pt")
+    _db.session.add(ProviderPatient(provider_id=a.id, patient_id=pt.id))
+    model = Model(name="m", provider="local", model_identifier="m")
+    _db.session.add(model)
+    flow = StudyFlow(provider_id=a.id, name="Flow", flow_type="phased")
+    _db.session.add(flow)
+    _db.session.flush()
+    week = FlowPhase(flow_id=flow.id, name="Week 1", order_index=0, start_day=0, end_day=30)
+    _db.session.add(week)
+    _db.session.flush()
+    _db.session.add(FlowChat(phase_id=week.id, title="C", model_id=model.id))
+    _db.session.commit()
+    assert login_as(a).post(f"/api/provider/flows/{flow.id}/enroll", json={"patient_ids": [pt.id]}).status_code == 200
+    assert participant_nav.build(pt).groups[0].name == "Week 1"
+
+    ProviderPatient.query.filter_by(patient_id=pt.id).one().provider_id = b.id
+    week.name, week.description = "Renamed by A", "A's card line"
+    _db.session.commit()
+    group = participant_nav.build(pt).groups[0]
+    assert group.name != "Renamed by A" and group.blurb != "A's card line"

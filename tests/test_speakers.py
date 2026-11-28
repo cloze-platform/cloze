@@ -62,6 +62,25 @@ def test_a_longer_name_wins_over_its_prefix():
     assert parts("Starla: hi\nStar: hey", cast=[STAR, starla]) == [("Starla", "hi"), ("Star", "hey")]
 
 
+@pytest.mark.parametrize("name, line", [
+    ("Sky", "ſky: hi"),            # a long s matches s when case is ignored
+    ("Sky", "SKY: hi"),
+    ("Ilgin", "İlgin: hi"),       # Turkish dotted capital I
+    ("Işık", "IŞIK: hi"),         # dotless i written in capitals
+])
+def test_every_spelling_the_pattern_accepts_maps_back_to_its_speaker(name, line):
+    speaker = Speaker(name=name)
+    assert parts(line, cast=[speaker, STAR]) == [(name, "hi")]
+
+
+def test_long_runs_of_spaces_are_quick():
+    import time
+    started = time.monotonic()
+    for text in (" " * 20_000 + "x", "Sky" + " " * 20_000 + "x", "**" + " " * 20_000, "Sky:" + " " * 20_000):
+        parts(text)
+    assert time.monotonic() - started < 0.5
+
+
 # ── The researcher's API ───────────────────────────────────────
 
 @pytest.fixture
@@ -339,3 +358,45 @@ def test_a_saved_line_keeps_who_said_it(enrolled, login_as):
     assert '<span class="font-semibold text-p-ink-2">Sky</span>' in page
     panel = c.get(f"/exercise/{enrolled['conv'].id}").get_data(as_text=True)
     assert "Sky · Meet Sky and Star" in panel
+
+
+def test_a_reply_that_cant_be_split_still_shows(enrolled, login_as, monkeypatch):
+    """Whatever a model writes, the chat keeps working: a reply the parser
+    can't handle shows whole."""
+    import llm_chat.services.speakers as speakers_service
+
+    def broken(*args, **kwargs):
+        raise KeyError("unexpected")
+
+    c = login_as(enrolled["patient"])
+    monkeypatch.setattr(speakers_service, "split_reply", broken)
+    body = send(c, enrolled["conv"]).get_json()
+    assert body["response"].startswith("Star: Welcome back.") and "parts" not in body
+    page = c.get(f"/exercise/{enrolled['conv'].id}")
+    assert page.status_code == 200 and "I&#39;m practising too." in page.get_data(as_text=True)
+
+
+def test_speaker_views_are_built_once_per_page(enrolled, login_as):
+    """The page doesn't look up the participant's researcher again for each
+    reply (it did, about twice per reply)."""
+    from sqlalchemy import event
+
+    conv = enrolled["conv"]
+    for i in range(12):
+        _db.session.add(Message(conversation_id=conv.id, role="user", content=f"hi {i}", timestamp=1000 + 2 * i))
+        _db.session.add(Message(conversation_id=conv.id, role="assistant", content="Star: a\nSky: b",
+                                timestamp=1001 + 2 * i))
+    _db.session.commit()
+    c = login_as(enrolled["patient"])
+    statements = []
+
+    def record(conn, cursor, statement, params, context, executemany):
+        statements.append(statement)
+
+    event.listen(_db.engine, "before_cursor_execute", record)
+    try:
+        assert c.get(f"/exercise/{enrolled['conv'].id}").status_code == 200
+    finally:
+        event.remove(_db.engine, "before_cursor_execute", record)
+    # 12 replies: 2 lookups now; it was 15.
+    assert sum("provider_patients" in st for st in statements) <= 3

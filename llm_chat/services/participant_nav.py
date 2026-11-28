@@ -328,7 +328,7 @@ def build(user, now=None):
         if c.window_id and c.template_id:
             by_exercise.setdefault((c.window_id, c.template_id), c)
 
-    layout = _flow_layout(user.id, windows)
+    layout = _flow_layout(user.id, windows, provider_id)
     groups = {w.id: Group(window=w, status=w.compute_status(now), **_group_placement(w, layout))
               for w in windows}
     for t in templates:
@@ -351,12 +351,19 @@ class _FlowLayout:
     joined: dict       # flow id: when the participant enrolled
 
 
-def _flow_layout(user_id, windows):
-    """The study flows and phases behind these windows, in three queries."""
+def _flow_layout(user_id, windows, provider_id):
+    """The study flows and phases behind these windows, in three queries.
+    Only the participant's own researcher's flows count, as with greetings,
+    casts and guides: a window from another researcher's flow keeps the
+    labels it was made with."""
     flow_ids = {w.flow_id for w in windows if w.flow_id}
+    if not flow_ids or provider_id is None:
+        return _FlowLayout({}, {}, {}, {})
+    flows = {f.id: f for f in StudyFlow.query.filter(StudyFlow.id.in_(flow_ids),
+                                                     StudyFlow.provider_id == provider_id)}
+    flow_ids = set(flows)
     if not flow_ids:
         return _FlowLayout({}, {}, {}, {})
-    flows = {f.id: f for f in StudyFlow.query.filter(StudyFlow.id.in_(flow_ids))}
     phases = {p.id: p for p in FlowPhase.query.filter(FlowPhase.flow_id.in_(flow_ids))}
     counts = {}
     for p in phases.values():
@@ -440,11 +447,14 @@ def safety_plan_state(patient_id, provider_id, settings=None):
     return SafetyPlanState(required=True, state=state, sections_done=sections_done)
 
 
-def notebook_entries(user_id, limit=50):
+def notebook_entries(user_id, limit=50, conversation_id=None):
     """The participant's saved lines, newest first, each with the title of the
-    conversation it came from: [(SavedSelection, title)]. limit=None for all."""
-    query = (SavedSelection.query.filter_by(user_id=user_id)
-             .order_by(SavedSelection.created_at.desc(), SavedSelection.id.desc()))
+    conversation it came from: [(SavedSelection, title)]. limit=None for all;
+    conversation_id for one conversation's lines."""
+    query = SavedSelection.query.filter_by(user_id=user_id)
+    if conversation_id is not None:
+        query = query.filter_by(conversation_id=conversation_id)
+    query = query.order_by(SavedSelection.created_at.desc(), SavedSelection.id.desc())
     selections = (query.limit(limit) if limit else query).all()
     ids = {s.conversation_id for s in selections}
     titles = dict(db.session.query(Conversation.id, Conversation.title).filter(Conversation.id.in_(ids)).all()) if ids else {}

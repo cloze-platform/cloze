@@ -109,11 +109,12 @@ def apply_chat_fields(chat, data):
         raise ValueError("Write this chat's Need help?, or use your default from Settings.")
 
 
-def for_chat(template, participant, has_guide):
+def for_chat(template, participant, has_guide, provider_id=None):
     """What a participant's chat shows under Need help?, or None for no button.
     Only a chat from the participant's own researcher counts, as with
     greetings, casts and guides."""
-    provider_id = get_provider_id_for_patient(participant.id)
+    if provider_id is None:
+        provider_id = get_provider_id_for_patient(participant.id)
     chat = template.flow_chat if template is not None else None
     if chat is not None and chat.phase.flow.provider_id != provider_id:
         chat = None

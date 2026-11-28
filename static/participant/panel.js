@@ -62,7 +62,14 @@
     sync();
   }
 
-  function open(name, focus) {
+  function visible(el) { return el && document.contains(el) && el.offsetParent !== null; }
+
+  function open(name, focus, from) {
+    // Remember what opened it, to return focus there on close: the opener
+    // clicked, or else (Need help?, opening at the start) where focus was.
+    var active = document.activeElement;
+    if (from) lastOpener = from;
+    else if (!isOpen() && active && active !== document.body && !panel.contains(active)) lastOpener = active;
     show(name || current);
     panel.classList.remove("hidden");
     panel.classList.add("flex");
@@ -82,15 +89,20 @@
     document.body.style.overflow = "";
     if (wide.matches) remember(OPEN_KEY, "closed");
     sync();
-    if (returnFocus && lastOpener) lastOpener.focus();
+    if (!returnFocus) return;
+    var to = visible(lastOpener) ? lastOpener
+      : openers.filter(visible).sort(function (a, b) {
+          return (b.getAttribute("data-panel-open") === current) - (a.getAttribute("data-panel-open") === current);
+        })[0];
+    if (to) to.focus();
   }
 
   openers.forEach(function (opener) {
     opener.addEventListener("click", function (event) {
       event.preventDefault();
-      lastOpener = opener;
       var name = opener.getAttribute("data-panel-open");
-      isOpen() && current === name ? close(false) : open(name, !wide.matches);
+      if (isOpen() && current === name) { lastOpener = opener; close(false); }
+      else open(name, !wide.matches, opener);
     });
   });
 
@@ -125,7 +137,8 @@
   var seenKey = startGuide ? "cloze.guideSeen." + startGuide : null;
   if (seenKey && !recall(seenKey)) {
     remember(seenKey, "1");
-    open("guide", false);
+    // On a phone it's a sheet over the chat, so focus goes into it.
+    open("guide", !wide.matches);
   } else if (wide.matches && recall(OPEN_KEY) === "open") {
     open(recall(TAB_KEY), false);
   } else {

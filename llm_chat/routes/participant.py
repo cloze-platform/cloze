@@ -24,7 +24,7 @@ from ..models import Message, SafetyPlan, SavedSelection
 from ..services import participant_nav
 from ..services import notebook as notebook_layout
 from ..services.greeting import greeting_for
-from ..services.speakers import cast_for_template, reply_parts
+from ..services.speakers import cast_for_template, reply_parts, speaker_views
 from ..services.guides import guide_for_template
 from ..services import need_help as need_help_content
 from ..services.safety_info import DEFAULT_AGREEMENT, bold, safety_info
@@ -148,11 +148,14 @@ def _render_exercise(nav, ex, messages):
     later = ex.group.exercises[ex.group.exercises.index(ex) + 1:]
     next_ex = next((e for e in later if e.state != participant_nav.FINISHED and not nav.locked(e)), None)
     # In a chat with a cast, each reply shows as the parts its speakers say.
-    cast, main = cast_for_template(ex.template, current_user)
-    parts = {m.id: reply_parts(m.content, cast, main, current_user)
+    provider_id = nav.provider_id
+    cast, main = cast_for_template(ex.template, current_user, provider_id)
+    views = speaker_views(cast, current_user) if cast else {}
+    parts = {m.id: reply_parts(m.content, cast, main, current_user, views)
              for m in messages if m.role == "assistant"} if cast else {}
-    guide, open_guide, _ = guide_for_template(ex.template, current_user)
-    help_box = need_help_content.for_chat(ex.template, current_user, has_guide=guide is not None) if state == "open" else None
+    guide, open_guide, _ = guide_for_template(ex.template, current_user, provider_id)
+    help_box = (need_help_content.for_chat(ex.template, current_user, guide is not None, provider_id)
+                if state == "open" else None)
     return render_page(
         "participant/exercise.html", nav, current="exercise", current_exercise=ex.id,
         phone_bar=False, exercise=ex, group=ex.group, messages=messages, state=state, next_exercise=next_ex,
@@ -161,8 +164,9 @@ def _render_exercise(nav, ex, messages):
         greeting=greeting_for(ex.id, current_user) if not messages else None,
         safety=safety_info(nav.provider_id) if state == "agree" else None, default_agreement=DEFAULT_AGREEMENT,
         # The panel's Notebook: this exercise's page only.
-        notebook=([(s, ex.title) for s, _ in participant_nav.notebook_entries(current_user.id, limit=None)
-                   if ex.conversation_id and s.conversation_id == ex.conversation_id]
+        notebook=(([(s, ex.title) for s, _ in participant_nav.notebook_entries(
+                      current_user.id, limit=None, conversation_id=ex.conversation_id)]
+                   if ex.conversation_id else [])
                   if nav.can_save else None),
     )
 

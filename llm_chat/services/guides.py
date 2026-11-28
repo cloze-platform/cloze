@@ -156,14 +156,16 @@ def apply_chat_guide_fields(chat, data, researcher):
             setattr(chat, key, data[key])
 
 
-def guide_for_template(template, participant):
+def guide_for_template(template, participant, provider_id=None):
     """(Guide, opens_on_start, to_model) for a participant's chat, or
     (None, False, False). Read live, under the same rule as greetings, casts
-    and media: only a chat from the participant's own researcher counts."""
+    and media: only a chat from the participant's own researcher counts.
+    Pass provider_id when the page already knows the participant's researcher."""
     chat = template.flow_chat if template is not None else None
     if chat is None or not chat.guide_id:
         return None, False, False
-    provider_id = get_provider_id_for_patient(participant.id)
+    if provider_id is None:
+        provider_id = get_provider_id_for_patient(participant.id)
     if chat.phase.flow.provider_id != provider_id:
         return None, False, False
     guide = db.session.get(Guide, chat.guide_id)

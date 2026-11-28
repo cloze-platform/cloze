@@ -19,6 +19,7 @@ The rule (stage 2 plan, decision 5):
   the middle of a line) stays inside the current part.
 """
 import json
+import logging
 import re
 from dataclasses import dataclass
 
@@ -28,6 +29,7 @@ from ..models import MediaAsset, Speaker
 from ..utils.settings_resolution import get_provider_id_for_patient
 
 CAST_LIMIT = 10
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -37,23 +39,31 @@ class Part:
 
 
 def _name_pattern(cast):
-    names = sorted({s.name for s in cast if s.name}, key=len, reverse=True)
-    if not names:
-        return None
-    alternatives = "|".join(re.escape(n) for n in names)
+    """(pattern, {group: speaker}) for the cast's names, or (None, {}).
+
+    Each name is its own group, so a match maps straight back to its speaker:
+    with IGNORECASE, "ſky" matches "Sky" and "İlgin" matches "Ilgin", and
+    lowercasing the matched text wouldn't find them again. The spaces around
+    the optional ** are written so that a long run of spaces is matched in
+    linear time."""
+    speakers = sorted({s.name: s for s in cast if s.name}.values(), key=lambda s: len(s.name), reverse=True)
+    if not speakers:
+        return None, {}
+    groups = {f"s{i}": sp for i, sp in enumerate(speakers)}
+    alternatives = "|".join(f"(?P<{g}>{re.escape(sp.name)})" for g, sp in groups.items())
     # "Sky:", "**Sky:**", "**Sky**:", with optional spaces; the name is then
     # followed by a colon, so "Skyler:" isn't "Sky".
-    return re.compile(r"^[ \t]*(?:\*\*)?[ \t]*(?P<name>" + alternatives + r")[ \t]*(?:\*\*)?[ \t]*:[ \t]*(?:\*\*)?[ \t]?",
-                      re.IGNORECASE)
+    pattern = re.compile(r"^[ \t]*(?:\*\*[ \t]*)?(?:" + alternatives + r")[ \t]*(?:\*\*[ \t]*)?:[ \t]*(?:\*\*)?[ \t]?",
+                         re.IGNORECASE)
+    return pattern, groups
 
 
 def split_reply(text, cast, main=None):
     """[Part] for a reply. With no cast, the whole reply as one unnamed part."""
     text = text or ""
-    pattern = _name_pattern(cast or [])
+    pattern, groups = _name_pattern(cast or [])
     if pattern is None:
         return [Part(None, text)]
-    by_name = {s.name.lower(): s for s in cast}
 
     parts, speaker, lines = [], main, []
 
@@ -69,7 +79,7 @@ def split_reply(text, cast, main=None):
         match = pattern.match(line)
         if match:
             flush()
-            speaker, lines = by_name[match.group("name").lower()], []
+            speaker, lines = groups[match.lastgroup], []
             rest = line[match.end():]
             if rest.strip():
                 lines.append(rest)
@@ -81,15 +91,17 @@ def split_reply(text, cast, main=None):
 
 # ── A chat's cast, read live ──────────────────────────────────
 
-def cast_for_template(template, participant):
+def cast_for_template(template, participant, provider_id=None):
     """(cast, main) for a participant's chat template: the study-design chat's
     speakers in its order, and its main speaker. ([], None) when the chat has
     no cast, or it belongs to a researcher other than the participant's own
-    (the same rule as greetings and media)."""
+    (the same rule as greetings and media). Pass provider_id when the page
+    already knows the participant's researcher."""
     chat = template.flow_chat if template is not None else None
     if chat is None or not chat.cast_ids:
         return [], None
-    provider_id = get_provider_id_for_patient(participant.id)
+    if provider_id is None:
+        provider_id = get_provider_id_for_patient(participant.id)
     if chat.phase.flow.provider_id != provider_id:
         return [], None
     ids = chat.cast_ids
@@ -107,9 +119,20 @@ def speaker_view(speaker, participant, initial=None):
     return {
         "name": speaker.name,
         "role": speaker.role or "",
-        "image_url": picture.url if picture is not None and access.can_view(participant, picture) else None,
+        "image_url": _avatar_url(picture) if picture is not None and access.can_view(participant, picture) else None,
         "initial": initial or speaker.name[:1].upper(),
     }
+
+
+def _avatar_url(picture):
+    # Avatars are small: the library's thumbnail is enough when there is one.
+    return f"{picture.url}?r=thumb" if picture.rendition("thumb") is not None else picture.url
+
+
+def speaker_views(cast, participant):
+    """{speaker id: speaker_view} for a cast, built once per page."""
+    initials = _initials(cast)
+    return {s.id: speaker_view(s, participant, initials.get(s.id)) for s in cast}
 
 
 def _initials(cast):
@@ -118,22 +141,23 @@ def _initials(cast):
             for s in cast}
 
 
-def reply_parts(text, cast, main, participant):
+def reply_parts(text, cast, main, participant, views=None):
     """[{speaker: view or None, text}] for a reply, or None when the chat has
-    no cast (the page then shows the reply as it always has)."""
+    no cast (the page then shows the reply as it always has). views is
+    speaker_views(cast, participant), passed in when a page shows many
+    replies. A reply that can't be split also shows whole: a page must never
+    fail because of what a model wrote."""
     if not cast:
         return None
-    views = {}
-    initials = _initials(cast)
-    parts = []
-    for part in split_reply(text, cast, main):
-        view = None
-        if part.speaker is not None:
-            if part.speaker.id not in views:
-                views[part.speaker.id] = speaker_view(part.speaker, participant, initials.get(part.speaker.id))
-            view = views[part.speaker.id]
-        parts.append({"speaker": view, "text": part.text})
-    return parts
+    if views is None:
+        views = speaker_views(cast, participant)
+    try:
+        split = split_reply(text, cast, main)
+    except Exception:
+        log.exception("Couldn't split a reply by speaker; showing it whole.")
+        return None
+    return [{"speaker": views.get(p.speaker.id) if p.speaker is not None else None, "text": p.text}
+            for p in split]
 
 
 # ── Researcher input ──────────────────────────────────────────
