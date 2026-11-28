@@ -734,7 +734,7 @@ def get_flow(flow_id):
     """Get a single flow with full detail."""
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     result = flow.to_dict()
     result['enrollments'] = [e.to_dict() for e in flow.enrollments]
@@ -747,7 +747,7 @@ def update_flow(flow_id):
     """Update flow metadata."""
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
     if 'name' in data:
@@ -769,7 +769,7 @@ def delete_flow(flow_id):
     """Delete a flow (only if no patients are enrolled)."""
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
     # Deletion stays blocked once anyone has ever been enrolled, withdrawn
     # participants included. Their windows carry a flow_id FK to this row and
     # their reports resolve through the enrollment, so deleting the flow would
@@ -815,7 +815,7 @@ def create_phase(flow_id):
     they can't have more."""
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
     if flow.flow_type == 'recurring':
         return jsonify({'error': 'A recurring flow repeats one group; it can\'t have more.'}), 400
 
@@ -856,7 +856,7 @@ def update_phase(phase_id):
     """Update a phase: its name, the line on its card, and its days."""
     phase = db.get_or_404(FlowPhase, phase_id)
     if phase.flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
     try:
@@ -883,7 +883,7 @@ def reorder_phases(flow_id):
     of the flow exactly once. Participants' menus follow at once."""
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     ids = (request.json or {}).get('phase_ids')
     current = sorted(p.id for p in flow.phases)
@@ -906,7 +906,7 @@ def delete_phase(phase_id):
     """Delete a phase and its chats."""
     phase = db.get_or_404(FlowPhase, phase_id)
     if phase.flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     _unlink_templates([c.id for c in phase.chats])
     # Participants' windows generated from this phase stay (they're their
@@ -941,7 +941,7 @@ def create_flow_chat(phase_id):
     """Add a chat to a phase."""
     phase = db.get_or_404(FlowPhase, phase_id)
     if phase.flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
     model_id = _existing_model_id(data.get('model_id'))
@@ -995,7 +995,7 @@ def update_flow_chat(chat_id):
     """Update a chat."""
     chat = db.get_or_404(FlowChat, chat_id)
     if chat.phase.flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
     if 'model_id' in data:
@@ -1034,7 +1034,7 @@ def delete_flow_chat(chat_id):
     """Delete a chat from a phase."""
     chat = db.get_or_404(FlowChat, chat_id)
     if chat.phase.flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     _unlink_templates([chat.id])
     db.session.delete(chat)
@@ -1053,7 +1053,7 @@ def enroll_patients(flow_id):
     """Enroll patients in a flow. Generates ChatWindows and ChatTemplates."""
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     # Always-available flows may be enrolled into before any chats exist — the
     # roster is built first and chats are added later, at which point
@@ -1241,7 +1241,7 @@ def unenroll_patient(flow_id, patient_id):
     """
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
     if not current_user.can_access_patient(patient_id):
         abort(403)
 
@@ -1293,7 +1293,7 @@ def get_enrollments(flow_id):
     """Get all enrollments for a flow with progress info."""
     flow = db.get_or_404(StudyFlow, flow_id)
     if flow.provider_id != current_user.id:
-        abort(403)
+        abort(404)   # another researcher's: as if it didn't exist
 
     enrollments = FlowEnrollment.query.filter_by(flow_id=flow_id).all()
     result = []

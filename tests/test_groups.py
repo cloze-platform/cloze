@@ -144,10 +144,10 @@ def test_reordering_needs_every_group_once(setup, login_as, make_ids):
 def test_another_researchers_groups_are_off_limits(setup, login_as):
     flow = make_flow(setup, phases=("A", "B"))
     c = login_as(setup["other_provider"])
-    assert c.post(f"/api/provider/flows/{flow.id}/phases", json={"name": "Mine"}).status_code == 403
-    assert c.put(f"/api/provider/phases/{flow.phases[0].id}", json={"description": "Mine"}).status_code == 403
+    assert c.post(f"/api/provider/flows/{flow.id}/phases", json={"name": "Mine"}).status_code == 404
+    assert c.put(f"/api/provider/phases/{flow.phases[0].id}", json={"description": "Mine"}).status_code == 404
     ids = [p.id for p in flow.phases][::-1]
-    assert c.put(f"/api/provider/flows/{flow.id}/phase-order", json={"phase_ids": ids}).status_code == 403
+    assert c.put(f"/api/provider/flows/{flow.id}/phase-order", json={"phase_ids": ids}).status_code == 404
     assert [p.name for p in StudyFlow.query.get(flow.id).phases] == ["A", "B"]
 
 

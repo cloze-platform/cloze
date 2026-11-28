@@ -276,7 +276,7 @@ def test_unenroll_rejects_another_providers_flow(
     intruder = make_user("other-prov", role="provider")
     resp = login_as(intruder).delete(f"/api/provider/flows/{flow.id}/enroll/{patient.id}", headers=JSON_HEADERS)
 
-    assert resp.status_code == 403
+    assert resp.status_code == 404   # another researcher's flow is as if it didn't exist
 
 
 def test_unenroll_matches_legacy_windows_by_flow_name(
