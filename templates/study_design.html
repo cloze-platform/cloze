@@ -1157,6 +1157,11 @@
     statusEl.textContent = 'Saved';
     statusEl.classList.remove('text-red-500');
     statusEl.classList.add('text-emerald-600');
+    // Which chats use each guide may have changed (Remove guide says so).
+    if ('guide_id' in payload) {
+      var fresh = await fetch('/api/provider/guides').then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
+      if (fresh && fresh.guides) { guides = fresh.guides; renderGuideList(); }
+    }
     setTimeout(function() {
       renderPhases();
     }, 600);

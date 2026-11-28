@@ -414,8 +414,10 @@ def send_message(conversation_id):
 
     system_prompt = conversation.system_prompt_content
     # The chat's guide, after the composed prompt, only if the team chose to
-    # give it to the model (services/guides.py). The stored prompt is unchanged.
-    if conversation.template_id:
+    # give it to the model (services/guides.py), and only on the participant
+    # page that shows guides (v2): the model is told the participant can read
+    # it. The stored prompt is unchanged.
+    if conversation.template_id and uses_v2():
         system_prompt = with_guide(system_prompt, db.session.get(ChatTemplate, conversation.template_id),
                                    conversation.user)
 

@@ -15,8 +15,11 @@ function escapeHtml(s) {
 // HTML, and providers view the same replies. Render Markdown, then keep only
 // the tags Markdown itself produces. No images (a URL can carry conversation
 // text off-site) and no class or style attributes (Tailwind would let a reply
-// restyle the page). Without marked and DOMPurify (both loaded by
-// _markdown_scripts.html), fall back to escaped plain text, never raw HTML.
+// restyle the page), and no data-* or aria-* attributes (the page's scripts
+// find their buttons by data-* attributes, so a reply could otherwise make
+// one; DOMPurify allows both by default). Without marked and DOMPurify (both
+// loaded by _markdown_scripts.html), fall back to escaped plain text, never
+// raw HTML.
 var MARKDOWN_ALLOWED_TAGS = ['p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'strong', 'em', 'del', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a',
   'table', 'thead', 'tbody', 'tr', 'th', 'td'];
@@ -29,6 +32,8 @@ function renderMarkdown(text) {
     return DOMPurify.sanitize(marked.parse(text || ''), {
       ALLOWED_TAGS: MARKDOWN_ALLOWED_TAGS,
       ALLOWED_ATTR: MARKDOWN_ALLOWED_ATTR,
+      ALLOW_DATA_ATTR: false,
+      ALLOW_ARIA_ATTR: false,
     });
   } catch (e) {
     console.error('Markdown rendering failed:', e);
@@ -52,6 +57,8 @@ function renderGuideMarkdown(text) {
     var fragment = DOMPurify.sanitize(marked.parse(text || ''), {
       ALLOWED_TAGS: GUIDE_ALLOWED_TAGS,
       ALLOWED_ATTR: GUIDE_ALLOWED_ATTR,
+      ALLOW_DATA_ATTR: false,
+      ALLOW_ARIA_ATTR: false,
       RETURN_DOM_FRAGMENT: true,
     });
     fragment.querySelectorAll('img').forEach(function (img) {
