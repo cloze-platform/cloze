@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from ..extensions import db
 from ..models import Conversation, Message, SavedSelection
-from .speakers import cast_for_template, speaker_view
+from .speakers import cast_for_template, speaker_views
 
 OTHER_CHAPTER = "Other chats"
 
@@ -43,6 +43,10 @@ class Entry:
 
     @property
     def chat_url(self):
+        """The exercise, at this line's message; None for a chat that isn't
+        in the Exercises menu (it has no exercise page to go back to)."""
+        if self.page.exercise is None:
+            return None
         url = f"/exercise/{self.page.conversation_id}"
         return f"{url}#m-{self.message_id}" if self.message_id else url
 
@@ -92,16 +96,27 @@ class Notebook:
 
 
 def _message_ids(selection):
+    """The saved line's message ids. Lines saved before v0.6.0 have them as
+    strings ("123"), so ASCII digits count too."""
     try:
         ids = json.loads(selection.message_ids or "[]")
     except (TypeError, ValueError):
         return []
-    return [i for i in ids if isinstance(i, int) and not isinstance(i, bool)]
+    if not isinstance(ids, list):
+        return []
+    found = []
+    for i in ids:
+        if isinstance(i, int) and not isinstance(i, bool):
+            found.append(i)
+        elif isinstance(i, str) and i.isascii() and i.isdigit():
+            found.append(int(i))
+    return found
 
 
 def build(nav, user):
-    """The participant's notebook, by exercise. Three queries plus one cast
-    lookup per exercise that has a cast."""
+    """The participant's notebook, by exercise: three queries, plus each
+    exercise page's chat link and cast (a cast is read only when there is
+    one)."""
     selections = (SavedSelection.query.filter_by(user_id=user.id)
                   .order_by(SavedSelection.created_at, SavedSelection.id).all())
     if not selections:
@@ -129,8 +144,9 @@ def build(nav, user):
             if ex is not None:
                 order = (0, group_rank.get(ex.group.id, len(group_rank)), ex.group.exercises.index(ex), 0)
                 page = Page(s.conversation_id, ex.title, ex.group.name, ex, order=order)
-                cast, _ = cast_for_template(ex.template, user)
-                casts[s.conversation_id] = {sp.name.lower(): speaker_view(sp, user) for sp in cast}
+                cast, _ = cast_for_template(ex.template, user, nav.provider_id)
+                views = speaker_views(cast, user) if cast else {}
+                casts[s.conversation_id] = {sp.name.casefold(): views[sp.id] for sp in cast}
             else:
                 title = (conv.title if conv and conv.title else "A chat")
                 page = Page(s.conversation_id, title, OTHER_CHAPTER, None, order=(1, 0, 0, 0))
@@ -140,7 +156,7 @@ def build(nav, user):
         is_you = bool(ids) and all(roles[i][1] == "user" for i in ids)
         speaker = None
         if s.speaker_name:
-            speaker = casts.get(s.conversation_id, {}).get(s.speaker_name.lower()) or {
+            speaker = casts.get(s.conversation_id, {}).get(s.speaker_name.casefold()) or {
                 "name": s.speaker_name, "role": "", "image_url": None, "initial": s.speaker_name[:1].upper()}
         page.entries.append(Entry(selection=s, page=page, speaker=speaker, is_you=is_you and speaker is None,
                                   message_id=min(ids) if ids else None))

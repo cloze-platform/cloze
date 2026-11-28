@@ -63,13 +63,13 @@
       <div data-chips role="group" aria-label="Show" class="-mx-5 hidden gap-2 overflow-x-auto px-5 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
         {{ chip("all", "All") }}{{ chip("thoughts", "With my thoughts") }}
         {% for name in speakers %}{{ chip("speaker:" ~ name, name) }}{% endfor %}
-        {{ chip("week", "This week") }}
+        {{ chip("week", "Last 7 days") }}
       </div>
       <p data-result-count role="status" class="text-sm text-p-ink-3"></p>
       <ul data-results class="hidden flex-col gap-3" role="list"></ul>
     </div>
 
-    <div data-contents class="flex flex-col gap-7">
+    <div data-contents data-now="{{ nav.now }}" class="flex flex-col gap-7">
       {% for chapter, pages in book.chapters %}
         <section aria-labelledby="nb-ch-{{ loop.index }}" class="flex flex-col gap-3">
           <h2 id="nb-ch-{{ loop.index }}" class="text-base font-semibold text-p-ink-2">{{ chapter }}</h2>
