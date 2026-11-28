@@ -216,7 +216,7 @@
       <div class="flex flex-col gap-2">
         {% for b in need_help.buttons %}
           {% if b.kind == "send" %}
-            <button type="button" data-need-help-send="{{ b.value }}" class="min-h-11 rounded-xl bg-p-accent px-4 text-left text-[15px] font-semibold text-p-on-accent hover:bg-p-accent-hover">{{ b.label }}</button>
+            <button type="button" data-need-help-fill="{{ b.value }}" class="min-h-11 rounded-xl bg-p-accent px-4 text-left text-[15px] font-semibold text-p-on-accent hover:bg-p-accent-hover">{{ b.label }}</button>
           {% elif b.kind == "guide" %}
             <button type="button" data-need-help-guide class="min-h-11 rounded-xl border border-p-line-strong bg-p-surface px-4 text-left text-[15px] font-semibold text-p-ink hover:bg-p-raised">{{ b.label }}</button>
           {% else %}

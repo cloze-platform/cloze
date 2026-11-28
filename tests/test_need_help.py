@@ -176,7 +176,7 @@ def test_the_default_shows_in_the_reply_box(enrolled, login_as):
     assert "data-need-help-open" in html and 'id="need-help-dialog"' in html
     assert "participant/need-help.js" in html
     assert "Stuck?" in html and "Try the next step." in html and "Or ask Star." in html
-    assert 'data-need-help-send="Star, can you help me?"' in html
+    assert 'data-need-help-fill="Star, can you help me?"' in html
     assert 'href="mailto:team@example.org"' in html and 'rel="noopener noreferrer"' in html
     # The chat has no guide, so there's no guide button.
     assert "Read the guide" not in html and "data-need-help-guide" not in html
@@ -241,3 +241,26 @@ def test_what_the_team_writes_is_escaped(enrolled, login_as):
     html = page(login_as(enrolled["patient"]), enrolled["conv"])
     assert "<script>alert(1)</script>" not in html and "<img src=x" not in html
     assert "&lt;b&gt;Stuck&lt;/b&gt;" in html and "&lt;i&gt;Go&lt;/i&gt;" in html
+
+
+def test_send_buttons_fill_the_reply_box_rather_than_sending(enrolled, login_as):
+    """The participant reads what a button writes and sends it themselves
+    (static/participant/need-help.js); the page has no send-on-click."""
+    html = page(login_as(enrolled["patient"]), enrolled["conv"])
+    assert 'data-need-help-fill="Star, can you help me?"' in html and "data-need-help-send" not in html
+
+
+def test_unreadable_stored_content_shows_nothing_rather_than_failing(enrolled, login_as):
+    enrolled["chat"].need_help_mode = "custom"
+    enrolled["chat"].need_help = "{not json"
+    _db.session.commit()
+    assert "data-need-help-open" not in page(login_as(enrolled["patient"]), enrolled["conv"])
+    flow = login_as(enrolled["provider"]).get(f"/api/provider/flows/{enrolled['chat'].phase.flow.id}")
+    assert flow.status_code == 200 and flow.get_json()["phases"][0]["chats"][0]["need_help"] is None
+
+    enrolled["chat"].need_help = json.dumps({"message": "Hi.", "buttons": ["not a button", {"kind": "script"},
+                                                                         {"label": "Ok", "kind": "link",
+                                                                          "value": "https://example.org"}]})
+    _db.session.commit()
+    html = page(login_as(enrolled["patient"]), enrolled["conv"])
+    assert "Hi." in html and 'href="https://example.org"' in html and "not a button" not in html

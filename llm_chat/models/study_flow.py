@@ -142,8 +142,16 @@ class FlowChat(db.Model):
             'guide_opens_on_start': bool(self.guide_opens_on_start),
             'guide_to_model': bool(self.guide_to_model),
             'need_help_mode': self.need_help_mode or 'default',
-            'need_help': json.loads(self.need_help) if self.need_help else None,
+            'need_help': self._need_help_content(),
         }
+
+    def _need_help_content(self):
+        # Stored JSON; anything unreadable shows as nothing rather than a 500.
+        try:
+            value = json.loads(self.need_help) if self.need_help else None
+        except (TypeError, ValueError):
+            return None
+        return value if isinstance(value, dict) else None
 
     @property
     def cast_ids(self):

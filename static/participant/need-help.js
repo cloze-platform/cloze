@@ -1,10 +1,11 @@
 // Need help?: the study team's help with this exercise, in a dialog from the
-// reply box. Its buttons send a message ("Star, help"), open the chat's guide,
-// or go to a link. Get help now (help.js) is separate, for a crisis.
+// reply box. Its buttons fill in the reply box ("Star, can you help me?") for
+// the participant to read and send, open the chat's guide, or go to a link.
+// Nothing is sent for them, and what they'd already typed stays. Get help now
+// (help.js) is separate, for a crisis.
 (function () {
   var dialog = document.getElementById("need-help-dialog");
   if (!dialog || typeof dialog.showModal !== "function") return;
-  var form = document.getElementById("composer");
   var reply = document.getElementById("reply");
 
   // Capture, so this dialog is closed before another opens (Get help now, the
@@ -25,13 +26,16 @@
       if (window.ParticipantPanel) window.ParticipantPanel.open("guide");
       return;
     }
-    var send = event.target.closest("[data-need-help-send]");
-    if (send && form && reply) {
+    var fill = event.target.closest("[data-need-help-fill]");
+    if (fill && reply) {
       dialog.close();
-      reply.value = send.getAttribute("data-need-help-send");
-      reply.dispatchEvent(new Event("input", { bubbles: true }));
-      if (typeof form.requestSubmit === "function") form.requestSubmit();
-      else reply.focus();
+      var words = fill.getAttribute("data-need-help-fill");
+      var draft = reply.value.replace(/\s+$/, "");
+      reply.value = draft ? draft + "\n" + words : words;
+      reply.dispatchEvent(new Event("input", { bubbles: true }));   // the box grows to fit
+      reply.focus();
+      reply.setSelectionRange(reply.value.length, reply.value.length);
+      if (window.Cloze) Cloze.announce("Added to your reply. Read it, then send it when you're ready.");
     }
   }, true);
 })();
