@@ -17,6 +17,7 @@ from ..services.greeting import apply_greeting_fields
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
 from ..services import need_help
+from ..utils.prompt_access import checked_prompt_id
 
 provider_bp = Blueprint("provider", __name__, url_prefix="")
 
@@ -185,8 +186,13 @@ def provider_settings():
             settings = ProviderSettings(provider_id=current_user.id, patient_id=patient_id)
             db.session.add(settings)
 
+        try:
+            prompt_id = checked_prompt_id(current_user, data.get('system_prompt_id'), current=settings.system_prompt_id)
+        except ValueError as e:
+            db.session.rollback()
+            return jsonify({'error': str(e)}), 400
         settings.allowed_models = json.dumps(data.get('allowed_models', []))
-        settings.system_prompt_id = data.get('system_prompt_id')
+        settings.system_prompt_id = prompt_id
         settings.time_window_start = data.get('time_window_start')
         settings.time_window_end = data.get('time_window_end')
         settings.max_messages_per_day = data.get('max_messages_per_day')
@@ -942,14 +948,19 @@ def create_flow_chat(phase_id):
     if model_id is None:
         return jsonify({'error': NO_MODEL}), 400
     max_order = max([c.order_index for c in phase.chats], default=-1)
+    try:
+        prompt_id = checked_prompt_id(current_user, data.get('system_prompt_id'))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    can_set_custom_prompts = get_effective_setting('allow_custom_prompts', current_user.id, True)
 
     chat = FlowChat(
         phase_id=phase_id,
         title=data.get('title', 'New Chat').strip(),
         purpose=data.get('purpose'),
         model_id=model_id,
-        system_prompt_id=data.get('system_prompt_id'),
-        custom_system_prompt=data.get('custom_system_prompt'),
+        system_prompt_id=prompt_id,
+        custom_system_prompt=data.get('custom_system_prompt') if can_set_custom_prompts else None,
         max_messages=data.get('max_messages'),
         order_index=max_order + 1,
     )
@@ -992,6 +1003,14 @@ def update_flow_chat(chat_id):
         if model_id is None:
             return jsonify({'error': NO_MODEL}), 400
         data = {**data, 'model_id': model_id}
+    if 'system_prompt_id' in data:
+        try:
+            data = {**data, 'system_prompt_id': checked_prompt_id(current_user, data['system_prompt_id'],
+                                                                  current=chat.system_prompt_id)}
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
+    if 'custom_system_prompt' in data and not get_effective_setting('allow_custom_prompts', current_user.id, True):
+        data = {k: v for k, v in data.items() if k != 'custom_system_prompt'}
     for key in ('title', 'purpose', 'model_id', 'system_prompt_id',
                 'custom_system_prompt', 'max_messages', 'order_index'):
         if key in data:

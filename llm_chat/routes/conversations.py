@@ -19,6 +19,7 @@ from ..services.guides import with_guide
 from ..services import participant_nav
 from ..services.conversation_end import end as end_conversation, stamp_window_closed
 from ..utils.participant_ui import uses_v2
+from ..utils.prompt_access import prompts_for_provider
 from .participant import render_home as render_participant_home
 
 conv_bp = Blueprint("conversations", __name__, url_prefix="")
@@ -738,8 +739,6 @@ def get_system_prompts():
     Returns admin-created prompts (visible=True) plus the current
     provider's own prompts (if provider is logged in).
     """
-    from sqlalchemy import or_
-
     def _filter_by_allowed(prompts_list, flags_row, include_own=False):
         """Filter prompts by allowed_prompts. None/empty = no prompts (general only)."""
         if not flags_row:
@@ -754,12 +753,8 @@ def get_system_prompts():
         return []
 
     if current_user.is_provider():
-        prompts = SystemPrompt.query.filter(
-            SystemPrompt.visible == True,
-            or_(SystemPrompt.created_by == None, SystemPrompt.created_by == current_user.id)
-        ).all()
-        flags = ProviderFeatureFlags.query.filter_by(provider_id=current_user.id).first()
-        prompts = _filter_by_allowed(prompts, flags, include_own=True)
+        # The same list every save checks against (utils/prompt_access.py).
+        prompts = prompts_for_provider(current_user.id)
     elif current_user.is_patient():
         prompts = SystemPrompt.query.filter_by(visible=True).all()
         provider_id = get_provider_id_for_patient(current_user.id)

@@ -5,6 +5,7 @@ from flask_login import login_required, current_user
 from ..extensions import db
 from ..models import ChatWindow, ChatTemplate, User, Conversation, SafetyPlan, ProviderFeatureFlags
 from ..utils.settings_resolution import get_effective_setting
+from ..utils.prompt_access import checked_prompt_id
 from ..services import participant_nav
 
 window_bp = Blueprint("chat_windows", __name__, url_prefix="/api/windows")
@@ -163,8 +164,12 @@ def create_chat_window():
         if admin_allowed_models and tmpl_model_id not in admin_allowed_models:
             return jsonify({'error': f'Model {tmpl_model_id} is not permitted for this study'}), 403
 
-        # Fall back to provider default prompt if none specified
-        prompt_id = template_data.get('system_prompt_id')
+        # Only a prompt this researcher may use; else their default.
+        try:
+            prompt_id = checked_prompt_id(current_user, template_data.get('system_prompt_id'))
+        except ValueError as e:
+            db.session.rollback()
+            return jsonify({'error': str(e)}), 400
         if not prompt_id and flags and flags.default_system_prompt_id:
             prompt_id = flags.default_system_prompt_id
 
@@ -259,9 +264,15 @@ def update_chat_window(window_id):
             if 'custom_system_prompt' in template_data and can_set_custom_prompts:
                 template.custom_system_prompt = template_data['custom_system_prompt']
 
-            # Fall back to provider default prompt if none specified
+            # Only a prompt this researcher may use (an unchanged one stays);
+            # else their default.
             if 'system_prompt_id' in template_data or is_new:
-                prompt_id = template_data.get('system_prompt_id')
+                try:
+                    prompt_id = checked_prompt_id(current_user, template_data.get('system_prompt_id'),
+                                                  current=None if is_new else template.system_prompt_id)
+                except ValueError as e:
+                    db.session.rollback()
+                    return jsonify({'error': str(e)}), 400
                 if not prompt_id and flags and flags.default_system_prompt_id:
                     prompt_id = flags.default_system_prompt_id
                 template.system_prompt_id = prompt_id
@@ -313,14 +324,19 @@ def add_template_to_window(window_id):
 
     data = request.json or {}
     max_order = max([t.order_index for t in window.templates.all()], default=-1)
+    try:
+        prompt_id = checked_prompt_id(current_user, data.get('system_prompt_id'))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    can_set_custom_prompts = get_effective_setting('allow_custom_prompts', current_user.id, True)
 
     template = ChatTemplate(
         window_id=window_id,
         title=data.get('title', 'New Chat'),
         purpose=data.get('purpose'),
         model_id=data['model_id'],
-        system_prompt_id=data.get('system_prompt_id'),
-        custom_system_prompt=data.get('custom_system_prompt'),
+        system_prompt_id=prompt_id,
+        custom_system_prompt=data.get('custom_system_prompt') if can_set_custom_prompts else None,
         max_messages=data.get('max_messages'),
         order_index=max_order + 1,
     )
