@@ -220,6 +220,21 @@ def test_a_guide_can_open_when_the_chat_starts(enrolled, login_as):
     assert f'data-open-guide="{enrolled["conv"].template_id}"' in page(login_as(enrolled["patient"]), enrolled["conv"])
 
 
+def test_the_guide_waits_until_the_participant_can_reply(enrolled, login_as):
+    """Not over "Before you start": the safety information comes first, and
+    opening the guide there would also use up its first visit."""
+    enrolled["chat"].guide_opens_on_start = True
+    enrolled["conv"].consent_provided = False
+    _db.session.commit()
+    client = login_as(enrolled["patient"])
+    html = page(client, enrolled["conv"])
+    assert "Before you start" in html and 'data-panel-open="guide"' in html
+    assert "data-open-guide" not in html
+    enrolled["conv"].consent_provided = True
+    _db.session.commit()
+    assert "data-open-guide" in page(client, enrolled["conv"])
+
+
 def test_with_saving_off_the_panel_holds_only_the_guide(enrolled, login_as):
     _db.session.add(AdminSettings(setting_name="users_can_save_selections", setting_value="false"))
     _db.session.commit()

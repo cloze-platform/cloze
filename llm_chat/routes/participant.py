@@ -159,7 +159,10 @@ def _render_exercise(nav, ex, messages):
     return render_page(
         "participant/exercise.html", nav, current="exercise", current_exercise=ex.id,
         phone_bar=False, exercise=ex, group=ex.group, messages=messages, state=state, next_exercise=next_ex,
-        reply_parts=parts, writer=main.name if main else None, guide=guide, open_guide=open_guide,
+        reply_parts=parts, writer=main.name if main else None, guide=guide,
+        # "Open it when the chat starts" waits until the participant can reply:
+        # never over "Before you start", whose safety information comes first.
+        open_guide=open_guide and state == "open",
         need_help=help_box,
         greeting=greeting_for(ex.id, current_user) if not messages else None,
         safety=safety_info(nav.provider_id) if state == "agree" else None, default_agreement=DEFAULT_AGREEMENT,
