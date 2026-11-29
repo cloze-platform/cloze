@@ -6,6 +6,67 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+## [0.7.0] - Unreleased
+
+The second stage of the participant redesign: groups, speakers, guides, Need help? and a notebook organised by exercise. Researchers set each one up on today's Study Design and Settings pages. This release also closes older gaps in who can see and use system prompts. **The new participant interface is still opt-in** (`participant_ui = v2`), and today's participant pages change only where noted below.
+
+### Upgrade
+1. **Back up the database.**
+2. **Run `python migrate_schema.py --apply` before starting this version.** The new code reads the new columns, so it can't run on the old schema. Run it without `--apply` first to see what it will do. The migration:
+   - adds columns:
+     - `flow_phases.description`;
+     - `flow_chats.speaker_ids`, `main_speaker_id`, `guide_id`, `guide_opens_on_start`, `guide_to_model`, `need_help_mode` and `need_help`;
+     - `provider_feature_flags.need_help`;
+     - `saved_selections.speaker_name`;
+   - creates the `speakers` and `guides` tables.
+
+   There's no backfill: every new feature starts off or empty until a researcher sets it up.
+3. **Check the order of phased flows.** The new interface now lists a phased flow's phases in the team's order from Study Design, not by opening date. If a flow's phases were added out of order, put them in order with the new arrows.
+
+There are no new settings or dependencies.
+
+### Added
+For participants on the new interface:
+- **Groups:**
+  - an always-available flow can be split into groups, each with a name, a line on its card, and a place in the order;
+  - a phased flow's phases get the card line and the order too;
+  - changes reach participants already enrolled;
+  - `PUT /api/provider/flows/<id>/phase-order` sets the order.
+- **Speakers:** when one reply voices several characters ("Star: …" then "Sky: …"), participants see each part under that character's picture, name and role.
+  - Researchers create speakers, with pictures from the media library, and give a chat a cast and a main speaker.
+  - Replies are stored, and sent back to the model, exactly as written. The model is never asked for a different format, so the team's prompt works the same in any tool.
+  - Saved lines remember who said them.
+- **Guides:** a page of Markdown, with images from the researcher's library, that a team attaches to any number of chats.
+  - Participants read it beside the chat, in a Guide tab next to the Notebook, and it can open when the chat starts.
+  - **Give the AI the guide's text** is off by default. When it's on, the guide is added after the chat's prompt as reference material, which doesn't change the instructions before it.
+- **Need help?:** what the study team says to a participant who's stuck, from a button in the reply box.
+  - It has a heading, a message, and up to three buttons. A button can fill in the reply box, open the chat's guide, or go to an `https://` or `mailto:` link.
+  - Researchers write a default in Settings, and each chat uses it, has its own, or turns it off.
+  - It always ends with Get help now.
+- **The notebook, by exercise:**
+  - a contents page with one page per exercise;
+  - search and filters: with thoughts, by speaker, and the last 7 days;
+  - on each page, saved lines in chat order, the participant's thought under each, a link back to that moment in the chat, and remove with undo;
+  - in a chat, the side panel shows that exercise's page.
+- **Paper colours** for the notebook (`desk`, `paper`, `paper-rule`, `paper-margin`, `paper-hint` and `pen`). They're built from each instance's palette and checked for contrast.
+
+### Changed
+- **Study Design API:**
+  - routes for another researcher's flows, groups, chats and enrollment answer 404 instead of 403;
+  - a phase's name must not be blank and can be up to 200 characters, and its card line up to 300;
+  - a recurring flow can't have a second group.
+- **Today's participant page:** an always-available flow with several groups shows one chat window per group.
+
+### Fixed
+- On the new interface, anything a participant saved after being signed out looked like it had worked, for example a note or their safety plan. It now says they've been signed out.
+
+### Security
+- **System prompts** (these gaps date back to 0.4.0):
+  - participants can't list system prompts;
+  - researchers can attach only the prompts their picker offers: shared prompts and their own, narrowed by the admin's allowed list. This applies wherever a prompt is saved;
+  - Study Design chats follow the admin's custom-prompts switch.
+- **Replies and guides:** the sanitisers drop `data-*` and `aria-*` attributes, so a reply or guide can't create controls that the page's scripts act on.
+
 ## [0.6.1] - 2026-11-25
 
 Two fixes to the researcher's chat-window form. No database changes and nothing to do on upgrade.
@@ -99,6 +160,7 @@ The first release from cloze-platform:
 The cloze.uk production baseline.
 
 [Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.6.1...HEAD
+[0.7.0]: https://github.com/cloze-platform/cloze/compare/v0.6.1...HEAD
 [0.6.1]: https://github.com/cloze-platform/cloze/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/cloze-platform/cloze/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/cloze-platform/cloze/compare/v0.5.0...v0.5.1
