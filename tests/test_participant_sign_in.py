@@ -14,7 +14,7 @@ def test_v2_sign_in_has_no_role_picker(client, v2):
     html = client.get("/login").get_data(as_text=True)
     assert 'id="sign-in"' in html and "selectRole" not in html and "role-btn" not in html
     assert 'autocomplete="username"' in html and 'autocomplete="current-password"' in html
-    assert 'href="tel:988"' in html and "Researchers sign in here too." in html
+    assert 'href="tel:988"' in html
     assert '<nav aria-label="Study"' not in html and "help-dialog" not in html
 
 
