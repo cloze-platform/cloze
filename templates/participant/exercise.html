@@ -59,7 +59,8 @@
         <a href="{{ url_for('participant.notebook') }}" id="panel-toggle" data-panel-open="notebook" aria-controls="panel"
            class="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-p-line-strong bg-p-surface px-3 text-sm font-medium text-p-ink no-underline hover:bg-p-raised aria-expanded:bg-p-accent-soft aria-expanded:border-p-accent-line">
           {{ icon("notebook", 16) }}<span class="hidden sm:inline">Notebook</span>
-          <span class="sr-only sm:not-sr-only text-p-hint" data-notebook-count>{{ nav.notebook_count }}</span>
+          {# Lines saved from this exercise: the panel shows this exercise's page. #}
+          <span class="sr-only sm:not-sr-only text-p-hint"><span data-notebook-count>{{ notebook|length }}</span><span class="sr-only"> saved here</span></span>
         </a>
       {% endif %}
       <a href="{{ url_for('participant.help_page') }}" data-help-open
@@ -215,7 +216,7 @@
       <div class="flex flex-col gap-2">
         {% for b in need_help.buttons %}
           {% if b.kind == "send" %}
-            <button type="button" data-need-help-send="{{ b.value }}" class="min-h-11 rounded-xl bg-p-accent px-4 text-left text-[15px] font-semibold text-p-on-accent hover:bg-p-accent-hover">{{ b.label }}</button>
+            <button type="button" data-need-help-fill="{{ b.value }}" class="min-h-11 rounded-xl bg-p-accent px-4 text-left text-[15px] font-semibold text-p-on-accent hover:bg-p-accent-hover">{{ b.label }}</button>
           {% elif b.kind == "guide" %}
             <button type="button" data-need-help-guide class="min-h-11 rounded-xl border border-p-line-strong bg-p-surface px-4 text-left text-[15px] font-semibold text-p-ink hover:bg-p-raised">{{ b.label }}</button>
           {% else %}

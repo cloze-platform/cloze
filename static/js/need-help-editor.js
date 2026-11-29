@@ -7,12 +7,12 @@ var NeedHelpEditor = (function () {
   var BUTTONS = 3;
   var KINDS = [
     ['', 'No button'],
-    ['send', 'Sends a message'],
+    ['send', 'Fills in the reply box'],
     ['guide', 'Opens the chat’s guide'],
     ['link', 'Goes to a link'],
   ];
   var VALUE_HINT = {
-    send: 'The message it sends, for example: Star, can you help me with this?',
+    send: 'What it writes in the reply box, for example: Star, can you help me with this?',
     link: 'https://… or mailto:…',
   };
 
@@ -33,7 +33,7 @@ var NeedHelpEditor = (function () {
         ' aria-label="Button ' + (i + 1) + ': label" placeholder="Label, for example: Ask Star"' +
         ' class="' + inputClass + (kind ? '' : ' hidden') + '">' +
       '<input type="text" data-nh-value maxlength="500" value="' + escapeHtml(b.value || '') + '"' +
-        ' aria-label="Button ' + (i + 1) + ': message or link" placeholder="' + escapeHtml(VALUE_HINT[kind] || '') + '"' +
+        ' aria-label="Button ' + (i + 1) + ': reply text or link" placeholder="' + escapeHtml(VALUE_HINT[kind] || '') + '"' +
         ' class="' + inputClass + ' sm:col-start-2' + (needsValue ? '' : ' hidden') + '">' +
       '</div>';
   }
@@ -47,7 +47,7 @@ var NeedHelpEditor = (function () {
       label('Message', '<textarea data-nh-message maxlength="1000" rows="3" placeholder="What to try when you’re stuck. A blank line starts a new paragraph." class="' + inputClass + '">' + escapeHtml(content.message || '') + '</textarea>') +
       '<fieldset class="space-y-2"><legend class="mb-1 text-xs font-medium uppercase tracking-wide text-stone-500">Buttons</legend>' +
         buttons.map(function (b, i) { return buttonRow(b, i, inputClass); }).join('') +
-        '<p class="text-xs text-stone-400">A guide button shows only in chats that have a guide. Links must start with https:// or mailto:. Every Need help? also links to Get help now, for a crisis.</p>' +
+        '<p class="text-xs text-stone-400">A reply box button writes its text after anything the participant has typed; they read it and send it themselves. A guide button shows only in chats that have a guide. Links must start with https:// or mailto:. Every Need help? also links to Get help now, for a crisis.</p>' +
       '</fieldset>' +
       '</div>';
   }

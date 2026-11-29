@@ -135,3 +135,78 @@ def test_nobody_else_can_change_a_note(study, login_as, lines, make_user):
 @pytest.mark.parametrize("note", ["x" * 1001, 42])
 def test_notes_are_checked(study, login_as, lines, note):
     assert login_as(study["patient"]).put(f"/api/selections/{lines[0].id}", json={"note": note}).status_code == 400
+
+
+# ── From the stage 2 sweep ──
+
+def test_a_chat_outside_the_menu_has_no_link_back_to_it(study, login_as, v2, db):
+    """Lines from an older free chat (or a hidden one) go under Other chats.
+    There's no exercise page to go back to, so no "See it in the chat"."""
+    import json
+    from llm_chat.models import Conversation, Message
+    free = Conversation.query.filter_by(title="Old free chat").one()
+    first = Message.query.filter_by(conversation_id=free.id).order_by(Message.id).first()
+    db.session.add(SavedSelection(user_id=study["patient"].id, conversation_id=free.id,
+                                  selection_text="from the free chat", message_ids=json.dumps([first.id])))
+    db.session.commit()
+    c = login_as(study["patient"])
+    page = _main(c, f"/notebook/page/{free.id}")
+    assert "from the free chat" in page and "Other chats" in page
+    assert "See it in the chat" not in page and f'href="/exercise/{free.id}' not in page
+    contents = c.get("/notebook").get_data(as_text=True)
+    data = json.loads(contents[contents.index('id="notebook-data"'):].split(">", 1)[1].split("</script>", 1)[0])
+    assert [e["chat_url"] for e in data if e["text"] == "from the free chat"] == [None]
+
+
+def test_lines_saved_before_v060_keep_their_place_and_who_said_them(study, login_as, v2, db):
+    """Pages before v0.6.0 stored message ids as strings ("123")."""
+    import json
+    from llm_chat.models import Message
+    conv = study["thoughts_conv"]
+    own, reply = Message.query.filter_by(conversation_id=conv.id).order_by(Message.id).limit(2).all()
+    db.session.add_all([
+        SavedSelection(user_id=study["patient"].id, conversation_id=conv.id, selection_text="an old reply line",
+                       message_ids=json.dumps([str(reply.id)]), created_at=1_799_990_000),
+        SavedSelection(user_id=study["patient"].id, conversation_id=conv.id, selection_text="my old words",
+                       message_ids=json.dumps([str(own.id)]), created_at=1_799_999_000),
+        SavedSelection(user_id=study["patient"].id, conversation_id=conv.id, selection_text="odd ids",
+                       message_ids=json.dumps({"not": "a list"}), created_at=1_799_999_500),
+    ])
+    db.session.commit()
+    page = _main(login_as(study["patient"]), f"/notebook/page/{conv.id}")
+    assert f'href="/exercise/{conv.id}#m-{reply.id}"' in page and f'href="/exercise/{conv.id}#m-{own.id}"' in page
+    # In the chat's order, and the participant's own words are "You".
+    assert page.index("my old words") < page.index("an old reply line")
+    you = page[page.index("my old words"):page.index("an old reply line")]
+    assert ">You</span>" in you
+    assert "odd ids" in page
+
+
+def test_the_notebook_shows_the_same_initials_as_the_chat(study, login_as, v2, db):
+    """Star and Sky share an S, so both the chat and the notebook show Sk
+    and St."""
+    import json
+    from llm_chat.models import Speaker
+    from llm_chat.models.study_flow import FlowChat, FlowPhase, StudyFlow
+    conv = study["thoughts_conv"]
+    flow = StudyFlow(provider_id=study["provider"].id, name="F", flow_type="always")
+    db.session.add(flow)
+    db.session.flush()
+    phase = FlowPhase(flow_id=flow.id, name="P", order_index=0)
+    db.session.add(phase)
+    db.session.flush()
+    star = Speaker(owner_id=study["provider"].id, name="Star", order_index=0)
+    sky = Speaker(owner_id=study["provider"].id, name="Sky", order_index=1)
+    db.session.add_all([star, sky])
+    db.session.flush()
+    chat = FlowChat(phase_id=phase.id, title="T", model_id=conv.model_id,
+                    speaker_ids=json.dumps([star.id, sky.id]), main_speaker_id=star.id)
+    db.session.add(chat)
+    db.session.flush()
+    from llm_chat.models import ChatTemplate
+    db.session.get(ChatTemplate, conv.template_id).flow_chat_id = chat.id
+    db.session.add(SavedSelection(user_id=study["patient"].id, conversation_id=conv.id,
+                                  selection_text="a line of Sky's", speaker_name="Sky"))
+    db.session.commit()
+    page = _main(login_as(study["patient"]), f"/notebook/page/{conv.id}")
+    assert ">Sk</span>" in page

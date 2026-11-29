@@ -3,7 +3,8 @@ exercise. It sits in the reply box and is kept apart from Get help now,
 which is for a crisis and the same everywhere.
 
 The content is a heading, a message and up to three buttons, each one of:
-- send: puts a message in the reply box and sends it ("Star, help");
+- send: writes words in the reply box ("Star, can you help me?") for the
+  participant to read and send themselves, after anything they've typed;
 - guide: opens the chat's guide (left out when the chat has no guide);
 - link: opens a link (https:// or mailto:), for example to contact the team.
 
@@ -58,15 +59,15 @@ def clean(raw):
             raise ValueError("Each button needs a label and what it does.")
         kind = button.get("kind")
         if kind not in KINDS:
-            raise ValueError("A button can send a message, open the guide, or go to a link.")
+            raise ValueError("A button can fill in the reply box, open the guide, or go to a link.")
         label = _text(button.get("label"), LABEL_LIMIT, "A button's label")
         if not label:
             raise ValueError("Each button needs a label.")
         value = ""
         if kind == "send":
-            value = _text(button.get("value"), SEND_LIMIT, "The message a button sends")
+            value = _text(button.get("value"), SEND_LIMIT, "A button's reply text")
             if not value:
-                raise ValueError(f"Write the message “{label}” sends.")
+                raise ValueError(f"Write what “{label}” puts in the reply box.")
         elif kind == "link":
             value = _text(button.get("value"), LINK_LIMIT, "A link")
             if not _LINK.match(value):
@@ -109,11 +110,12 @@ def apply_chat_fields(chat, data):
         raise ValueError("Write this chat's Need help?, or use your default from Settings.")
 
 
-def for_chat(template, participant, has_guide):
+def for_chat(template, participant, has_guide, provider_id=None):
     """What a participant's chat shows under Need help?, or None for no button.
     Only a chat from the participant's own researcher counts, as with
     greetings, casts and guides."""
-    provider_id = get_provider_id_for_patient(participant.id)
+    if provider_id is None:
+        provider_id = get_provider_id_for_patient(participant.id)
     chat = template.flow_chat if template is not None else None
     if chat is not None and chat.phase.flow.provider_id != provider_id:
         chat = None
@@ -127,8 +129,9 @@ def for_chat(template, participant, has_guide):
         content = load(flags.need_help) if flags else None
     if not content:
         return None
-    buttons = [b for b in content.get("buttons", []) if b.get("kind") != "guide" or has_guide]
-    message = content.get("message") or ""
+    buttons = [b for b in content.get("buttons") or [] if isinstance(b, dict) and b.get("kind") in KINDS
+               and (b.get("kind") != "guide" or has_guide)]
+    message = content.get("message") if isinstance(content.get("message"), str) else ""
     if not message and not buttons:
         return None
     return {

@@ -4,9 +4,10 @@
 // opened the notebook (remembered on this device), and search with filters,
 // in the browser, over every entry.
 //
-// A page: the participant's thought on each line, saved when they leave the
-// field (PUT /api/selections/<id>); "…" menus; Remove with a few seconds to
-// Undo before the line is deleted (DELETE /api/selections/<id>).
+// A page: the participant's thought on each line, saved as they write and when
+// they leave the field or the page (PUT /api/selections/<id>); "…" menus;
+// Remove with time to Undo before the line is deleted
+// (DELETE /api/selections/<id>).
 (function () {
   function remember(key, value) {
     try { localStorage.setItem(key, value); } catch (e) { /* not remembered */ }
@@ -21,6 +22,12 @@
     return node;
   }
 
+  // The server's clock, so New marks and "Last 7 days" don't depend on the
+  // device's.
+  var contentsEl = document.querySelector("[data-contents]");
+  var serverNow = contentsEl ? parseFloat(contentsEl.getAttribute("data-now")) : NaN;
+  if (isNaN(serverNow)) serverNow = Date.now() / 1000;
+
   // ── Contents: New marks ──
   var SEEN_KEY = "cloze.notebookSeen";
   var cards = document.querySelectorAll("[data-page-card]");
@@ -31,7 +38,7 @@
         if (parseFloat(card.getAttribute("data-latest")) > seen) card.querySelector("[data-new]").hidden = false;
       });
     }
-    remember(SEEN_KEY, String(Date.now() / 1000));
+    remember(SEEN_KEY, String(serverNow));
   }
 
   // ── Contents: search and filters ──
@@ -59,7 +66,7 @@
 
     function matches(e, words) {
       if (chip === "thoughts" && !e.thought) return false;
-      if (chip === "week" && e.saved < Date.now() / 1000 - WEEK) return false;
+      if (chip === "week" && e.saved < serverNow - WEEK) return false;
       if (chip.indexOf("speaker:") === 0 && e.speaker !== chip.slice(8)) return false;
       return words.every(function (w) { return e._text.indexOf(w) !== -1; });
     }
@@ -73,10 +80,12 @@
       var meta = el("div", "flex flex-wrap items-center gap-x-2 text-[13px] text-p-paper-hint");
       if (e.speaker) meta.appendChild(el("span", "font-semibold text-p-ink-2", e.speaker));
       meta.appendChild(el("span", "", (e.speaker ? "· " : "") + e.date));
-      var back = el("a", "font-semibold text-p-accent-ink", "See it in the chat ↗");
-      back.href = e.chat_url;
-      meta.appendChild(el("span", "", "·"));
-      meta.appendChild(back);
+      if (e.chat_url) {   // none for a chat that isn't in the Exercises menu
+        var back = el("a", "font-semibold text-p-accent-ink", "See it in the chat ↗");
+        back.href = e.chat_url;
+        meta.appendChild(el("span", "", "·"));
+        meta.appendChild(back);
+      }
       item.appendChild(meta);
       if (e.thought) item.appendChild(el("p", "text-base leading-relaxed text-p-pen", e.thought));
       return item;
@@ -85,7 +94,9 @@
     function update() {
       var words = fold(input.value).split(/\s+/).filter(Boolean);
       var searching = words.length > 0 || chip !== "all";
-      var showChips = wide.matches ? (searching || document.activeElement === input) : open;
+      // On a computer the chips show while searching, or while focus is
+      // anywhere in the search area (so Tab can reach them).
+      var showChips = wide.matches ? (searching || area.contains(document.activeElement)) : open;
       chipsRow.classList.toggle("hidden", !showChips);
       chipsRow.classList.toggle("flex", showChips);
       contents.hidden = searching || (!wide.matches && open);
@@ -100,8 +111,8 @@
     }
 
     input.addEventListener("input", update);
-    input.addEventListener("focus", update);
-    input.addEventListener("blur", function () { setTimeout(update, 150); });
+    area.addEventListener("focusin", update);
+    area.addEventListener("focusout", function () { setTimeout(update, 0); });
     chips.forEach(function (button) {
       button.addEventListener("click", function () {
         chip = button.getAttribute("data-chip");
@@ -134,35 +145,43 @@
     field.style.height = field.scrollHeight + "px";
   }
 
+  var unsaved = [];   // each thought's save, for leaving the page
+
   document.querySelectorAll("[data-entry]").forEach(function (entry) {
     var id = entry.getAttribute("data-entry");
     var field = entry.querySelector("[data-thought]");
     var status = entry.querySelector("[data-thought-status]");
-    var saved = field.value;
+    var saved = field.value.trim();
     var timer = null;
+    var queue = Promise.resolve();   // one save at a time, in order
     grow(field);
 
-    async function save() {
+    function save(leaving) {
       clearTimeout(timer);
       var value = field.value.trim();
-      if (value === saved.trim()) return;
+      if (value === saved) return queue;
+      saved = value;   // what the server will have once this save lands
       status.textContent = "Saving…";
-      try {
-        await Cloze.api("PUT", "/api/selections/" + id, { note: value });
-        saved = value;
-        status.textContent = "Saved";
-        setTimeout(function () { if (status.textContent === "Saved") status.textContent = ""; }, 2000);
-      } catch (e) {
-        status.textContent = (e.data && e.data.error) || "Not saved. Check your connection and try again.";
-      }
+      queue = queue.then(function () {
+        return Cloze.api("PUT", "/api/selections/" + id, { note: value }, leaving).then(function () {
+          if (status.textContent === "Saving…") status.textContent = "Saved";
+          setTimeout(function () { if (status.textContent === "Saved") status.textContent = ""; }, 2000);
+        }, function (e) {
+          saved = null;   // try again on the next change or blur
+          status.textContent = e.message || "Not saved. Check your connection and try again.";
+        });
+      });
+      return queue;
     }
     field.addEventListener("input", function () {
       grow(field);
       clearTimeout(timer);
       timer = setTimeout(save, 1500);
     });
-    field.addEventListener("blur", save);
+    field.addEventListener("blur", function () { save(); });
+    unsaved.push(function () { save(true); });
   });
+  window.addEventListener("pagehide", function () { unsaved.forEach(function (flush) { flush(); }); });
 
   // ── A page: "…" menus ──
   var menus = Array.prototype.slice.call(document.querySelectorAll("[data-menu]"));
@@ -190,17 +209,31 @@
   });
   document.addEventListener("click", function () { closeMenus(null); });
 
-  // ── A page: remove, with a few seconds to undo ──
+  // ── A page: remove, with time to undo ──
+  // Undo stays while it has focus or the pointer is on it, then 10 seconds
+  // more. Leaving the page completes the removal.
   var toast = document.querySelector("[data-toast]");
   var pending = null;   // { entry, timer }
-  var UNDO_MS = 5000;
+  var UNDO_MS = 10000;
 
   function deleteNow(id) {
     // keepalive: still sent if the participant leaves the page meanwhile.
-    return fetch("/api/selections/" + id, {
-      method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}", keepalive: true,
-      credentials: "same-origin",
-    });
+    return Cloze.api("DELETE", "/api/selections/" + id, {}, true);
+  }
+  function startTimer() {
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pending.timer = setTimeout(commit, UNDO_MS);
+  }
+  function holdTimer() { if (pending) clearTimeout(pending.timer); }
+  // Where focus goes once a removed line is gone: the next line, the one
+  // before, or the page's title.
+  function focusAfter(entry) {
+    var all = Array.prototype.slice.call(document.querySelectorAll("[data-entry]:not([hidden])"));
+    var after = all.filter(function (e) { return entry.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING; });
+    var before = all.filter(function (e) { return entry.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING; });
+    var next = after[0] || before[before.length - 1];
+    return next ? next.querySelector("[data-menu]") : document.getElementById("nb-title");
   }
   function refreshCounts() {
     var left = document.querySelectorAll("[data-entry]:not([hidden])");
@@ -213,12 +246,26 @@
   }
   function commit() {
     if (!pending) return;
+    var entry = pending.entry;
     clearTimeout(pending.timer);
-    deleteNow(pending.entry.getAttribute("data-entry"));
-    pending.entry.remove();
     pending = null;
+    var hadFocus = toast.contains(document.activeElement) || document.activeElement === document.body;
     toast.hidden = true;
     toast.classList.remove("flex");
+    if (hadFocus) {
+      var to = focusAfter(entry);
+      if (to) to.focus();
+    }
+    deleteNow(entry.getAttribute("data-entry")).then(function () {
+      entry.remove();
+    }, function (e) {
+      // Not removed: put the line back and say why.
+      entry.hidden = false;
+      refreshCounts();
+      var status = entry.querySelector("[data-thought-status]");
+      if (status) status.textContent = "Not removed. " + e.message;
+      Cloze.announce("That line wasn't removed. " + e.message);
+    });
   }
   document.querySelectorAll("[data-remove]").forEach(function (button) {
     button.addEventListener("click", function () {
@@ -227,11 +274,12 @@
       closeMenus(null);
       entry.hidden = true;
       refreshCounts();
-      pending = { entry: entry, timer: setTimeout(commit, UNDO_MS) };
+      pending = { entry: entry, timer: null };
       toast.hidden = false;
       toast.classList.add("flex");
       toast.querySelector("[data-undo]").focus();
-      Cloze.announce("Removed from your notebook. Undo is available for a few seconds.");
+      if (!toast.contains(document.activeElement)) startTimer();   // otherwise it starts when focus leaves
+      Cloze.announce("Removed from your notebook. Undo is available for 10 seconds.");
     });
   });
   if (toast) {
@@ -247,6 +295,10 @@
       Cloze.announce("Put back.");
       if (focusTo) focusTo.focus();
     });
+    toast.addEventListener("focusin", holdTimer);
+    toast.addEventListener("focusout", startTimer);
+    toast.addEventListener("pointerenter", holdTimer);
+    toast.addEventListener("pointerleave", function () { if (!toast.contains(document.activeElement)) startTimer(); });
     window.addEventListener("pagehide", commit);
   }
 

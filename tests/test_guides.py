@@ -85,6 +85,28 @@ def test_images_must_come_from_your_own_library(people, login_as):
         assert c.post("/api/provider/guides", json={"title": "B", "body_md": body}).status_code == 400, body
 
 
+@pytest.mark.parametrize("make_body, why", [
+    (lambda mine, theirs: f"![x][t]\n\n[t]: /media/{theirs}", "by reference, another researcher's"),
+    (lambda mine, theirs: f"![x][t]\n\n[t]: /media/{mine}", "by reference, even your own"),
+    (lambda mine, theirs: "![a[b]](https://example.com/x.png)", "brackets in the alt text"),
+    (lambda mine, theirs: '<img alt=">" src="https://example.com/x.png">', "a > inside an attribute"),
+    (lambda mine, theirs: '<img src=" https://example.com/x.png">', "a space before the address"),
+    (lambda mine, theirs: f'<img srcset="https://example.com/x.png 2x" src="/media/{mine}">', "srcset"),
+    (lambda mine, theirs: "<IMG SRC=&#104;ttps://example.com/x.png>", "entities"),
+    (lambda mine, theirs: f"![x](/media/{mine})" * 201, "too many images"),
+])
+def test_images_in_other_forms_are_checked_too(people, login_as, make_body, why):
+    mine, theirs = image(people["provider"]), image(people["other"])
+    body = make_body(mine.public_id, theirs.public_id)
+    resp = login_as(people["provider"]).post("/api/provider/guides", json={"title": "A", "body_md": body})
+    assert resp.status_code == 400, why
+
+
+def test_a_link_by_reference_is_still_fine(people, login_as):
+    body = "Read [the leaflet][l].\n\n[l]: https://example.org/leaflet"
+    assert login_as(people["provider"]).post("/api/provider/guides", json={"title": "A", "body_md": body}).status_code == 201
+
+
 def test_an_image_already_in_a_guide_can_stay_after_leaving_the_library(people, login_as):
     picture = image(people["provider"])
     c = login_as(people["provider"])
@@ -241,6 +263,28 @@ def test_the_model_gets_the_guide_only_when_the_team_turns_it_on(enrolled, login
     enrolled["guide"].body_md = "Updated guide."
     _db.session.commit()
     send(c, enrolled["conv"], "third")
-    assert enrolled["prompts"][-1].endswith("Updated guide.")
+    assert enrolled["prompts"][-1].endswith("Updated guide.\n</exercise_guide>")
     # ...and the stored prompt never changes.
     assert _db.session.get(Conversation, enrolled["conv"].id).system_prompt_content == "THE COMPOSED PROMPT"
+
+
+def test_the_guide_is_marked_as_reference_for_the_model(enrolled, login_as):
+    enrolled["chat"].guide_to_model = True
+    _db.session.commit()
+    send(login_as(enrolled["patient"]), enrolled["conv"])
+    sent = enrolled["prompts"][-1]
+    # Placed last, it says it doesn't change the instructions before it (the
+    # participant's safety plan included), and the guide sits between tags.
+    assert "doesn't change the instructions above" in MODEL_HEADING
+    assert sent.endswith("<exercise_guide>\n# The CBT model\n\n# Thoughts\n\nThey affect <b>feelings</b>.\n</exercise_guide>")
+
+
+def test_the_model_gets_no_guide_on_the_older_participant_page(enrolled, login_as):
+    """The older page (participant_ui v1) shows no guides, so the model isn't
+    told the participant can read one."""
+    from llm_chat.models import AdminSettings
+    enrolled["chat"].guide_to_model = True
+    AdminSettings.query.filter_by(setting_name="participant_ui").delete()
+    _db.session.commit()
+    send(login_as(enrolled["patient"]), enrolled["conv"])
+    assert enrolled["prompts"][-1] == "THE COMPOSED PROMPT"

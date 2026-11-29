@@ -228,7 +228,11 @@ def test_the_notebook_panel_lists_saved_lines_escaped(study, login_as, v2, db):
     assert "a line from Welcome" not in panel
     assert f'href="/notebook/page/{study["thoughts_conv"].id}"' in panel
     assert "Thought records · 2 min ago" in panel
-    assert 'id="panel-toggle"' in html and 'data-notebook-count>2<' in html
+    # The Notebook button counts this exercise's lines (what its panel shows);
+    # the menu counts every line.
+    toggle = html[html.index('id="panel-toggle"'):]
+    assert 'data-notebook-count>1<' in toggle[:toggle.index("</a>")]
+    assert 'data-notebook-count>2<' in html
     assert f'data-save-to="{study["thoughts_conv"].id}"' in html
     assert "participant/panel.js" in html and "participant/select-save.js" in html
 
