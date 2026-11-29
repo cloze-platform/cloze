@@ -1,0 +1,203 @@
+/* Form controls for every page on templates/base.html: researcher, admin, and
+   today's participant pages. Checkboxes, switches, radio buttons, dropdowns,
+   file pickers and date/time fields get one look, in light and dark, with
+   the instance's colours (templates/_theme_vars.html). STYLE_GUIDE.md shows
+   the markup.
+
+   The browser draws these controls itself unless told otherwise, and it draws
+   them for the colour scheme the page declares. base.html sets data-cz-theme
+   on <html>: "auto" follows the device (researchers and participants), "dark"
+   is always dark (admins). color-scheme then puts the browser's own parts,
+   such as a dropdown's menu, the date picker and scrollbars, in the same
+   scheme as the page.
+
+   Sizes and margins sit in :where() rules, which have no specificity, so a
+   Tailwind class such as h-5 or mt-1 on the control still wins. */
+
+html[data-cz-theme="auto"] { color-scheme: light dark; }
+html[data-cz-theme="dark"] { color-scheme: dark; }
+
+html {
+  --cz-field: #ffffff;
+  --cz-control-border: #8a847f;  /* 3.7:1 on white: a control's edge must reach 3:1 */
+  --cz-switch-off: #8a847f;
+  --cz-knob: #ffffff;
+  --cz-on: var(--brand-primary);
+  --cz-focus: var(--brand-primary);
+  --cz-text-muted: #57534e;
+  --cz-button: #ffffff;
+  --cz-button-hover: #f5f5f4;
+  --cz-button-border: #d6d3d1;
+  --cz-button-text: #44403c;
+  --cz-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2378716c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+}
+
+html[data-cz-theme="dark"] {
+  --cz-field: var(--dark-page);
+  --cz-control-border: #78716c;  /* 3.4:1 on a dark card */
+  --cz-switch-off: #78716c;
+  --cz-knob: #f5f5f4;
+  --cz-focus: var(--brand-on-dark);
+  --cz-text-muted: #a8a29e;
+  --cz-button: var(--dark-raised);
+  --cz-button-hover: var(--dark-border);
+  --cz-button-border: var(--dark-border);
+  --cz-button-text: #e7e5e4;
+  --cz-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a8a29e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-cz-theme="auto"] {
+    --cz-field: var(--dark-page);
+    --cz-control-border: #78716c;
+    --cz-switch-off: #78716c;
+    --cz-knob: #f5f5f4;
+    --cz-focus: var(--brand-on-dark);
+    --cz-text-muted: #a8a29e;
+    --cz-button: var(--dark-raised);
+    --cz-button-hover: var(--dark-border);
+    --cz-button-border: var(--dark-border);
+    --cz-button-text: #e7e5e4;
+    --cz-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a8a29e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  }
+}
+
+/* ── Checkboxes and radio buttons ─────────────────────────────── */
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  flex: none;
+  vertical-align: middle;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1.5px solid var(--cz-control-border);
+  background-color: var(--cz-field);
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s, background-position 0.15s;
+}
+
+input[type="checkbox"] { border-radius: 0.25rem; }
+input[type="radio"] { border-radius: 9999px; }
+
+input[type="checkbox"]:checked {
+  border-color: var(--cz-on);
+  background-color: var(--cz-on);
+  background-size: 80%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+}
+
+input[type="checkbox"]:indeterminate {
+  border-color: var(--cz-on);
+  background-color: var(--cz-on);
+  background-size: 80%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M4 8h8'/%3E%3C/svg%3E");
+}
+
+input[type="radio"]:checked {
+  border-color: var(--cz-on);
+  background-image: radial-gradient(circle, var(--cz-on) 0 42%, transparent 46%);
+}
+
+/* ── Switches: a setting that is on or off ────────────────────────
+   <input type="checkbox" role="switch" class="cz-switch">
+   It's still a checkbox, so forms, scripts and the keyboard work as before;
+   role="switch" makes screen readers say "on" and "off". */
+
+input[type="checkbox"].cz-switch {
+  width: 2.25rem;
+  height: 1.25rem;
+  border: 0;
+  border-radius: 9999px;
+  background-color: var(--cz-switch-off);
+  background-size: 1.25rem 1.25rem;
+  background-position: left center;
+  background-image: radial-gradient(circle, var(--cz-knob) 0 40%, transparent 43%);
+}
+
+input[type="checkbox"].cz-switch:checked {
+  background-color: var(--cz-on);
+  background-position: right center;
+  background-image: radial-gradient(circle, #ffffff 0 40%, transparent 43%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"],
+  input[type="radio"] { transition: none; }
+}
+
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible,
+input[type="file"]:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--cz-focus);
+  outline-offset: 2px;
+}
+
+/* ── Dropdowns ─────────────────────────────────────────────────── */
+
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2rem;
+  background-image: var(--cz-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1.1rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+select:disabled { cursor: not-allowed; opacity: 0.6; }
+
+/* ── File pickers ──────────────────────────────────────────────── */
+
+input[type="file"] {
+  max-width: 100%;
+  font-size: 0.875rem;
+  color: var(--cz-text-muted);
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--cz-button-border);
+  border-radius: 0.5rem;
+  background-color: var(--cz-button);
+  color: var(--cz-button-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+
+input[type="file"]:hover::file-selector-button { background-color: var(--cz-button-hover); }
+
+/* ── Date and time fields ──────────────────────────────────────────
+   color-scheme above draws the picker icon light on dark pages. */
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+input[type="date"]:hover::-webkit-calendar-picker-indicator,
+input[type="time"]:hover::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator { opacity: 1; }

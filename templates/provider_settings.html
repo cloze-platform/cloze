@@ -25,14 +25,18 @@
       <p class="mt-0.5 text-xs text-stone-500">Defines the AI's tone, communication style, and role. Edit the default or replace it entirely for your study.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="personaDisabled" onchange="togglePromptField('persona')" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
-        <span class="text-xs text-stone-500">Disable this prompt layer</span>
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="personaUsed" checked onchange="togglePromptField('persona')" class="cz-switch">
+        <span class="text-sm text-stone-700">Use this prompt layer</span>
       </label>
       <textarea id="personaOverride"
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
                 placeholder="Loading default..."></textarea>
       <button onclick="resetPersona()" id="personaResetBtn" class="mt-2 text-xs text-stone-400 hover:text-cloze-indigo">Reset to default</button>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="savePersona()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="personaSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
     </div>
   </section>
 
@@ -43,14 +47,18 @@
       <p class="mt-0.5 text-xs text-stone-500">Defines what conversations are for — their purpose, scope, and boundaries. This is the primary prompt that shapes the interaction.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="contextDisabled" onchange="togglePromptField('context')" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
-        <span class="text-xs text-stone-500">Disable this prompt layer</span>
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="contextUsed" checked onchange="togglePromptField('context')" class="cz-switch">
+        <span class="text-sm text-stone-700">Use this prompt layer</span>
       </label>
       <textarea id="contextOverride"
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
                 placeholder="Loading default..."></textarea>
       <button onclick="resetContext()" id="contextResetBtn" class="mt-2 text-xs text-stone-400 hover:text-cloze-indigo">Reset to default</button>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="saveContext()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="contextSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
     </div>
   </section>
 
@@ -64,6 +72,10 @@
       <textarea id="monitoringDisclosure"
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
                 placeholder="e.g., Your conversations are reviewed by the research team. Reports are generated for your provider at the end of each study phase."></textarea>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="saveMonitoring()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="monitoringSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
     </div>
   </section>
 
@@ -74,9 +86,9 @@
       <p class="mt-0.5 text-xs text-stone-500">Flagged words in a participant message raise a dashboard alert and email research staff.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="guardEnabled" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
-        <span class="text-sm font-medium text-stone-700">Enable keyword alerts</span>
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="guardEnabled" class="cz-switch">
+        <span class="text-sm font-medium text-stone-700">Send keyword alerts</span>
       </label>
       <p class="mb-2 text-xs text-stone-500">When a participant's message contains any of these words, an alert appears on your dashboard and an email is sent to the address(es) below.</p>
       <label class="mb-1 block text-xs font-medium text-stone-500 uppercase tracking-wide">Keywords (one per line)</label>
@@ -102,8 +114,8 @@
       <p class="mt-0.5 text-xs text-stone-500">Restrict when participants can chat. Outside the window they see a "resting" screen until it reopens.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="accessHoursEnabled" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="accessHoursEnabled" class="cz-switch">
         <span class="text-sm font-medium text-stone-700">Restrict chat to specific hours</span>
       </label>
       <p class="mb-3 text-xs text-stone-500">Participants can only send messages during the window below, in the selected timezone (daylight saving is handled automatically).</p>
@@ -215,52 +227,7 @@
     </div>
   </section>
 
-  {# Need help? #}
-  <section id="needHelpSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
-    <div class="border-b border-stone-100 px-5 py-3">
-      <h3 class="text-sm font-semibold text-stone-900">Need help?</h3>
-      <p class="mt-0.5 text-xs text-stone-500">What participants see when they tap Need help? in a chat's reply box: a message from you, and up to three buttons. Each chat in Study Design can use this, have its own, or turn it off. With nothing here, chats on your default show no Need help? button.</p>
-    </div>
-    <div class="p-5">
-      <div id="needHelpEditor" class="max-w-2xl"></div>
-      <div class="mt-4 flex items-center gap-3">
-        <button onclick="saveNeedHelp()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
-        <span id="needHelpSaveStatus" class="text-xs text-stone-400" role="status"></span>
-      </div>
-    </div>
-  </section>
-
-  {# Media library #}
-  <section id="mediaSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
-    <div class="border-b border-stone-100 px-5 py-3">
-      <h3 class="text-sm font-semibold text-stone-900">Media Library</h3>
-      <p class="mt-0.5 text-xs text-stone-500">Images you can use in what participants see. Only you and your participants can see them.</p>
-    </div>
-    <div class="p-5">
-      <div id="mediaUploadsOff" class="hidden rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-500">Media uploads are not set up on this instance.</div>
-      <div id="mediaUploadForm" class="hidden grid grid-cols-1 gap-3 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end">
-        <div>
-          <label for="mediaFile" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Image</label>
-          <input type="file" id="mediaFile" accept="image/png,image/jpeg,image/webp" class="w-full text-sm text-stone-600">
-        </div>
-        <div>
-          <label for="mediaLabel" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Name</label>
-          <input type="text" id="mediaLabel" maxlength="100" placeholder="e.g., Ann"
-                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
-        </div>
-        <div>
-          <label for="mediaAlt" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Description for screen readers</label>
-          <input type="text" id="mediaAlt" maxlength="300" placeholder="e.g., Illustration of Ann, smiling"
-                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
-        </div>
-        <button onclick="uploadMedia()" id="mediaUploadBtn" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover disabled:opacity-50">Upload</button>
-      </div>
-      <p id="mediaStatus" class="mt-2 text-xs text-stone-400">PNG, JPEG or WebP, up to 10 MB.</p>
-      <div id="mediaGrid" class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"></div>
-    </div>
-  </section>
-
-  {# 4. Safety Disclaimer #}
+  {# Safety Disclaimer, then Need help?: what participants see before and during a chat #}
   <section id="disclaimerSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
     <div class="border-b border-stone-100 px-5 py-3">
       <h3 class="text-sm font-semibold text-stone-900">Safety Disclaimer</h3>
@@ -295,9 +262,54 @@
         </div>
       </div>
       <div class="mt-4 flex items-center gap-3">
-        <button onclick="saveContent()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
-        <span id="contentSaveStatus" class="text-xs text-stone-400"></span>
+        <button onclick="saveDisclaimer()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="contentSaveStatus" class="text-xs text-stone-400" role="status"></span>
       </div>
+    </div>
+  </section>
+
+  {# Need help? #}
+  <section id="needHelpSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
+    <div class="border-b border-stone-100 px-5 py-3">
+      <h3 class="text-sm font-semibold text-stone-900">Need help?</h3>
+      <p class="mt-0.5 text-xs text-stone-500">What participants see when they tap Need help? in a chat's reply box: a message from you, and up to three buttons. Each chat in Study Design can use this, have its own, or turn it off. With nothing here, chats on your default show no Need help? button.</p>
+    </div>
+    <div class="p-5">
+      <div id="needHelpEditor"></div>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="saveNeedHelp()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="needHelpSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
+    </div>
+  </section>
+
+  {# Media library #}
+  <section id="mediaSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
+    <div class="border-b border-stone-100 px-5 py-3">
+      <h3 class="text-sm font-semibold text-stone-900">Media Library</h3>
+      <p class="mt-0.5 text-xs text-stone-500">Images you can use in what participants see. Only you and your participants can see them.</p>
+    </div>
+    <div class="p-5">
+      <div id="mediaUploadsOff" class="hidden rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-500">Media uploads are not set up on this instance.</div>
+      <div id="mediaUploadForm" class="hidden grid grid-cols-1 gap-3 lg:grid-cols-[minmax(15rem,1.2fr)_1fr_1.5fr_auto] lg:items-end">
+        <div>
+          <label for="mediaFile" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Image</label>
+          <input type="file" id="mediaFile" accept="image/png,image/jpeg,image/webp" class="w-full text-sm text-stone-600">
+        </div>
+        <div>
+          <label for="mediaLabel" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Name</label>
+          <input type="text" id="mediaLabel" maxlength="100" placeholder="e.g., Ann"
+                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
+        </div>
+        <div>
+          <label for="mediaAlt" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Description for screen readers</label>
+          <input type="text" id="mediaAlt" maxlength="300" placeholder="e.g., Illustration of Ann, smiling"
+                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
+        </div>
+        <button onclick="uploadMedia()" id="mediaUploadBtn" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover disabled:opacity-50">Upload</button>
+      </div>
+      <p id="mediaStatus" class="mt-2 text-xs text-stone-400">PNG, JPEG or WebP, up to 10 MB.</p>
+      <div id="mediaGrid" class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"></div>
     </div>
   </section>
 
@@ -354,7 +366,7 @@
 
       var personaEl = document.getElementById('personaOverride');
       if (myFlags.persona_override === '__disabled__') {
-        document.getElementById('personaDisabled').checked = true;
+        document.getElementById('personaUsed').checked = false;
         personaEl.value = '';
         togglePromptField('persona');
       } else {
@@ -363,7 +375,7 @@
 
       var contextEl = document.getElementById('contextOverride');
       if (myFlags.system_context_override === '__disabled__') {
-        document.getElementById('contextDisabled').checked = true;
+        document.getElementById('contextUsed').checked = false;
         contextEl.value = '';
         togglePromptField('context');
       } else {
@@ -395,7 +407,7 @@
       renderFlagsSummary();
 
       document.getElementById('greetingText').value = myFlags.greeting_text || '';
-      document.getElementById('needHelpEditor').innerHTML = NeedHelpEditor.html(myFlags.need_help, NEED_HELP_INPUT);
+      document.getElementById('needHelpEditor').innerHTML = NeedHelpEditor.html(myFlags.need_help, NEED_HELP_INPUT, { preview: 'beside' });
       await loadMedia();
 
       // Auto-size all textareas after content is loaded
@@ -545,11 +557,11 @@
   function togglePromptField(field) {
     var disabled, textarea, resetBtn;
     if (field === 'persona') {
-      disabled = document.getElementById('personaDisabled').checked;
+      disabled = !document.getElementById('personaUsed').checked;
       textarea = document.getElementById('personaOverride');
       resetBtn = document.getElementById('personaResetBtn');
     } else {
-      disabled = document.getElementById('contextDisabled').checked;
+      disabled = !document.getElementById('contextUsed').checked;
       textarea = document.getElementById('contextOverride');
       resetBtn = document.getElementById('contextResetBtn');
     }
@@ -559,58 +571,59 @@
   }
 
   function resetPersona() {
-    document.getElementById('personaDisabled').checked = false;
+    document.getElementById('personaUsed').checked = true;
     togglePromptField('persona');
     document.getElementById('personaOverride').value = defaults.persona_default || '';
   }
 
   function resetContext() {
-    document.getElementById('contextDisabled').checked = false;
+    document.getElementById('contextUsed').checked = true;
     togglePromptField('context');
     document.getElementById('contextOverride').value = defaults.interaction_context_default || '';
   }
 
-  async function saveContent() {
-    var statusEl = document.getElementById('contentSaveStatus');
-    statusEl.textContent = 'Saving...';
-
-    var disclaimerVal = document.getElementById('disclaimerText').value;
-    var monitoringVal = document.getElementById('monitoringDisclosure').value;
-    if (disclaimerVal.trim() === (defaults.disclaimer_default || '').trim()) disclaimerVal = null;
-
-    // Handle disabled state — save sentinel value
-    var personaVal = document.getElementById('personaDisabled').checked
-      ? '__disabled__'
-      : document.getElementById('personaOverride').value;
-    var contextVal = document.getElementById('contextDisabled').checked
-      ? '__disabled__'
-      : document.getElementById('contextOverride').value;
-
-    // If matches default, save null (inherit)
-    if (personaVal && personaVal !== '__disabled__' && personaVal.trim() === (defaults.persona_default || '').trim()) personaVal = null;
-    if (contextVal && contextVal !== '__disabled__' && contextVal.trim() === (defaults.interaction_context_default || '').trim()) contextVal = null;
-
+  // Each card saves only its own field: PUT /api/provider/my-flags changes
+  // just the keys it's sent.
+  async function saveFields(fields, statusId) {
+    var statusEl = document.getElementById(statusId);
+    statusEl.classList.remove('text-emerald-600', 'text-red-500');
+    statusEl.textContent = 'Saving…';
     try {
       var resp = await fetch('/api/provider/my-flags', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          safety_disclaimer_text: disclaimerVal || null,
-          persona_override: personaVal || null,
-          system_context_override: contextVal || null,
-          monitoring_disclosure: monitoringVal || null,
-        })
+        body: JSON.stringify(fields)
       });
-      var result = await resp.json();
-      if (result.status === 'success') {
-        statusEl.textContent = 'Saved';
-        statusEl.classList.add('text-emerald-600');
-        setTimeout(function() { statusEl.textContent = ''; statusEl.classList.remove('text-emerald-600'); }, 2000);
-      }
+      var result = await resp.json().catch(function() { return {}; });
+      if (!resp.ok || result.status !== 'success') throw new Error(result.error || 'Error saving');
+      statusEl.textContent = 'Saved';
+      statusEl.classList.add('text-emerald-600');
+      setTimeout(function() { statusEl.textContent = ''; statusEl.classList.remove('text-emerald-600'); }, 2000);
     } catch (e) {
-      statusEl.textContent = 'Error saving';
+      statusEl.textContent = e.message || 'Error saving';
       statusEl.classList.add('text-red-500');
     }
+  }
+
+  // A prompt layer: '__disabled__' when it's switched off, null when it
+  // matches the default (so the default's later edits still apply).
+  function promptLayerValue(field) {
+    if (!document.getElementById(field + 'Used').checked) return '__disabled__';
+    var value = document.getElementById(field + 'Override').value;
+    var fallback = field === 'persona' ? defaults.persona_default : defaults.interaction_context_default;
+    if (value.trim() === (fallback || '').trim()) return null;
+    return value || null;
+  }
+
+  function savePersona() { return saveFields({ persona_override: promptLayerValue('persona') }, 'personaSaveStatus'); }
+  function saveContext() { return saveFields({ system_context_override: promptLayerValue('context') }, 'contextSaveStatus'); }
+  function saveMonitoring() {
+    return saveFields({ monitoring_disclosure: document.getElementById('monitoringDisclosure').value || null }, 'monitoringSaveStatus');
+  }
+  function saveDisclaimer() {
+    var value = document.getElementById('disclaimerText').value;
+    if (value.trim() === (defaults.disclaimer_default || '').trim()) value = null;
+    return saveFields({ safety_disclaimer_text: value || null }, 'contentSaveStatus');
   }
 
   // ── Chat greeting and media library ───────────────────────

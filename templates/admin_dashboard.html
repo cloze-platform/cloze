@@ -38,8 +38,8 @@
   .tab-panel tbody tr:hover { background: var(--dark-raised) !important; }
 
   /* Inputs and selects */
-  .tab-panel input, .tab-panel select, .tab-panel textarea {
-    background: var(--dark-page) !important;
+  .tab-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .tab-panel select, .tab-panel textarea {
+    background-color: var(--dark-page) !important;
     border-color: var(--dark-border) !important;
     color: #d6d3d1 !important;
   }
@@ -71,8 +71,8 @@
   .modal .text-stone-600 { color: #a8a29e !important; }
   .modal .text-stone-500 { color: #a8a29e !important; }
   .modal .border-stone-200 { border-color: var(--dark-border) !important; }
-  .modal input, .modal select, .modal textarea {
-    background: var(--dark-page) !important;
+  .modal input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .modal select, .modal textarea {
+    background-color: var(--dark-page) !important;
     border-color: var(--dark-border) !important;
     color: #d6d3d1 !important;
   }
@@ -80,9 +80,6 @@
   /* Prompt editor */
   .tab-panel #promptsListPanel { background: var(--dark-page) !important; }
   .tab-panel #promptsListPanel > div:hover { background: var(--dark-raised) !important; }
-
-  /* Checkboxes */
-  .tab-panel input[type="checkbox"] { accent-color: var(--brand-primary); }
 </style>
 {% endblock %}
 
@@ -285,7 +282,7 @@
             <div class="text-sm font-medium text-stone-800">Providers can set custom prompts</div>
             <div class="mt-0.5 text-xs text-stone-500">Whether providers can write custom system prompt text in chat template creation</div>
           </div>
-          <input type="checkbox" id="toggle_providers_can_set_custom_prompts" class="accent-cloze-indigo h-4 w-4"
+          <input type="checkbox" role="switch" id="toggle_providers_can_set_custom_prompts" class="cz-switch"
                  onchange="updateGlobalSetting('providers_can_set_custom_prompts', this.checked)">
         </label>
         <label class="flex cursor-pointer items-center justify-between px-5 py-4 transition hover:bg-stone-50">
@@ -293,7 +290,7 @@
             <div class="text-sm font-medium text-stone-800">Users can save text selections</div>
             <div class="mt-0.5 text-xs text-stone-500">Whether participants see the bookmark/save-quote UI in conversations</div>
           </div>
-          <input type="checkbox" id="toggle_users_can_save_selections" class="accent-cloze-indigo h-4 w-4"
+          <input type="checkbox" role="switch" id="toggle_users_can_save_selections" class="cz-switch"
                  onchange="updateGlobalSetting('users_can_save_selections', this.checked)">
         </label>
         <label class="flex cursor-pointer items-center justify-between px-5 py-4 transition hover:bg-stone-50">
@@ -301,7 +298,7 @@
             <div class="text-sm font-medium text-stone-800">Require safety plan</div>
             <div class="mt-0.5 text-xs text-stone-500">Whether participants must have an active safety plan to start conversations</div>
           </div>
-          <input type="checkbox" id="toggle_require_safety_plan" class="accent-cloze-indigo h-4 w-4"
+          <input type="checkbox" role="switch" id="toggle_require_safety_plan" class="cz-switch"
                  onchange="updateGlobalSetting('require_safety_plan', this.checked)">
         </label>
         <label class="flex cursor-pointer items-center justify-between px-5 py-4 transition hover:bg-stone-50">
@@ -309,7 +306,7 @@
             <div class="text-sm font-medium text-stone-800">Allow participant anti-patterns</div>
             <div class="mt-0.5 text-xs text-stone-500">Whether participants can add their own anti-patterns to their safety plan</div>
           </div>
-          <input type="checkbox" id="toggle_allow_patient_anti_patterns" class="accent-cloze-indigo h-4 w-4"
+          <input type="checkbox" role="switch" id="toggle_allow_patient_anti_patterns" class="cz-switch"
                  onchange="updateGlobalSetting('allow_patient_anti_patterns', this.checked)">
         </label>
       </div>

@@ -234,18 +234,34 @@ Note: form modals use `border-2` (2px). Inline search inputs use `border` (1px).
 mb-1.5 block text-sm font-medium text-stone-700
 ```
 
-### Checkbox
+### Checkboxes, switches, radio buttons, dropdowns, file pickers, dates
 
-```
-accent-cloze-indigo h-4 w-4
+`static/css/forms.css` styles these for every page on `base.html`, in light
+and dark, with the instance's colours. Write the plain element and add no
+colour classes. A size class such as `h-5 w-5` or a margin still applies.
+
+| Control | Markup | Use it for |
+|---|---|---|
+| Checkbox | `<input type="checkbox">` | Choosing items from a list (days, cast members, prompts), or agreeing to something |
+| Switch | `<input type="checkbox" role="switch" class="cz-switch">` | A setting that is on or off and takes effect as a whole (keyword alerts, opening hours, a prompt layer, a feature flag) |
+| Radio button | `<input type="radio">` | One choice from a few, all visible |
+| Dropdown | `<select>` with the text-input classes | One choice from many. The chevron comes from `forms.css`, so don't add one |
+| File picker | `<input type="file">` | Its button matches the outline button |
+| Date or time | `<input type="date">`, `time`, `datetime-local` | The picker follows light and dark |
+
+Name a switch for what's on, so that on means on: "Use this prompt layer",
+not "Disable this prompt layer". Put it inside its `<label>`, before the text:
+
+```html
+<label class="flex items-center gap-2.5 cursor-pointer select-none">
+  <input type="checkbox" role="switch" id="guardEnabled" class="cz-switch">
+  <span class="text-sm font-medium text-stone-700">Send keyword alerts</span>
+</label>
 ```
 
-### Select
-
-```
-w-full rounded-md border border-stone-300 px-3 py-2 text-sm
-focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo
-```
+`base.html` sets `data-cz-theme` on `<html>`: `auto` follows the device, and
+`dark` is always dark (admins). A page with a different theme can override the
+`cz_theme` block. Dialogs need the `modal` class to pick up the dark theme.
 
 ---
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-cz-theme="{% block cz_theme %}{{ 'dark' if current_user.is_authenticated and current_user.role == 'admin' else 'auto' }}{% endblock %}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -8,6 +8,7 @@
 
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   {% include "_tailwind_theme.html" %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/forms.css') }}">
   {% block head %}{% endblock %}
   {% block styles %}{% endblock %}
   {% if current_user.is_authenticated and current_user.role == 'admin' %}
@@ -74,12 +75,12 @@
       main hr { border-color: var(--dark-raised) !important; }
 
       /* Inputs */
-      main input, main select, main textarea {
-        background: var(--dark-page) !important;
+      main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), main select, main textarea {
+        background-color: var(--dark-page) !important;
         border-color: var(--dark-border) !important;
         color: #e7e5e4 !important;
       }
-      main input::placeholder, main textarea::placeholder { color: #57534e !important; }
+      main input::placeholder, main textarea::placeholder { color: #78716c !important; }
       main input:focus, main select:focus, main textarea:focus { border-color: var(--brand-primary) !important; }
 
       /* Filter inputs (borderless style) */
@@ -169,8 +170,9 @@
       .modal .border-stone-100 { border-color: var(--dark-raised) !important; }
       .modal .bg-amber-50 { background: rgba(245,158,11,0.1) !important; }
       .modal .text-amber-800 { color: #fcd34d !important; }
-      .modal input, .modal select, .modal textarea {
-        background: var(--dark-page) !important;
+      .modal .bg-indigo-50, .modal .bg-violet-50 { background: rgb(var(--soft-500-rgb) / 0.12) !important; }
+      .modal input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .modal select, .modal textarea {
+        background-color: var(--dark-page) !important;
         border-color: var(--dark-border) !important;
         color: #e7e5e4 !important;
       }
@@ -181,7 +183,7 @@
       #dialogOverlay .text-stone-500 { color: #a8a29e !important; }
       #dialogOverlay .text-stone-600 { color: #a8a29e !important; }
       #dialogOverlay .border-stone-200 { border-color: var(--dark-border) !important; }
-      #dialogOverlay input { background: var(--dark-page) !important; border-color: var(--dark-border) !important; color: #e7e5e4 !important; }
+      #dialogOverlay input { background-color: var(--dark-page) !important; border-color: var(--dark-border) !important; color: #e7e5e4 !important; }
       #dialogOverlay #dialogCancel { color: #a8a29e !important; }
       #dialogOverlay #dialogCancel:hover { background: var(--dark-raised) !important; }
     }
