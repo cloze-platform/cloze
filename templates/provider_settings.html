@@ -25,9 +25,9 @@
       <p class="mt-0.5 text-xs text-stone-500">Defines the AI's tone, communication style, and role. Edit the default or replace it entirely for your study.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="personaDisabled" onchange="togglePromptField('persona')" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
-        <span class="text-xs text-stone-500">Disable this prompt layer</span>
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="personaUsed" checked onchange="togglePromptField('persona')" class="cz-switch">
+        <span class="text-sm text-stone-700">Use this prompt layer</span>
       </label>
       <textarea id="personaOverride"
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
@@ -43,9 +43,9 @@
       <p class="mt-0.5 text-xs text-stone-500">Defines what conversations are for — their purpose, scope, and boundaries. This is the primary prompt that shapes the interaction.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="contextDisabled" onchange="togglePromptField('context')" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
-        <span class="text-xs text-stone-500">Disable this prompt layer</span>
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="contextUsed" checked onchange="togglePromptField('context')" class="cz-switch">
+        <span class="text-sm text-stone-700">Use this prompt layer</span>
       </label>
       <textarea id="contextOverride"
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
@@ -74,9 +74,9 @@
       <p class="mt-0.5 text-xs text-stone-500">Flagged words in a participant message raise a dashboard alert and email research staff.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="guardEnabled" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
-        <span class="text-sm font-medium text-stone-700">Enable keyword alerts</span>
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="guardEnabled" class="cz-switch">
+        <span class="text-sm font-medium text-stone-700">Send keyword alerts</span>
       </label>
       <p class="mb-2 text-xs text-stone-500">When a participant's message contains any of these words, an alert appears on your dashboard and an email is sent to the address(es) below.</p>
       <label class="mb-1 block text-xs font-medium text-stone-500 uppercase tracking-wide">Keywords (one per line)</label>
@@ -102,8 +102,8 @@
       <p class="mt-0.5 text-xs text-stone-500">Restrict when participants can chat. Outside the window they see a "resting" screen until it reopens.</p>
     </div>
     <div class="p-5">
-      <label class="flex items-center gap-2 mb-2 cursor-pointer select-none">
-        <input type="checkbox" id="accessHoursEnabled" class="h-4 w-4 rounded border-stone-300 accent-cloze-indigo">
+      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
+        <input type="checkbox" role="switch" id="accessHoursEnabled" class="cz-switch">
         <span class="text-sm font-medium text-stone-700">Restrict chat to specific hours</span>
       </label>
       <p class="mb-3 text-xs text-stone-500">Participants can only send messages during the window below, in the selected timezone (daylight saving is handled automatically).</p>
@@ -354,7 +354,7 @@
 
       var personaEl = document.getElementById('personaOverride');
       if (myFlags.persona_override === '__disabled__') {
-        document.getElementById('personaDisabled').checked = true;
+        document.getElementById('personaUsed').checked = false;
         personaEl.value = '';
         togglePromptField('persona');
       } else {
@@ -363,7 +363,7 @@
 
       var contextEl = document.getElementById('contextOverride');
       if (myFlags.system_context_override === '__disabled__') {
-        document.getElementById('contextDisabled').checked = true;
+        document.getElementById('contextUsed').checked = false;
         contextEl.value = '';
         togglePromptField('context');
       } else {
@@ -545,11 +545,11 @@
   function togglePromptField(field) {
     var disabled, textarea, resetBtn;
     if (field === 'persona') {
-      disabled = document.getElementById('personaDisabled').checked;
+      disabled = !document.getElementById('personaUsed').checked;
       textarea = document.getElementById('personaOverride');
       resetBtn = document.getElementById('personaResetBtn');
     } else {
-      disabled = document.getElementById('contextDisabled').checked;
+      disabled = !document.getElementById('contextUsed').checked;
       textarea = document.getElementById('contextOverride');
       resetBtn = document.getElementById('contextResetBtn');
     }
@@ -559,13 +559,13 @@
   }
 
   function resetPersona() {
-    document.getElementById('personaDisabled').checked = false;
+    document.getElementById('personaUsed').checked = true;
     togglePromptField('persona');
     document.getElementById('personaOverride').value = defaults.persona_default || '';
   }
 
   function resetContext() {
-    document.getElementById('contextDisabled').checked = false;
+    document.getElementById('contextUsed').checked = true;
     togglePromptField('context');
     document.getElementById('contextOverride').value = defaults.interaction_context_default || '';
   }
@@ -579,10 +579,10 @@
     if (disclaimerVal.trim() === (defaults.disclaimer_default || '').trim()) disclaimerVal = null;
 
     // Handle disabled state — save sentinel value
-    var personaVal = document.getElementById('personaDisabled').checked
+    var personaVal = !document.getElementById('personaUsed').checked
       ? '__disabled__'
       : document.getElementById('personaOverride').value;
-    var contextVal = document.getElementById('contextDisabled').checked
+    var contextVal = !document.getElementById('contextUsed').checked
       ? '__disabled__'
       : document.getElementById('contextOverride').value;
 

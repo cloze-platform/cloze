@@ -832,8 +832,8 @@
       '<div><span class="text-[11px] text-stone-300">Guide</span>' +
       '<select data-field="guide_id" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' + options + '</select></div>' +
       '<div class="flex flex-col justify-end gap-1 pb-1">' +
-        '<label class="inline-flex items-center gap-1.5 text-sm text-stone-700"><input type="checkbox" data-flag="guide_opens_on_start"' + (chat.guide_opens_on_start ? ' checked' : '') + '> Open it when the chat starts</label>' +
-        '<label class="inline-flex items-center gap-1.5 text-sm text-stone-700"><input type="checkbox" data-flag="guide_to_model"' + (chat.guide_to_model ? ' checked' : '') + '> Give the AI the guide\'s text</label>' +
+        '<label class="inline-flex items-center gap-2 text-sm text-stone-700 cursor-pointer"><input type="checkbox" role="switch" class="cz-switch" data-flag="guide_opens_on_start"' + (chat.guide_opens_on_start ? ' checked' : '') + '> Open it when the chat starts</label>' +
+        '<label class="inline-flex items-center gap-2 text-sm text-stone-700 cursor-pointer"><input type="checkbox" role="switch" class="cz-switch" data-flag="guide_to_model"' + (chat.guide_to_model ? ' checked' : '') + '> Give the AI the guide\'s text</label>' +
       '</div></div>' +
       '<p class="text-xs text-stone-400">Giving the AI the guide adds its text after this chat\'s prompt on every message, which adds to the cost of each reply. Your prompt itself isn\'t changed.</p>';
   }
