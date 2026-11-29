@@ -132,3 +132,20 @@ def test_a_participants_settings_cant_use_another_researchers_prompt(setup, logi
     assert c.post("/api/provider/settings", json={**body, "system_prompt_id": setup["a_private"].id}).status_code == 400
     assert ProviderSettings.query.filter_by(system_prompt_id=setup["a_private"].id).count() == 0
     assert c.post("/api/provider/settings", json={**body, "system_prompt_id": setup["b_own"].id}).status_code == 200
+
+
+# ── Listing prompts ────────────────────────────────────────────
+
+def test_participants_cant_list_prompts(setup, login_as, make_user):
+    # Each entry carries the prompt's text, and no participant page uses the
+    # list. It used to return every visible prompt, other researchers'
+    # private ones included, to a participant whose researcher had no flags.
+    assert login_as(setup["pt"]).get("/api/system_prompts").status_code == 403
+    assert login_as(make_user("no-researcher")).get("/api/system_prompts").status_code == 403
+
+
+def test_a_researcher_lists_shared_and_own_prompts_an_admin_lists_all(setup, login_as, make_user):
+    listed = {p["id"]: p["content"] for p in login_as(setup["b"]).get("/api/system_prompts").get_json()}
+    assert set(listed) == {setup["shared"].id, setup["b_own"].id}
+    everything = {p["id"] for p in login_as(make_user("admin", role="admin")).get("/api/system_prompts").get_json()}
+    assert {setup["shared"].id, setup["b_own"].id, setup["a_private"].id} <= everything

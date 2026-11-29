@@ -19,6 +19,7 @@ from ..services.guides import with_guide
 from ..services import participant_nav
 from ..services.conversation_end import end as end_conversation, stamp_window_closed
 from ..utils.participant_ui import uses_v2
+from ..utils.decorators import role_required
 from ..utils.prompt_access import prompts_for_provider
 from .participant import render_home as render_participant_home
 
@@ -734,59 +735,16 @@ def get_available_models():
     return jsonify(available)
 
 @conv_bp.route("/api/system_prompts")
-@login_required
+@role_required('provider', 'admin')
 def get_system_prompts():
-    """Get available system prompts (domain-linked) for dropdowns.
-
-    Returns admin-created prompts (visible=True) plus the current
-    provider's own prompts (if provider is logged in).
-    """
-    def _filter_by_allowed(prompts_list, flags_row, include_own=False):
-        """Filter prompts by allowed_prompts. None/empty = no prompts (general only)."""
-        if not flags_row:
-            return prompts_list  # No flags row = no restrictions
-        if flags_row.allowed_prompts:
-            allowed_ids = set(json.loads(flags_row.allowed_prompts))
-            return [p for p in prompts_list if p.id in allowed_ids
-                    or (include_own and p.created_by == current_user.id)]
-        # Flags row exists but allowed_prompts is None = none selected = general only
-        if include_own:
-            return [p for p in prompts_list if p.created_by == current_user.id]
-        return []
-
+    """The system prompts for the prompt pickers: for a researcher, the ones
+    they may choose (utils/prompt_access.py, which every save checks too);
+    for an admin, every visible prompt. Participants get 403: no participant
+    page uses this, and each entry carries the prompt's full text."""
     if current_user.is_provider():
-        # The same list every save checks against (utils/prompt_access.py).
         prompts = prompts_for_provider(current_user.id)
-    elif current_user.is_patient():
-        prompts = SystemPrompt.query.filter_by(visible=True).all()
-        provider_id = get_provider_id_for_patient(current_user.id)
-        if provider_id:
-            flags = ProviderFeatureFlags.query.filter_by(provider_id=provider_id).first()
-            prompts = _filter_by_allowed(prompts, flags)
     else:
         prompts = SystemPrompt.query.filter_by(visible=True).all()
-
-    provider_custom_instructions = None
-    if current_user.is_patient():
-        provider_assignment = ProviderPatient.query.filter_by(patient_id=current_user.id).first()
-        if provider_assignment:
-            settings = (ProviderSettings.query.filter_by(
-                provider_id=provider_assignment.provider_id,
-                patient_id=current_user.id
-            ).first() or ProviderSettings.query.filter_by(
-                provider_id=provider_assignment.provider_id,
-                patient_id=None
-            ).first())
-            if settings:
-                provider_custom_instructions = settings.custom_instructions
-                # If provider forced a specific prompt, only return that one
-                if settings.system_prompt_id:
-                    prompt = db.session.get(SystemPrompt, settings.system_prompt_id)
-                    if prompt:
-                        content = prompt.content
-                        if provider_custom_instructions:
-                            content = f"{content}\n\nProvider Instructions: {provider_custom_instructions.strip()}"
-                        return jsonify([{'id': prompt.id, 'name': prompt.name, 'content': content}])
 
     from prompts.registry import PromptRegistry
     registry = PromptRegistry.instance()
@@ -805,8 +763,6 @@ def get_system_prompts():
             if domain:
                 entry['description'] = domain.description
                 entry['tags'] = domain.tags
-        if provider_custom_instructions:
-            entry['content'] = f"{entry['content']}\n\nProvider Instructions: {provider_custom_instructions.strip()}"
         result.append(entry)
 
     return jsonify(result)
