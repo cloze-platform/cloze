@@ -33,6 +33,10 @@
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
                 placeholder="Loading default..."></textarea>
       <button onclick="resetPersona()" id="personaResetBtn" class="mt-2 text-xs text-stone-400 hover:text-cloze-indigo">Reset to default</button>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="savePersona()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="personaSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
     </div>
   </section>
 
@@ -51,6 +55,10 @@
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
                 placeholder="Loading default..."></textarea>
       <button onclick="resetContext()" id="contextResetBtn" class="mt-2 text-xs text-stone-400 hover:text-cloze-indigo">Reset to default</button>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="saveContext()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="contextSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
     </div>
   </section>
 
@@ -64,6 +72,10 @@
       <textarea id="monitoringDisclosure"
                 class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
                 placeholder="e.g., Your conversations are reviewed by the research team. Reports are generated for your provider at the end of each study phase."></textarea>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="saveMonitoring()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="monitoringSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
     </div>
   </section>
 
@@ -215,52 +227,7 @@
     </div>
   </section>
 
-  {# Need help? #}
-  <section id="needHelpSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
-    <div class="border-b border-stone-100 px-5 py-3">
-      <h3 class="text-sm font-semibold text-stone-900">Need help?</h3>
-      <p class="mt-0.5 text-xs text-stone-500">What participants see when they tap Need help? in a chat's reply box: a message from you, and up to three buttons. Each chat in Study Design can use this, have its own, or turn it off. With nothing here, chats on your default show no Need help? button.</p>
-    </div>
-    <div class="p-5">
-      <div id="needHelpEditor" class="max-w-2xl"></div>
-      <div class="mt-4 flex items-center gap-3">
-        <button onclick="saveNeedHelp()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
-        <span id="needHelpSaveStatus" class="text-xs text-stone-400" role="status"></span>
-      </div>
-    </div>
-  </section>
-
-  {# Media library #}
-  <section id="mediaSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
-    <div class="border-b border-stone-100 px-5 py-3">
-      <h3 class="text-sm font-semibold text-stone-900">Media Library</h3>
-      <p class="mt-0.5 text-xs text-stone-500">Images you can use in what participants see. Only you and your participants can see them.</p>
-    </div>
-    <div class="p-5">
-      <div id="mediaUploadsOff" class="hidden rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-500">Media uploads are not set up on this instance.</div>
-      <div id="mediaUploadForm" class="hidden grid grid-cols-1 gap-3 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end">
-        <div>
-          <label for="mediaFile" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Image</label>
-          <input type="file" id="mediaFile" accept="image/png,image/jpeg,image/webp" class="w-full text-sm text-stone-600">
-        </div>
-        <div>
-          <label for="mediaLabel" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Name</label>
-          <input type="text" id="mediaLabel" maxlength="100" placeholder="e.g., Ann"
-                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
-        </div>
-        <div>
-          <label for="mediaAlt" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Description for screen readers</label>
-          <input type="text" id="mediaAlt" maxlength="300" placeholder="e.g., Illustration of Ann, smiling"
-                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
-        </div>
-        <button onclick="uploadMedia()" id="mediaUploadBtn" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover disabled:opacity-50">Upload</button>
-      </div>
-      <p id="mediaStatus" class="mt-2 text-xs text-stone-400">PNG, JPEG or WebP, up to 10 MB.</p>
-      <div id="mediaGrid" class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"></div>
-    </div>
-  </section>
-
-  {# 4. Safety Disclaimer #}
+  {# Safety Disclaimer, then Need help?: what participants see before and during a chat #}
   <section id="disclaimerSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
     <div class="border-b border-stone-100 px-5 py-3">
       <h3 class="text-sm font-semibold text-stone-900">Safety Disclaimer</h3>
@@ -295,9 +262,54 @@
         </div>
       </div>
       <div class="mt-4 flex items-center gap-3">
-        <button onclick="saveContent()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
-        <span id="contentSaveStatus" class="text-xs text-stone-400"></span>
+        <button onclick="saveDisclaimer()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="contentSaveStatus" class="text-xs text-stone-400" role="status"></span>
       </div>
+    </div>
+  </section>
+
+  {# Need help? #}
+  <section id="needHelpSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
+    <div class="border-b border-stone-100 px-5 py-3">
+      <h3 class="text-sm font-semibold text-stone-900">Need help?</h3>
+      <p class="mt-0.5 text-xs text-stone-500">What participants see when they tap Need help? in a chat's reply box: a message from you, and up to three buttons. Each chat in Study Design can use this, have its own, or turn it off. With nothing here, chats on your default show no Need help? button.</p>
+    </div>
+    <div class="p-5">
+      <div id="needHelpEditor"></div>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="saveNeedHelp()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="needHelpSaveStatus" class="text-xs text-stone-400" role="status"></span>
+      </div>
+    </div>
+  </section>
+
+  {# Media library #}
+  <section id="mediaSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
+    <div class="border-b border-stone-100 px-5 py-3">
+      <h3 class="text-sm font-semibold text-stone-900">Media Library</h3>
+      <p class="mt-0.5 text-xs text-stone-500">Images you can use in what participants see. Only you and your participants can see them.</p>
+    </div>
+    <div class="p-5">
+      <div id="mediaUploadsOff" class="hidden rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-500">Media uploads are not set up on this instance.</div>
+      <div id="mediaUploadForm" class="hidden grid grid-cols-1 gap-3 lg:grid-cols-[minmax(15rem,1.2fr)_1fr_1.5fr_auto] lg:items-end">
+        <div>
+          <label for="mediaFile" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Image</label>
+          <input type="file" id="mediaFile" accept="image/png,image/jpeg,image/webp" class="w-full text-sm text-stone-600">
+        </div>
+        <div>
+          <label for="mediaLabel" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Name</label>
+          <input type="text" id="mediaLabel" maxlength="100" placeholder="e.g., Ann"
+                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
+        </div>
+        <div>
+          <label for="mediaAlt" class="mb-1.5 block text-xs font-medium text-stone-500 uppercase tracking-wide">Description for screen readers</label>
+          <input type="text" id="mediaAlt" maxlength="300" placeholder="e.g., Illustration of Ann, smiling"
+                 class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo">
+        </div>
+        <button onclick="uploadMedia()" id="mediaUploadBtn" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover disabled:opacity-50">Upload</button>
+      </div>
+      <p id="mediaStatus" class="mt-2 text-xs text-stone-400">PNG, JPEG or WebP, up to 10 MB.</p>
+      <div id="mediaGrid" class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"></div>
     </div>
   </section>
 
@@ -395,7 +407,7 @@
       renderFlagsSummary();
 
       document.getElementById('greetingText').value = myFlags.greeting_text || '';
-      document.getElementById('needHelpEditor').innerHTML = NeedHelpEditor.html(myFlags.need_help, NEED_HELP_INPUT);
+      document.getElementById('needHelpEditor').innerHTML = NeedHelpEditor.html(myFlags.need_help, NEED_HELP_INPUT, { preview: 'beside' });
       await loadMedia();
 
       // Auto-size all textareas after content is loaded
@@ -570,47 +582,48 @@
     document.getElementById('contextOverride').value = defaults.interaction_context_default || '';
   }
 
-  async function saveContent() {
-    var statusEl = document.getElementById('contentSaveStatus');
-    statusEl.textContent = 'Saving...';
-
-    var disclaimerVal = document.getElementById('disclaimerText').value;
-    var monitoringVal = document.getElementById('monitoringDisclosure').value;
-    if (disclaimerVal.trim() === (defaults.disclaimer_default || '').trim()) disclaimerVal = null;
-
-    // Handle disabled state — save sentinel value
-    var personaVal = !document.getElementById('personaUsed').checked
-      ? '__disabled__'
-      : document.getElementById('personaOverride').value;
-    var contextVal = !document.getElementById('contextUsed').checked
-      ? '__disabled__'
-      : document.getElementById('contextOverride').value;
-
-    // If matches default, save null (inherit)
-    if (personaVal && personaVal !== '__disabled__' && personaVal.trim() === (defaults.persona_default || '').trim()) personaVal = null;
-    if (contextVal && contextVal !== '__disabled__' && contextVal.trim() === (defaults.interaction_context_default || '').trim()) contextVal = null;
-
+  // Each card saves only its own field: PUT /api/provider/my-flags changes
+  // just the keys it's sent.
+  async function saveFields(fields, statusId) {
+    var statusEl = document.getElementById(statusId);
+    statusEl.classList.remove('text-emerald-600', 'text-red-500');
+    statusEl.textContent = 'Saving…';
     try {
       var resp = await fetch('/api/provider/my-flags', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          safety_disclaimer_text: disclaimerVal || null,
-          persona_override: personaVal || null,
-          system_context_override: contextVal || null,
-          monitoring_disclosure: monitoringVal || null,
-        })
+        body: JSON.stringify(fields)
       });
-      var result = await resp.json();
-      if (result.status === 'success') {
-        statusEl.textContent = 'Saved';
-        statusEl.classList.add('text-emerald-600');
-        setTimeout(function() { statusEl.textContent = ''; statusEl.classList.remove('text-emerald-600'); }, 2000);
-      }
+      var result = await resp.json().catch(function() { return {}; });
+      if (!resp.ok || result.status !== 'success') throw new Error(result.error || 'Error saving');
+      statusEl.textContent = 'Saved';
+      statusEl.classList.add('text-emerald-600');
+      setTimeout(function() { statusEl.textContent = ''; statusEl.classList.remove('text-emerald-600'); }, 2000);
     } catch (e) {
-      statusEl.textContent = 'Error saving';
+      statusEl.textContent = e.message || 'Error saving';
       statusEl.classList.add('text-red-500');
     }
+  }
+
+  // A prompt layer: '__disabled__' when it's switched off, null when it
+  // matches the default (so the default's later edits still apply).
+  function promptLayerValue(field) {
+    if (!document.getElementById(field + 'Used').checked) return '__disabled__';
+    var value = document.getElementById(field + 'Override').value;
+    var fallback = field === 'persona' ? defaults.persona_default : defaults.interaction_context_default;
+    if (value.trim() === (fallback || '').trim()) return null;
+    return value || null;
+  }
+
+  function savePersona() { return saveFields({ persona_override: promptLayerValue('persona') }, 'personaSaveStatus'); }
+  function saveContext() { return saveFields({ system_context_override: promptLayerValue('context') }, 'contextSaveStatus'); }
+  function saveMonitoring() {
+    return saveFields({ monitoring_disclosure: document.getElementById('monitoringDisclosure').value || null }, 'monitoringSaveStatus');
+  }
+  function saveDisclaimer() {
+    var value = document.getElementById('disclaimerText').value;
+    if (value.trim() === (defaults.disclaimer_default || '').trim()) value = null;
+    return saveFields({ safety_disclaimer_text: value || null }, 'contentSaveStatus');
   }
 
   // ── Chat greeting and media library ───────────────────────

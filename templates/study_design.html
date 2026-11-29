@@ -848,7 +848,7 @@
     return '<div><span class="text-[11px] text-stone-300">Need help?</span>' +
       '<select data-field="need_help_mode" onchange="this.parentNode.querySelector(\'[data-need-help-editor]\').classList.toggle(\'hidden\', this.value !== \'custom\')" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' + options + '</select>' +
       '<div data-need-help-editor class="mt-2 rounded-lg border border-stone-200 p-3' + (mode === 'custom' ? '' : ' hidden') + '">' +
-        NeedHelpEditor.html(chat.need_help, 'w-full rounded border border-stone-200 px-2 py-1 text-sm text-stone-700 focus:border-cloze-indigo focus:outline-none') +
+        NeedHelpEditor.html(chat.need_help, 'w-full rounded border border-stone-200 px-2 py-1 text-sm text-stone-700 focus:border-cloze-indigo focus:outline-none', { preview: 'below' }) +
       '</div></div>';
   }
 

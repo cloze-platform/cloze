@@ -24,3 +24,18 @@ def test_on_off_settings_are_switches(app, make_user, login_as):
     assert "Use this prompt layer" in page and "Disable this prompt layer" not in page
     admin = login_as(make_user("adm", role="admin")).get("/dashboard").get_data(as_text=True)
     assert admin.count('role="switch"') == 4
+
+
+def test_each_settings_card_saves_itself(app, make_user, login_as):
+    page = login_as(make_user("prov", role="provider")).get("/provider/settings").get_data(as_text=True)
+    for save in ("savePersona()", "saveContext()", "saveMonitoring()", "saveDisclaimer()"):
+        assert f'onclick="{save}"' in page
+    assert "saveContent(" not in page
+
+
+def test_need_help_sits_after_the_safety_disclaimer_with_a_preview(app, make_user, login_as):
+    page = login_as(make_user("prov", role="provider")).get("/provider/settings").get_data(as_text=True)
+    order = [page.index(f'id="{section}"') for section in
+             ("greetingSection", "disclaimerSection", "needHelpSection", "mediaSection")]
+    assert order == sorted(order)
+    assert "preview: 'beside'" in page
