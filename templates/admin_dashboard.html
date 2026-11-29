@@ -38,8 +38,8 @@
   .tab-panel tbody tr:hover { background: var(--dark-raised) !important; }
 
   /* Inputs and selects */
-  .tab-panel input, .tab-panel select, .tab-panel textarea {
-    background: var(--dark-page) !important;
+  .tab-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .tab-panel select, .tab-panel textarea {
+    background-color: var(--dark-page) !important;
     border-color: var(--dark-border) !important;
     color: #d6d3d1 !important;
   }
@@ -71,8 +71,8 @@
   .modal .text-stone-600 { color: #a8a29e !important; }
   .modal .text-stone-500 { color: #a8a29e !important; }
   .modal .border-stone-200 { border-color: var(--dark-border) !important; }
-  .modal input, .modal select, .modal textarea {
-    background: var(--dark-page) !important;
+  .modal input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .modal select, .modal textarea {
+    background-color: var(--dark-page) !important;
     border-color: var(--dark-border) !important;
     color: #d6d3d1 !important;
   }
@@ -80,9 +80,6 @@
   /* Prompt editor */
   .tab-panel #promptsListPanel { background: var(--dark-page) !important; }
   .tab-panel #promptsListPanel > div:hover { background: var(--dark-raised) !important; }
-
-  /* Checkboxes */
-  .tab-panel input[type="checkbox"] { accent-color: var(--brand-primary); }
 </style>
 {% endblock %}
 
