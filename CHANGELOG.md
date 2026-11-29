@@ -6,7 +6,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
-## [0.7.0] - Unreleased
+## [0.7.0] - 2026-11-28
 
 The second stage of the participant redesign: groups, speakers, guides, Need help? and a notebook organised by exercise. Researchers set each one up on today's Study Design and Settings pages. This release also closes older gaps in who can see and use system prompts. **The new participant interface is still opt-in** (`participant_ui = v2`), and today's participant pages change only where noted below.
 
@@ -41,7 +41,7 @@ For participants on the new interface:
   - **Give the AI the guide's text** is off by default. When it's on, the guide is added after the chat's prompt as reference material, which doesn't change the instructions before it.
 - **Need help?:** what the study team says to a participant who's stuck, from a button in the reply box.
   - It has a heading, a message, and up to three buttons. A button can fill in the reply box, open the chat's guide, or go to an `https://` or `mailto:` link.
-  - Researchers write a default in Settings, and each chat uses it, has its own, or turns it off.
+  - Researchers write a default in Settings, and each chat uses it, has its own, or turns it off. Both editors show a live preview of what participants see.
   - It always ends with Get help now.
 - **The notebook, by exercise:**
   - a contents page with one page per exercise;
@@ -56,9 +56,17 @@ For participants on the new interface:
   - a phase's name must not be blank and can be up to 200 characters, and its card line up to 300;
   - a recurring flow can't have a second group.
 - **Today's participant page:** an always-available flow with several groups shows one chat window per group.
+- **Researcher and admin forms:**
+  - checkboxes, radio buttons, dropdowns, file pickers and date fields share one look in light and dark (`static/css/forms.css`), and the browser's own menus and pickers follow the page's theme;
+  - settings that are on or off are switches, and "Disable this prompt layer" is now "Use this prompt layer".
+- **Researcher Settings:**
+  - each card saves only its own field. Persona, Interaction Context and Monitoring Disclosure used to be saved by the Safety Disclaimer's button, at the bottom of the page;
+  - Need help? comes right after the Safety Disclaimer.
+- **Sign-in page (new interface):** a larger logo, and no "Researchers sign in here too." line.
 
 ### Fixed
 - On the new interface, anything a participant saved after being signed out looked like it had worked, for example a note or their safety plan. It now says they've been signed out.
+- In dark mode, the chat-window page's dialogs (window, safety plan setup, report settings) stayed white while their text turned light, so their labels were hard to read.
 
 ### Security
 - **System prompts** (these gaps date back to 0.4.0):
@@ -159,8 +167,8 @@ The first release from cloze-platform:
 
 The cloze.uk production baseline.
 
-[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.6.1...HEAD
-[0.7.0]: https://github.com/cloze-platform/cloze/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/cloze-platform/cloze/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/cloze-platform/cloze/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/cloze-platform/cloze/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/cloze-platform/cloze/compare/v0.5.0...v0.5.1
