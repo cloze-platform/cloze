@@ -23,6 +23,8 @@ class ProviderSettings(db.Model):
     time_window_start = db.Column(db.String(10))  # HH:MM format
     time_window_end = db.Column(db.String(10))    # HH:MM format
     max_messages_per_day = db.Column(db.Integer)
+    # Never composed into a prompt or shown anywhere; no API reads or writes it.
+    # The column stays until a schema change can drop it.
     custom_instructions = db.Column(db.Text)
     created_at = db.Column(db.Float, default=lambda: time.time())
     updated_at = db.Column(db.Float, onupdate=lambda: time.time())

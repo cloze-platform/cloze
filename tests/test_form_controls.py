@@ -20,16 +20,19 @@ def test_the_stylesheet_is_served(app):
 
 def test_on_off_settings_are_switches(app, make_user, login_as):
     page = login_as(make_user("prov", role="provider")).get("/provider/settings").get_data(as_text=True)
-    assert page.count('role="switch"') == 4
-    assert "Use this prompt layer" in page and "Disable this prompt layer" not in page
+    # Safety keyword alerts and opening hours. The persona is a choice of
+    # three (Cloze's default, your own, none), so radio buttons.
+    assert page.count('role="switch"') == 2
+    assert page.count('type="radio" name="personaMode"') == 3 and "Use this prompt layer" not in page
     admin = login_as(make_user("adm", role="admin")).get("/dashboard").get_data(as_text=True)
     assert admin.count('role="switch"') == 4
 
 
 def test_each_settings_card_saves_itself(app, make_user, login_as):
     page = login_as(make_user("prov", role="provider")).get("/provider/settings").get_data(as_text=True)
-    for save in ("savePersona()", "saveContext()", "saveMonitoring()", "saveDisclaimer()"):
+    for save in ("savePersona()", "saveMonitoring()", "saveDisclaimer()"):
         assert f'onclick="{save}"' in page
+    assert "saveContext()" not in page   # study instructions are saved in Study Design
     assert "saveContent(" not in page
 
 

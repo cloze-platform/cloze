@@ -85,7 +85,6 @@ def get_provider_settings_for_current_user():
         'time_window_start': settings.time_window_start,
         'time_window_end': settings.time_window_end,
         'max_messages_per_day': settings.max_messages_per_day,
-        'custom_instructions': settings.custom_instructions
     })
 
 @conv_bp.route("/api/access-window")
