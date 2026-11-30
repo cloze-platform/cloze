@@ -982,16 +982,19 @@ def reorder_phases(flow_id):
 @provider_bp.route("/api/provider/phases/<int:phase_id>", methods=['DELETE'])
 @role_required('provider')
 def delete_phase(phase_id):
-    """Delete a phase and its chats."""
+    """Delete a phase and its chats. Participants who have the group stop
+    seeing it: their windows from it are hidden, and with them everything in
+    them. The windows and their conversations stay, as the study's record."""
     phase = db.get_or_404(FlowPhase, phase_id)
     if phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
 
     _unlink_templates([c.id for c in phase.chats])
-    # Participants' windows generated from this phase stay (they're their
-    # record), keeping their title and label; only the link to the phase goes.
-    # Postgres enforces the foreign key, so without this the delete fails.
-    ChatWindow.query.filter_by(phase_id=phase.id).update({'phase_id': None}, synchronize_session=False)
+    # Only the link to the phase goes: Postgres enforces the foreign key, so
+    # without this the delete fails.
+    hidden = ChatWindow.query.filter_by(phase_id=phase.id).update({'phase_id': None, 'visible': False},
+                                                                  synchronize_session=False)
+    _log_provider_action('phase_deleted', 'flow_phase', phase.id, {'phase': phase.to_dict(), 'windows_hidden': hidden})
     db.session.delete(phase)
     db.session.commit()
     return jsonify({'status': 'success'})
@@ -1176,11 +1179,18 @@ def preview_chat_prompt(chat_id):
 @provider_bp.route("/api/provider/chats/<int:chat_id>", methods=['DELETE'])
 @role_required('provider')
 def delete_flow_chat(chat_id):
-    """Delete a chat from a phase."""
+    """Delete a chat from a phase. Participants who have it stop seeing it:
+    their copies are hidden (and can't be sent to) before the link to this
+    chat is cleared. Their conversations stay, as the study's record; so do
+    this chat's settings, in the audit log."""
     chat = db.get_or_404(FlowChat, chat_id)
     if chat.phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
 
+    hidden = ChatTemplate.query.filter_by(flow_chat_id=chat.id).update({'visible': False},
+                                                                       synchronize_session=False)
+    _log_provider_action('flow_chat_deleted', 'flow_chat', chat.id,
+                         {'chat': chat.to_dict(), 'templates_hidden': hidden})
     _unlink_templates([chat.id])
     db.session.delete(chat)
     db.session.commit()

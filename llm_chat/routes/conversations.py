@@ -354,6 +354,10 @@ def send_message(conversation_id):
         status = window.compute_status()
         if not window.visible or status != 'active':
             return jsonify({'error': 'Chat window has expired or is no longer active'}), 403
+    # Nor an exercise the study team has removed (a hidden template).
+    template = db.session.get(ChatTemplate, conversation.template_id) if conversation.template_id else None
+    if template is not None and not template.visible:
+        return jsonify({'error': 'The study team has removed this exercise.'}), 403
 
     # Max turns per conversation enforcement. A saved message being completed
     # already counts.
@@ -361,7 +365,6 @@ def send_message(conversation_id):
     turns_used = 0
     if patient:
         # The exercise's own length, else the account's limit.
-        template = db.session.get(ChatTemplate, conversation.template_id) if conversation.template_id else None
         max_turns = turn_limit(template, None, settings.get('max_turns_per_conversation'))
         if max_turns:
             turns_used = Message.query.filter_by(conversation_id=conversation_id, role='user').count()
