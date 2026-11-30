@@ -7,6 +7,7 @@ from ..models import ChatWindow, ChatTemplate, User, Conversation, SafetyPlan, P
 from ..utils.settings_resolution import get_effective_setting
 from ..utils.prompt_access import checked_prompt_id
 from ..services import participant_nav
+from ..services.guides import note_stored_from
 
 window_bp = Blueprint("chat_windows", __name__, url_prefix="/api/windows")
 
@@ -396,6 +397,8 @@ def start_conversation_from_template():
         template_id=template_id
     )
     db.session.add(conversation)
+    db.session.flush()
+    note_stored_from(conversation)
     db.session.commit()
 
     return jsonify({'id': conversation.id, 'conversation_id': conversation.id, 'existing': False})

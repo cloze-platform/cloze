@@ -414,13 +414,14 @@ def send_message(conversation_id):
                          + [{'role': 'user', 'content': message_text}])
 
     system_prompt = conversation.system_prompt_content
-    # The chat's guide, after the composed prompt, only if the team chose to
-    # give it to the model (services/guides.py), and only on the participant
-    # page that shows guides (v2): the model is told the participant can read
-    # it. The stored prompt is unchanged.
+    # A chat's guide goes into the prompt a conversation starts with
+    # (ChatTemplate.get_system_prompt_sections). Conversations started before
+    # that get it here, after the stored prompt, until they end
+    # (services/guides.py). Only on the participant page that shows guides
+    # (v2): the model is told the participant can read it.
     if conversation.template_id and uses_v2():
         system_prompt = with_guide(system_prompt, db.session.get(ChatTemplate, conversation.template_id),
-                                   conversation.user)
+                                   conversation.user, conversation)
 
     # Inject turn-count awareness when approaching the limit
     turns_remaining = None

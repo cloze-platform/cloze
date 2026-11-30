@@ -1045,9 +1045,13 @@ def preview_chat_prompt(chat_id):
     """What the AI would be told when a conversation with this chat starts:
     the saved settings, with any unsaved values from the request laid over
     them. Nothing is saved. Optional keys: system_prompt_id,
-    custom_system_prompt, study_instructions, persona. The participant's
-    safety plan isn't included; "clinical" says whether one would be."""
+    custom_system_prompt, study_instructions, persona, guide_id,
+    guide_to_model. The participant's safety plan isn't included; "clinical"
+    says whether one would be."""
+    from types import SimpleNamespace
+
     from prompts.composer import compose_sections
+    from ..models import Guide
     from ..services.prompt_layers import layers_for
 
     chat = db.get_or_404(FlowChat, chat_id)
@@ -1068,8 +1072,18 @@ def preview_chat_prompt(chat_id):
             layers['interaction_context_override'] = _optional_text(data, 'study_instructions')
         if 'persona' in data:
             layers['persona_override'] = _optional_text(data, 'persona')
+        # The guide's settings as they'd be saved (same checks), on a copy.
+        guide_choice = SimpleNamespace(guide_id=chat.guide_id, guide_opens_on_start=chat.guide_opens_on_start,
+                                       guide_to_model=chat.guide_to_model)
+        apply_chat_guide_fields(guide_choice, {k: data[k] for k in ('guide_id', 'guide_to_model') if k in data},
+                                current_user)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
+    guide = db.session.get(Guide, guide_choice.guide_id) if guide_choice.guide_id else None
+    # As at conversation start: only the participant page that shows guides
+    # (v2) gives the model the guide.
+    if guide is not None and guide.deleted_at is None and guide_choice.guide_to_model and uses_v2():
+        layers['guide'] = (guide.title, guide.body_md)
 
     return jsonify({'sections': [section.to_dict() for section in compose_sections(**layers)],
                     'clinical': layers['is_clinical_use']})

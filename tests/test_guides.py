@@ -303,3 +303,98 @@ def test_the_model_gets_no_guide_on_the_older_participant_page(enrolled, login_a
     _db.session.commit()
     send(login_as(enrolled["patient"]), enrolled["conv"])
     assert enrolled["prompts"][-1] == "THE COMPOSED PROMPT"
+
+
+# ── The guide in the prompt a conversation starts with ─────────
+
+@pytest.fixture
+def started(people, login_as, chat, v2, monkeypatch):
+    """start(to_model): the participant, enrolled in a flow whose chat has a
+    guide, starts its conversation through the API. The model's calls are
+    recorded in prompts."""
+    from llm_chat.models import ProviderFeatureFlags
+    guide = make_guide(people["provider"], body="# Thoughts\n\nThey affect feelings.")
+    chat.guide_id = guide.id
+    _db.session.add(ProviderFeatureFlags(provider_id=people["provider"].id, require_safety_plan=False))
+    _db.session.commit()
+    login_as(people["provider"]).post(f"/api/provider/flows/{chat.phase.flow.id}/enroll",
+                                      json={"patient_ids": [people["patient"].id]})
+    template = ChatTemplate.query.filter_by(flow_chat_id=chat.id).one()
+    prompts = []
+
+    def call(cls, model, history, system_prompt=None, config_override=None, raise_on_error=False):
+        prompts.append(system_prompt)
+        return "A reply.", 0.01
+
+    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(call))
+    client = login_as(people["patient"])
+
+    def start(to_model):
+        chat.guide_to_model = to_model
+        _db.session.commit()
+        resp = client.post("/api/windows/start_conversation", json={"template_id": template.id})
+        assert resp.status_code == 200, resp.get_json()
+        conv = _db.session.get(Conversation, resp.get_json()["id"])
+        conv.consent_provided = True
+        _db.session.commit()
+        return conv
+
+    return {"start": start, "client": client, "chat": chat, "guide": guide, "prompts": prompts}
+
+
+def test_a_conversation_starts_with_the_guide_last_in_its_prompt(started):
+    conv = started["start"](to_model=True)
+    stored = conv.system_prompt_content
+    assert stored.endswith("\n\n---\n\n" + MODEL_HEADING
+                           + "\n\n<exercise_guide>\n# The CBT model\n\n# Thoughts\n\nThey affect feelings.\n</exercise_guide>")
+    assert MODEL_HEADING.startswith("## The participant's support guide\n\n")
+    # Sent as stored: the guide isn't added a second time.
+    assert send(started["client"], conv).status_code == 200
+    assert started["prompts"][-1] == stored
+
+
+def test_the_conversation_keeps_the_guide_it_started_with(started):
+    conv = started["start"](to_model=True)
+    started["guide"].body_md = "Updated guide."
+    started["chat"].guide_to_model = False
+    _db.session.commit()
+    send(started["client"], conv)
+    assert "They affect feelings." in started["prompts"][-1] and "Updated guide." not in started["prompts"][-1]
+
+
+def test_letting_the_ai_read_it_later_doesnt_reach_a_conversation_under_way(started):
+    conv = started["start"](to_model=False)
+    assert "<exercise_guide>" not in conv.system_prompt_content
+    started["chat"].guide_to_model = True
+    _db.session.commit()
+    send(started["client"], conv)
+    assert started["prompts"][-1] == conv.system_prompt_content
+
+
+def test_conversations_started_before_keep_getting_the_guide_at_each_reply(enrolled, login_as):
+    """The first conversation started with the guide in its stored prompt
+    marks the change; conversations before it are sent the guide, read fresh,
+    until they end."""
+    enrolled["chat"].guide_to_model = True
+    _db.session.add(AdminSettings(setting_name="guide_in_stored_prompt_from", setting_value=str(enrolled["conv"].id + 1)))
+    _db.session.commit()
+    send(login_as(enrolled["patient"]), enrolled["conv"])
+    assert enrolled["prompts"][-1].startswith("THE COMPOSED PROMPT\n\n" + MODEL_HEADING)
+
+    AdminSettings.query.filter_by(setting_name="guide_in_stored_prompt_from").one().setting_value = str(enrolled["conv"].id)
+    _db.session.commit()
+    send(login_as(enrolled["patient"]), enrolled["conv"], "again")
+    assert enrolled["prompts"][-1] == "THE COMPOSED PROMPT"
+
+
+def test_the_first_conversation_started_marks_the_change(started):
+    assert AdminSettings.query.filter_by(setting_name="guide_in_stored_prompt_from").first() is None
+    conv = started["start"](to_model=True)
+    assert AdminSettings.query.filter_by(setting_name="guide_in_stored_prompt_from").one().setting_value == str(conv.id)
+
+
+def test_no_guide_in_the_stored_prompt_on_the_older_participant_page(started):
+    AdminSettings.query.filter_by(setting_name="participant_ui").delete()
+    _db.session.commit()
+    conv = started["start"](to_model=True)
+    assert "<exercise_guide>" not in conv.system_prompt_content

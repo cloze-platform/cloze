@@ -2,7 +2,7 @@
 unsaved values laid over them, each part labelled with where it's set.
 Nothing is saved."""
 from llm_chat.extensions import db
-from llm_chat.models import FlowChat, ProviderFeatureFlags, SystemPrompt
+from llm_chat.models import FlowChat, Guide, ProviderFeatureFlags, SystemPrompt
 
 
 def preview(client, chat, **unsaved):
@@ -73,3 +73,23 @@ def test_only_the_chats_researcher_can_preview_it(design, login_as, make_user):
     url = f"/api/provider/chats/{design.chat.id}/prompt-preview"
     assert login_as(make_user("prov2", role="provider")).post(url, json={}).status_code == 404
     assert login_as(design.patient).post(url, json={}).status_code == 403
+
+
+def test_the_guide_shows_last_when_the_ai_may_read_it(design, login_as, v2, make_user):
+    guide = Guide(owner_id=design.provider.id, title="The CBT triangle", body_md="Thoughts, feelings, actions.")
+    theirs = Guide(owner_id=make_user("prov2", role="provider").id, title="Theirs", body_md="Not yours.")
+    db.session.add_all([guide, theirs])
+    db.session.commit()
+    design.chat.guide_id = guide.id
+    db.session.commit()
+    client = login_as(design.provider)
+
+    assert "Participant support guide: The CBT triangle" not in preview(client, design.chat)
+    sections = list(preview(client, design.chat, guide_to_model=True).values())
+    assert sections[-1]["label"] == "Participant support guide: The CBT triangle"
+    assert sections[-1]["source"] == "exercise" and "<exercise_guide>" in sections[-1]["text"]
+    assert db.session.get(FlowChat, design.chat.id).guide_to_model is False   # not saved
+
+    url = f"/api/provider/chats/{design.chat.id}/prompt-preview"
+    assert client.post(url, json={"guide_id": theirs.id, "guide_to_model": True}).status_code == 400
+    assert client.post(url, json={"guide_to_model": "yes"}).status_code == 400

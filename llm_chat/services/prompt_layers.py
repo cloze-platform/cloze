@@ -1,7 +1,8 @@
 """What goes into a conversation's system prompt, read from where each part
 is set: the researcher's feature flags (Settings, and the study's
 instructions), the exercise's saved prompt and its own text, and the
-participant's approved safety plan.
+participant's approved safety plan, and the exercise's guide when the team
+lets the AI read it.
 
 Both the stored prompt (ChatTemplate.get_system_prompt_content, when a
 conversation starts) and the researcher's preview use this, so the preview
@@ -22,7 +23,7 @@ def custom_instructions(system_prompt, custom_text):
     return '\n\n'.join(parts) if parts else None
 
 
-def layers_for(provider_id, *, patient_id=None, system_prompt=None, custom_text=None):
+def layers_for(provider_id, *, patient_id=None, system_prompt=None, custom_text=None, guide=None):
     """compose_sections' keyword arguments for one researcher's exercise,
     and one participant's safety plan when patient_id is given."""
     flags = (ProviderFeatureFlags.query.filter_by(provider_id=provider_id).first()
@@ -43,4 +44,5 @@ def layers_for(provider_id, *, patient_id=None, system_prompt=None, custom_text=
         'domain_id': system_prompt.domain_prompt_id if system_prompt and system_prompt.domain_prompt_id else None,
         'custom_instructions': custom_instructions(system_prompt, custom_text),
         'safety_plan': safety_plan,
+        'guide': (guide.title, guide.body_md) if guide is not None else None,
     }

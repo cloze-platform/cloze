@@ -151,15 +151,21 @@ class ChatTemplate(db.Model):
         6. Domain (anxiety, depression, etc.)
         7. Custom instructions (per conversation)
         8. Safety plan (when clinical + plan exists)
+        9. The participant's support guide (when the team lets the AI read it)
         """
         from prompts.composer import compose_sections
+        from ..services.guides import model_guide
         from ..services.prompt_layers import layers_for
+        from ..utils.participant_ui import uses_v2
 
         window = self.window
+        # Only the participant page that shows guides (v2) gets the guide: the
+        # model is told the participant can read it.
+        guide = model_guide(self, window.patient) if window and window.patient and uses_v2() else None
         return compose_sections(**layers_for(
             window.provider_id if window else None,
             patient_id=window.patient_id if window else None,
-            system_prompt=self.system_prompt, custom_text=self.custom_system_prompt))
+            system_prompt=self.system_prompt, custom_text=self.custom_system_prompt, guide=guide))
 
     def get_system_prompt_content(self):
         """The system prompt a conversation with this chat starts with."""
