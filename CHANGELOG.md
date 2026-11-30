@@ -69,6 +69,7 @@ For researchers and admins:
 - **Per-participant custom instructions** (`ProviderSettings.custom_instructions`) are out of `/api/provider/settings` and `/api/provider_settings`. They were never part of any prompt. The column stays.
 
 ### Fixed
+- **The classic Study Design page hid a chat's Save button** once the account had characters or a guide (since 0.7.0). An open chat was cut off at a fixed height, below Cast, Guide and Need help. It now shows the whole form.
 - **A researcher's shared prompts disappeared after their first Settings save.** That save created their flags row with no allowed list, which narrowed their picker to their own prompts.
 - **Nine buttons did nothing,** because the server refused their requests:
   - in the admin dashboard: deleting a saved prompt, turning a model on or off, and removing an assignment;
