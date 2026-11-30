@@ -896,7 +896,7 @@
   async function deleteWindow(windowId) {
     if (!confirm('Are you sure you want to delete this chat window?')) return;
     try {
-      const res = await fetch(`/api/windows/${windowId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/windows/${windowId}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!res.ok) throw new Error('Failed to delete window');
       loadWindows(currentPatient.id);
     } catch (e) {
@@ -909,7 +909,7 @@
   async function generateReport(windowId) {
     if (!confirm('Generate a basic report for this completed window?')) return;
     try {
-      const res = await fetch(`/api/reports/window/${windowId}/generate`, { method: 'POST' });
+      const res = await fetch(`/api/reports/window/${windowId}/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!res.ok) {
         const err = await res.json(); throw new Error(err.error || 'Failed to generate report');
       }
@@ -1451,7 +1451,7 @@
   async function approveSafetyPlan(planId) {
     if (!confirm('Approve this safety plan version? The patient will be able to start conversations.')) return;
     try {
-      const res = await fetch(`/api/safety-plan/${planId}/approve`, { method: 'POST' });
+      const res = await fetch(`/api/safety-plan/${planId}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!res.ok) {
         const err = await res.json();
         alert(err.error || 'Failed to approve plan.');

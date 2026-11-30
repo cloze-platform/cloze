@@ -640,7 +640,8 @@ def acknowledge_provider_escalation(event_id):
 def get_provider_prompts():
     """The prompts this researcher saved, each with the exercises that use
     it as their instructions (used_in)."""
-    prompts = SystemPrompt.query.filter_by(created_by=current_user.id).all()
+    prompts = SystemPrompt.query.filter(SystemPrompt.created_by == current_user.id,
+                                        SystemPrompt.deleted_at.is_(None)).all()
     used = {}
     rows = (db.session.query(FlowChat.system_prompt_id, FlowChat.id, FlowChat.title)
             .join(FlowPhase, FlowChat.phase_id == FlowPhase.id)
@@ -654,6 +655,8 @@ def get_provider_prompts():
         'name': p.name,
         'content': p.content,
         'visible': p.visible,
+        # Hidden by an admin: kept, but not offered (in Study Design's picker either).
+        'hidden': p.status == SystemPrompt.HIDDEN,
         'created_at': p.created_at,
         'used_in': used.get(p.id, []),
     } for p in prompts])
@@ -710,7 +713,7 @@ def delete_provider_prompt(prompt_id):
     if prompt.created_by != current_user.id:
         abort(403)
 
-    prompt.visible = False
+    prompt.delete(current_user)
     _log_provider_action('prompt_deleted', 'system_prompt', prompt_id)
     db.session.commit()
     return jsonify({'status': 'success'})

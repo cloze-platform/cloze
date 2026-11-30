@@ -60,6 +60,13 @@ COLUMN_ADDITIONS = [
     # Link from a participant's chat to the study-design chat it came from
     # (filled in for existing chats after the tables are updated; see below).
     ('chat_templates', 'flow_chat_id', 'INTEGER'),
+    # Saved prompts: hidden (shown again later) or deleted, with who and when.
+    # Times are DOUBLE PRECISION: on Postgres, REAL keeps only ~7 digits (a
+    # timestamp to the nearest ~100 seconds).
+    ('system_prompts', 'hidden_at', 'DOUBLE PRECISION'),
+    ('system_prompts', 'hidden_by', 'INTEGER'),
+    ('system_prompts', 'deleted_at', 'DOUBLE PRECISION'),
+    ('system_prompts', 'deleted_by', 'INTEGER'),
     # Chat greeting: researcher default and per-chat override.
     ('provider_feature_flags', 'greeting_text', 'TEXT'),
     ('provider_feature_flags', 'greeting_asset_id', 'INTEGER'),
@@ -222,6 +229,13 @@ def run_migration(apply=False):
         )
         print(f"\n  {cursor.fetchone()[0]} conversation(s) in ended windows to mark as finished (window_closed)")
 
+    # ── Saved prompts already turned off (marked deleted by --apply) ──
+    if table_exists(cursor, 'system_prompts', db_type):
+        marked_filter = (" AND deleted_at IS NULL AND hidden_at IS NULL"
+                         if column_exists(cursor, 'system_prompts', 'deleted_at', db_type) else "")
+        cursor.execute(f"SELECT COUNT(*) FROM system_prompts WHERE NOT visible{marked_filter}")
+        print(f"  {cursor.fetchone()[0]} saved prompt(s) already turned off, to mark as deleted")
+
     # ── Apply or report ──────────────────────────────────────
     print()
     if not changes:
@@ -275,6 +289,16 @@ def run_migration(apply=False):
             print(f"Done. Marked {marked} conversation(s).")
         except Exception as e:
             sys.exit(f"Marking ended conversations failed: {e}")
+
+        # Saved prompts turned off before hide and delete had their own columns.
+        print("\nMarking saved prompts already turned off as deleted...")
+        try:
+            from llm_chat.utils.prompt_access import backfill_turned_off_prompts
+            with app.app_context():
+                marked = backfill_turned_off_prompts()
+            print(f"Done. Marked {marked} prompt(s).")
+        except Exception as e:
+            sys.exit(f"Marking turned-off prompts failed: {e}")
 
 
 if __name__ == '__main__':

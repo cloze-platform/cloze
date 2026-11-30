@@ -2,8 +2,18 @@ import time
 from ..extensions import db
 
 class SystemPrompt(db.Model):
-    """System prompts for conversations"""
+    """A saved prompt researchers can use as an exercise's instructions.
+
+    Offered, hidden or deleted. Hidden: kept in the admin library, marked,
+    and not offered to researchers; it can be shown again. Deleted: gone from
+    every list for good. Either way the row stays, so exercises and chats
+    already using it keep working, and who did it and when is kept.
+    `visible` (offered to researchers) follows the two, so every query that
+    lists prompts, and the older code a rollback would run, read it as before.
+    """
     __tablename__ = 'system_prompts'
+    OFFERED, HIDDEN, DELETED = 'offered', 'hidden', 'deleted'
+
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     content = db.Column(db.Text, nullable=False)
@@ -11,6 +21,28 @@ class SystemPrompt(db.Model):
     visible = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.Float, default=lambda: time.time())
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    hidden_at = db.Column(db.Float, nullable=True)
+    hidden_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    deleted_at = db.Column(db.Float, nullable=True)
+    deleted_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+
+    @property
+    def status(self):
+        if self.deleted_at is not None:
+            return self.DELETED
+        # A prompt turned off before these columns existed counts as hidden.
+        if self.hidden_at is not None or not self.visible:
+            return self.HIDDEN
+        return self.OFFERED
+
+    def hide(self, user):
+        self.hidden_at, self.hidden_by, self.visible = time.time(), user.id, False
+
+    def show(self):
+        self.hidden_at, self.hidden_by, self.visible = None, None, True
+
+    def delete(self, user):
+        self.deleted_at, self.deleted_by, self.visible = time.time(), user.id, False
 
 class ProviderSettings(db.Model):
     """Settings that providers can configure for their patients"""

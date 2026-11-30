@@ -8,7 +8,7 @@ sending its id. Prompt ids are sequential, so they are easy to guess.
 import json
 
 from ..extensions import db
-from ..models import ProviderFeatureFlags, SystemPrompt
+from ..models import AuditLog, ProviderFeatureFlags, SystemPrompt
 
 NOT_YOURS = "That system prompt isn't one you can use."
 
@@ -59,3 +59,21 @@ def checked_prompt_id(user, value, current=None):
     if prompt_id not in {p.id for p in prompts_for_provider(user.id)}:
         raise ValueError(NOT_YOURS)
     return prompt_id
+
+
+def backfill_turned_off_prompts():
+    """Prompts turned off before they could be hidden or deleted (visible
+    False, no hidden or deleted time) were deleted: that's what Delete did.
+    Mark them so, with who and when from their audit entry where there is
+    one. Returns how many were marked."""
+    import time
+    marked = 0
+    for prompt in SystemPrompt.query.filter(SystemPrompt.visible.is_(False), SystemPrompt.hidden_at.is_(None),
+                                            SystemPrompt.deleted_at.is_(None)):
+        entry = (AuditLog.query.filter_by(action='prompt_deleted', target_type='system_prompt', target_id=prompt.id)
+                 .order_by(AuditLog.created_at.desc()).first())
+        prompt.deleted_at = entry.created_at if entry else time.time()
+        prompt.deleted_by = entry.actor_id if entry else None
+        marked += 1
+    db.session.commit()
+    return marked
