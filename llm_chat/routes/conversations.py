@@ -17,7 +17,7 @@ from ..services.greeting import resolve_greeting
 from ..services.speakers import cast_for_template, reply_parts
 from ..services.guides import with_guide
 from ..services import participant_nav
-from ..services.conversation_end import end as end_conversation, stamp_window_closed
+from ..services.conversation_end import end as end_conversation, stamp_window_closed, turn_limit
 from ..utils.participant_ui import uses_v2
 from ..utils.decorators import role_required
 from ..utils.prompt_access import prompts_for_provider
@@ -153,7 +153,8 @@ def get_conversation_data(conversation_id):
     turn_info = {}
     if current_user.is_patient():
         provider_id = get_provider_id_for_patient(conversation.user_id)
-        mt = get_effective_setting('max_turns_per_conversation', provider_id)
+        template = db.session.get(ChatTemplate, conversation.template_id) if conversation.template_id else None
+        mt = turn_limit(template, provider_id)
         if mt:
             used = sum(1 for m in messages if m.role == 'user')
             turn_info = {
@@ -353,13 +354,18 @@ def send_message(conversation_id):
         status = window.compute_status()
         if not window.visible or status != 'active':
             return jsonify({'error': 'Chat window has expired or is no longer active'}), 403
+    # Nor an exercise the study team has removed (a hidden template).
+    template = db.session.get(ChatTemplate, conversation.template_id) if conversation.template_id else None
+    if template is not None and not template.visible:
+        return jsonify({'error': 'The study team has removed this exercise.'}), 403
 
     # Max turns per conversation enforcement. A saved message being completed
     # already counts.
     max_turns = None
     turns_used = 0
     if patient:
-        max_turns = settings.get('max_turns_per_conversation')
+        # The exercise's own length, else the account's limit.
+        max_turns = turn_limit(template, None, settings.get('max_turns_per_conversation'))
         if max_turns:
             turns_used = Message.query.filter_by(conversation_id=conversation_id, role='user').count()
             if pending is not None:
@@ -414,13 +420,14 @@ def send_message(conversation_id):
                          + [{'role': 'user', 'content': message_text}])
 
     system_prompt = conversation.system_prompt_content
-    # The chat's guide, after the composed prompt, only if the team chose to
-    # give it to the model (services/guides.py), and only on the participant
-    # page that shows guides (v2): the model is told the participant can read
-    # it. The stored prompt is unchanged.
+    # A chat's guide goes into the prompt a conversation starts with
+    # (ChatTemplate.get_system_prompt_sections). Conversations started before
+    # that get it here, after the stored prompt, until they end
+    # (services/guides.py). Only on the participant page that shows guides
+    # (v2): the model is told the participant can read it.
     if conversation.template_id and uses_v2():
         system_prompt = with_guide(system_prompt, db.session.get(ChatTemplate, conversation.template_id),
-                                   conversation.user)
+                                   conversation.user, conversation)
 
     # Inject turn-count awareness when approaching the limit
     turns_remaining = None
@@ -541,8 +548,7 @@ def _send_result(conversation, user_message, reply, max_turns=None, repeat=False
             result['parts'] = parts
     if current_user.is_patient():
         if max_turns is None:
-            max_turns = get_effective_setting('max_turns_per_conversation',
-                                              get_provider_id_for_patient(conversation.user_id))
+            max_turns = turn_limit(template, get_provider_id_for_patient(conversation.user_id))
         if max_turns:
             used = Message.query.filter_by(conversation_id=conversation.id, role='user').count()
             result['turns_remaining'] = max(0, max_turns - used)
@@ -567,8 +573,8 @@ def _ended_response(conversation):
     if conversation.end_reason == Conversation.TURN_LIMIT:
         # Today's participant page shows its turn-limit notice for these.
         body['turn_limit_reached'] = True
-        body['max_turns'] = get_effective_setting(
-            'max_turns_per_conversation', get_provider_id_for_patient(conversation.user_id))
+        template = db.session.get(ChatTemplate, conversation.template_id) if conversation.template_id else None
+        body['max_turns'] = turn_limit(template, get_provider_id_for_patient(conversation.user_id))
     return jsonify(body), 403
 
 

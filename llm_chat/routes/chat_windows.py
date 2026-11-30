@@ -6,7 +6,8 @@ from ..extensions import db
 from ..models import ChatWindow, ChatTemplate, User, Conversation, SafetyPlan, ProviderFeatureFlags
 from ..utils.settings_resolution import get_effective_setting
 from ..utils.prompt_access import checked_prompt_id
-from ..services import participant_nav
+from ..services import participant_nav, readiness
+from ..services.guides import note_stored_from
 
 window_bp = Blueprint("chat_windows", __name__, url_prefix="/api/windows")
 
@@ -34,7 +35,14 @@ def get_chat_windows():
     result = []
     for window in windows:
         window_data = window.to_dict()
-        window_data['templates'] = [t.to_dict() for t in window.templates.filter_by(visible=True).order_by(ChatTemplate.order_index).all()]
+        templates = window.templates.filter_by(visible=True).order_by(ChatTemplate.order_index).all()
+        if current_user.is_patient():
+            # An exercise that isn't ready is hidden until it's started (services/readiness.py).
+            started = {c.template_id for c in Conversation.query.filter_by(user_id=current_user.id,
+                                                                           window_id=window.id)}
+            templates = [t for t in templates
+                         if t.id in started or not readiness.hidden_from_participants(t, window.provider_id)]
+        window_data['templates'] = [t.to_dict() for t in templates]
 
         # Add patient name for provider view
         if current_user.is_provider() or current_user.is_admin():
@@ -365,6 +373,11 @@ def start_conversation_from_template():
     # don't exist for the participant (services/participant_nav.py).
     if not template.visible or not window.visible:
         abort(404)
+    # Nor does an exercise that isn't ready, until it's started (services/readiness.py).
+    if (readiness.hidden_from_participants(template, window.provider_id)
+            and not Conversation.query.filter_by(user_id=current_user.id, window_id=window.id,
+                                                 template_id=template.id).first()):
+        abort(404)
 
     # Safety plan gating: patient must have an active (approved) safety plan
     if get_effective_setting('require_safety_plan', window.provider_id, True):
@@ -396,6 +409,8 @@ def start_conversation_from_template():
         template_id=template_id
     )
     db.session.add(conversation)
+    db.session.flush()
+    note_stored_from(conversation)
     db.session.commit()
 
     return jsonify({'id': conversation.id, 'conversation_id': conversation.id, 'existing': False})

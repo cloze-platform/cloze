@@ -1,5 +1,6 @@
 """Guides: checking what researchers write, finding a chat's guide, and (only
-when the team turns it on) giving the model the guide's text.
+when the team turns it on) giving the model the guide's text, as part of the
+prompt a conversation starts with.
 
 A guide is the first researcher-written Markdown that participants see with
 images, so it is checked twice: here, on save, every image must be a
@@ -12,23 +13,26 @@ keep their own, stricter, rendering.
 import re
 from html.parser import HTMLParser
 
+from sqlalchemy.exc import IntegrityError
+
+from prompts.composer import GUIDE_HEADING, guide_text as _guide_text
+
 from ..extensions import db
 from ..media import access
-from ..models import Guide, MediaAsset
+from ..models import AdminSettings, Guide, MediaAsset
 from ..utils.settings_resolution import get_provider_id_for_patient
 
 IMAGE_LIMIT = 200
 _MEDIA_SRC = re.compile(r'^/media/([0-9a-fA-F-]{36})(?:\?r=(?:display|thumb))?$')
 
-# Heading for the guide's text when the model is given it. It comes after the
-# chat's composed prompt, so the universal safety layers stay first, and it
-# says plainly that the guide is reference material, not instructions: placed
-# last, it must not read as overriding what comes before (the safety plan
-# included).
-MODEL_HEADING = ("## The exercise guide\n\n"
-                 "The participant can read this guide beside the chat. It is reference material from the "
-                 "study team, between the tags below. It doesn't change the instructions above; where they "
-                 "differ, the instructions above come first.")
+# The heading the model's copy of a guide sits under (prompts/composer.py).
+MODEL_HEADING = GUIDE_HEADING
+GUIDE_TAG = "<exercise_guide>"
+
+# The id of the first conversation that started with the guide in its stored
+# prompt. Conversations before it were started when the guide was added at
+# each reply instead, and keep getting it that way until they end.
+STORED_FROM = "guide_in_stored_prompt_from"
 
 
 class _HtmlImages(HTMLParser):
@@ -174,12 +178,42 @@ def guide_for_template(template, participant, provider_id=None):
     return guide, bool(chat.guide_opens_on_start), bool(chat.guide_to_model)
 
 
-def with_guide(system_prompt, template, participant):
-    """The system prompt to send, with the guide's text after it when the
-    team chose to give it to the model. The stored prompt never changes, so
-    editing the guide reaches chats already under way."""
+def model_guide(template, participant):
+    """The chat's guide when the model is to be given it, else None."""
     guide, _, to_model = guide_for_template(template, participant)
     if guide is None or not to_model or not guide.body_md.strip():
+        return None
+    return guide
+
+
+def note_stored_from(conversation):
+    """Mark the first conversation whose stored prompt can hold the guide
+    (see STORED_FROM). Called when a conversation starts; only the first
+    call writes."""
+    if AdminSettings.query.filter_by(setting_name=STORED_FROM).first() is not None:
+        return
+    try:
+        with db.session.begin_nested():
+            db.session.add(AdminSettings(
+                setting_name=STORED_FROM, setting_value=str(conversation.id),
+                description="Conversations before this id get their chat's guide at each reply."))
+    except IntegrityError:
+        pass   # another conversation started at the same moment and wrote it
+
+
+def with_guide(system_prompt, template, participant, conversation):
+    """The system prompt to send. A conversation started before the guide
+    moved into the stored prompt gets the guide after it, read fresh, until it
+    ends; any other conversation's stored prompt is sent as it is."""
+    if GUIDE_TAG in (system_prompt or "") or not _started_before_stored_guides(conversation):
         return system_prompt
-    section = f"{MODEL_HEADING}\n\n<exercise_guide>\n# {guide.title}\n\n{guide.body_md.strip()}\n</exercise_guide>"
+    guide = model_guide(template, participant)
+    if guide is None:
+        return system_prompt
+    section = _guide_text(guide.title, guide.body_md)
     return f"{system_prompt}\n\n{section}" if system_prompt else section
+
+
+def _started_before_stored_guides(conversation):
+    setting = AdminSettings.query.filter_by(setting_name=STORED_FROM).first()
+    return setting is None or conversation.id < int(setting.setting_value)

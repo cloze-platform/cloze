@@ -16,7 +16,7 @@ from ..utils.settings_resolution import get_effective_setting
 from ..services.greeting import apply_greeting_fields
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
-from ..services import need_help
+from ..services import need_help, reach
 from ..utils.prompt_access import checked_prompt_id
 
 provider_bp = Blueprint("provider", __name__, url_prefix="")
@@ -219,6 +219,18 @@ def provider_settings():
 
 
 # ── Patient creation & credential management ──────────────────
+
+def audit_values(obj, fields):
+    """The fields' values now, to compare after a change (audit_changes)."""
+    return {field: getattr(obj, field) for field in fields}
+
+
+def audit_changes(before, obj):
+    """{field: [before, after]} for the fields of obj that changed since
+    audit_values. The audit log keeps these, so the change log can say what
+    each change was."""
+    return {field: [old, getattr(obj, field)] for field, old in before.items() if getattr(obj, field) != old}
+
 
 def _log_provider_action(action, target_type, target_id=None, details=None):
     entry = AuditLog(
@@ -506,6 +518,7 @@ def update_my_flags():
     if not flags:
         flags = ProviderFeatureFlags(provider_id=current_user.id)
         db.session.add(flags)
+    before = audit_values(flags, ('system_context_override', 'persona_override', 'monitoring_disclosure'))
 
     editable = ['safety_disclaimer_text', 'system_context_override', 'monitoring_disclosure', 'persona_override',
                 'guard_notify_email', 'access_hours_start', 'access_hours_end', 'access_hours_timezone']
@@ -540,11 +553,14 @@ def update_my_flags():
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
-    _log_provider_action('update_provider_content', 'provider_feature_flags', current_user.id,
-                         {k: data[k] for k in data if k in editable
-                          or k in ('guard_enabled', 'access_hours_enabled', 'guard_keywords', 'access_hours_days',
-                                   'access_hours_mode',
-                                   'greeting_text', 'greeting_asset_id', 'need_help')})
+    details = {k: data[k] for k in data if k in editable
+               or k in ('guard_enabled', 'access_hours_enabled', 'guard_keywords', 'access_hours_days',
+                        'access_hours_mode', 'greeting_text', 'greeting_asset_id', 'need_help')}
+    # What the AI is told, before and after (the change log shows these).
+    changes = audit_changes(before, flags)
+    if changes:
+        details['changes'] = changes
+    _log_provider_action('update_provider_content', 'provider_feature_flags', current_user.id, details)
     db.session.commit()
     return jsonify({'status': 'success'})
 
@@ -695,11 +711,13 @@ def get_flows():
 def create_flow():
     """Create a new study flow."""
     data = request.json or {}
-    name = data.get('name', '').strip()
     flow_type = data.get('flow_type', '')
-
-    if not name:
-        return jsonify({'error': 'Name is required'}), 400
+    try:
+        name = _text(data, 'name', 200, required='Name is required')
+        cadence_days = _whole_number(data, 'cadence_days', 1, MAX_DAYS)
+        cycle_count = _whole_number(data, 'cycle_count', 1, MAX_CYCLES)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     if flow_type not in ('always', 'phased', 'recurring'):
         return jsonify({'error': 'flow_type must be always, phased, or recurring'}), 400
 
@@ -707,8 +725,8 @@ def create_flow():
         provider_id=current_user.id,
         name=name,
         flow_type=flow_type,
-        cadence_days=data.get('cadence_days'),
-        cycle_count=data.get('cycle_count'),
+        cadence_days=cadence_days,
+        cycle_count=cycle_count,
         report_config=json.dumps(data.get('report_config')) if data.get('report_config') else None,
     )
     db.session.add(flow)
@@ -720,7 +738,7 @@ def create_flow():
         db.session.add(phase)
     elif flow_type == 'recurring':
         phase = FlowPhase(flow_id=flow.id, name='Each Cycle', start_day=0,
-                          end_day=data.get('cadence_days', 7), order_index=0)
+                          end_day=cadence_days or 7, order_index=0)
         db.session.add(phase)
 
     _log_provider_action('flow_created', 'study_flow', flow.id, {'name': name, 'type': flow_type})
@@ -750,15 +768,23 @@ def update_flow(flow_id):
         abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
-    if 'name' in data:
-        flow.name = data['name'].strip()
-    if 'cadence_days' in data:
-        flow.cadence_days = data['cadence_days']
-    if 'cycle_count' in data:
-        flow.cycle_count = data['cycle_count']
+    before = audit_values(flow, ('name', 'cadence_days', 'cycle_count', 'report_config'))
+    try:
+        if 'name' in data:
+            flow.name = _text(data, 'name', 200, required='Name is required')
+        if 'cadence_days' in data:
+            flow.cadence_days = _whole_number(data, 'cadence_days', 1, MAX_DAYS)
+        if 'cycle_count' in data:
+            flow.cycle_count = _whole_number(data, 'cycle_count', 1, MAX_CYCLES)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
     if 'report_config' in data:
         flow.report_config = json.dumps(data['report_config']) if data['report_config'] else None
 
+    changes = audit_changes(before, flow)
+    if changes:
+        _log_provider_action('flow_updated', 'study_flow', flow.id, {'changes': changes})
     db.session.commit()
     return jsonify(flow.to_dict())
 
@@ -787,6 +813,77 @@ def delete_flow(flow_id):
 
 
 # ── Flow Phases ───────────────────────────────────────────────
+
+MAX_DAYS = 3650      # ten years: anything longer is a typing mistake
+MAX_CYCLES = 520
+MAX_TURNS = 1000
+
+
+def _whole_number(data, key, low, high):
+    """data[key] as a whole number from low to high, or None when it's null.
+    ValueError when it's anything else (true and false aren't numbers)."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ValueError(f'{key} must be a whole number from {low} to {high}.')
+    return value
+
+
+def _text(data, key, limit, required=None):
+    """data[key] stripped, or None when it's null or blank. ValueError when
+    it isn't text, is too long, or is blank and required (the message)."""
+    value = data.get(key)
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f'{key} must be text.')
+    value = (value or '').strip()
+    if len(value) > limit:
+        raise ValueError(f'{key} can be at most {limit} characters.')
+    if not value and required:
+        raise ValueError(required)
+    return value or None
+
+
+def _phase_days(flow, data, start_day, end_day):
+    """(start_day, end_day) for a group, from the request over the current
+    values. Days belong to dated groups only (phased flows): from day 0, and
+    an end, when there is one, after the start."""
+    if 'start_day' not in data and 'end_day' not in data:
+        return start_day, end_day
+    if flow.flow_type != 'phased':
+        raise ValueError('Only groups in a dated flow have days.')
+    if 'start_day' in data:
+        start_day = _whole_number(data, 'start_day', 0, MAX_DAYS)
+        if start_day is None:
+            raise ValueError('start_day must be a whole number from 0 to %d.' % MAX_DAYS)
+    if 'end_day' in data:
+        end_day = _whole_number(data, 'end_day', 1, MAX_DAYS)
+    if end_day is not None and end_day <= (start_day or 0):
+        raise ValueError('A group has to end after the day it starts.')
+    return start_day, end_day
+
+
+def _chat_fields(data):
+    """The plain fields of an exercise from the request, checked: title,
+    purpose, custom_system_prompt, max_messages (a number of turns; 0 or
+    null is no limit) and order_index. Only the keys present are returned.
+    ValueError with a message safe to show."""
+    clean = {}
+    if 'title' in data:
+        clean['title'] = _text(data, 'title', 200, required='Give the exercise a title.')
+    if 'purpose' in data:
+        clean['purpose'] = _text(data, 'purpose', 2000)
+    if 'custom_system_prompt' in data:
+        value = data['custom_system_prompt']
+        if value is not None and not isinstance(value, str):
+            raise ValueError('custom_system_prompt must be text.')
+        clean['custom_system_prompt'] = value
+    if 'max_messages' in data:
+        clean['max_messages'] = _whole_number(data, 'max_messages', 0, MAX_TURNS) or None
+    if 'order_index' in data:
+        clean['order_index'] = _whole_number(data, 'order_index', 0, 100_000) or 0
+    return clean
+
 
 def _phase_text(data, key, limit, required=False):
     """A phase's name or description from the request, stripped. None when
@@ -834,13 +931,17 @@ def create_phase(flow_id):
             and flow.phases[0].name == FlowPhase.DEFAULT_ALWAYS_NAME):
         flow.phases[0].name = flow.name
 
+    try:
+        start_day, end_day = _phase_days(flow, data, 0, None)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     max_order = max([p.order_index or 0 for p in flow.phases], default=-1)
     phase = FlowPhase(
         flow_id=flow_id,
         name=name,
         description=description,
-        start_day=data.get('start_day', 0) if flow.flow_type == 'phased' else 0,
-        end_day=data.get('end_day') if flow.flow_type == 'phased' else None,
+        start_day=start_day,
+        end_day=end_day,
         order_index=max_order + 1,
     )
     db.session.add(phase)
@@ -859,19 +960,21 @@ def update_phase(phase_id):
         abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
+    before = audit_values(phase, ('name', 'description', 'start_day', 'end_day'))
     try:
         if 'name' in data:
             phase.name = _phase_text(data, 'name', FlowPhase.NAME_LIMIT, required=True)
         if 'description' in data:
             phase.description = _phase_text(data, 'description', FlowPhase.DESCRIPTION_LIMIT)
+        if 'start_day' in data or 'end_day' in data:
+            phase.start_day, phase.end_day = _phase_days(phase.flow, data, phase.start_day, phase.end_day)
     except ValueError as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
-    if 'start_day' in data:
-        phase.start_day = data['start_day']
-    if 'end_day' in data:
-        phase.end_day = data['end_day']
 
+    changes = audit_changes(before, phase)
+    if changes:
+        _log_provider_action('phase_updated', 'flow_phase', phase.id, {'changes': changes})
     db.session.commit()
     return jsonify(phase.to_dict())
 
@@ -903,16 +1006,19 @@ def reorder_phases(flow_id):
 @provider_bp.route("/api/provider/phases/<int:phase_id>", methods=['DELETE'])
 @role_required('provider')
 def delete_phase(phase_id):
-    """Delete a phase and its chats."""
+    """Delete a phase and its chats. Participants who have the group stop
+    seeing it: their windows from it are hidden, and with them everything in
+    them. The windows and their conversations stay, as the study's record."""
     phase = db.get_or_404(FlowPhase, phase_id)
     if phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
 
     _unlink_templates([c.id for c in phase.chats])
-    # Participants' windows generated from this phase stay (they're their
-    # record), keeping their title and label; only the link to the phase goes.
-    # Postgres enforces the foreign key, so without this the delete fails.
-    ChatWindow.query.filter_by(phase_id=phase.id).update({'phase_id': None}, synchronize_session=False)
+    # Only the link to the phase goes: Postgres enforces the foreign key, so
+    # without this the delete fails.
+    hidden = ChatWindow.query.filter_by(phase_id=phase.id).update({'phase_id': None, 'visible': False},
+                                                                  synchronize_session=False)
+    _log_provider_action('phase_deleted', 'flow_phase', phase.id, {'phase': phase.to_dict(), 'windows_hidden': hidden})
     db.session.delete(phase)
     db.session.commit()
     return jsonify({'status': 'success'})
@@ -921,6 +1027,11 @@ def delete_phase(phase_id):
 # ── Flow Chats ────────────────────────────────────────────────
 
 NO_MODEL = 'Choose a model for this chat.'
+
+# An exercise's settings the audit log records before and after a change.
+CHAT_AUDIT_FIELDS = ('title', 'purpose', 'model_id', 'system_prompt_id', 'custom_system_prompt', 'max_messages',
+                     'order_index', 'greeting_text', 'greeting_asset_id', 'speaker_ids', 'main_speaker_id',
+                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help')
 
 
 def _existing_model_id(value):
@@ -950,18 +1061,19 @@ def create_flow_chat(phase_id):
     max_order = max([c.order_index for c in phase.chats], default=-1)
     try:
         prompt_id = checked_prompt_id(current_user, data.get('system_prompt_id'))
+        fields = _chat_fields({'title': 'New Chat', **{k: v for k, v in data.items() if k != 'order_index'}})
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     can_set_custom_prompts = get_effective_setting('allow_custom_prompts', current_user.id, True)
 
     chat = FlowChat(
         phase_id=phase_id,
-        title=data.get('title', 'New Chat').strip(),
-        purpose=data.get('purpose'),
+        title=fields['title'],
+        purpose=fields.get('purpose'),
         model_id=model_id,
         system_prompt_id=prompt_id,
-        custom_system_prompt=data.get('custom_system_prompt') if can_set_custom_prompts else None,
-        max_messages=data.get('max_messages'),
+        custom_system_prompt=fields.get('custom_system_prompt') if can_set_custom_prompts else None,
+        max_messages=fields.get('max_messages'),
         order_index=max_order + 1,
     )
     try:
@@ -983,6 +1095,7 @@ def create_flow_chat(phase_id):
     # push this one out to anyone already on the roster.
     backfilled = _backfill_chat_to_enrollments(phase.flow, phase, chat)
 
+    _log_provider_action('flow_chat_created', 'flow_chat', chat.id, {'chat': chat.to_dict(), 'backfilled': backfilled})
     db.session.commit()
     result = chat.to_dict()
     result['backfilled_enrollments'] = backfilled
@@ -998,6 +1111,7 @@ def update_flow_chat(chat_id):
         abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
+    before = audit_values(chat, CHAT_AUDIT_FIELDS)
     if 'model_id' in data:
         model_id = _existing_model_id(data['model_id'])
         if model_id is None:
@@ -1011,6 +1125,10 @@ def update_flow_chat(chat_id):
             return jsonify({'error': str(e)}), 400
     if 'custom_system_prompt' in data and not get_effective_setting('allow_custom_prompts', current_user.id, True):
         data = {k: v for k, v in data.items() if k != 'custom_system_prompt'}
+    try:
+        data = {**data, **_chat_fields(data)}
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     for key in ('title', 'purpose', 'model_id', 'system_prompt_id',
                 'custom_system_prompt', 'max_messages', 'order_index'):
         if key in data:
@@ -1024,22 +1142,135 @@ def update_flow_chat(chat_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
+    changes = audit_changes(before, chat)
+    if changes:
+        _log_provider_action('flow_chat_updated', 'flow_chat', chat.id, {'changes': changes})
     db.session.commit()
     return jsonify(chat.to_dict())
+
+
+def _optional_text(data, key):
+    """data[key] as text, or None when it's null or blank. ValueError when
+    it's something else."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f'{key} must be text.')
+    return value if value.strip() else None
+
+
+@provider_bp.route("/api/provider/chats/<int:chat_id>/prompt-preview", methods=['POST'])
+@role_required('provider')
+def preview_chat_prompt(chat_id):
+    """What the AI would be told when a conversation with this chat starts:
+    the saved settings, with any unsaved values from the request laid over
+    them. Nothing is saved. Optional keys: system_prompt_id,
+    custom_system_prompt, study_instructions, persona, guide_id,
+    guide_to_model. The participant's safety plan isn't included; "clinical"
+    says whether one would be."""
+    from types import SimpleNamespace
+
+    from prompts.composer import compose_sections
+    from ..models import Guide
+    from ..services.prompt_layers import layers_for
+
+    chat = db.get_or_404(FlowChat, chat_id)
+    if chat.phase.flow.provider_id != current_user.id:
+        abort(404)   # another researcher's: as if it didn't exist
+
+    data = request.json or {}
+    try:
+        prompt_id = chat.system_prompt_id
+        if 'system_prompt_id' in data:
+            prompt_id = checked_prompt_id(current_user, data['system_prompt_id'], current=chat.system_prompt_id)
+        custom_text = chat.custom_system_prompt
+        if 'custom_system_prompt' in data and get_effective_setting('allow_custom_prompts', current_user.id, True):
+            custom_text = _optional_text(data, 'custom_system_prompt')
+        layers = layers_for(current_user.id, system_prompt=db.session.get(SystemPrompt, prompt_id) if prompt_id else None,
+                            custom_text=custom_text)
+        if 'study_instructions' in data:
+            layers['interaction_context_override'] = _optional_text(data, 'study_instructions')
+        if 'persona' in data:
+            layers['persona_override'] = _optional_text(data, 'persona')
+        # The guide's settings as they'd be saved (same checks), on a copy.
+        guide_choice = SimpleNamespace(guide_id=chat.guide_id, guide_opens_on_start=chat.guide_opens_on_start,
+                                       guide_to_model=chat.guide_to_model)
+        apply_chat_guide_fields(guide_choice, {k: data[k] for k in ('guide_id', 'guide_to_model') if k in data},
+                                current_user)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    guide = db.session.get(Guide, guide_choice.guide_id) if guide_choice.guide_id else None
+    # As at conversation start: only the participant page that shows guides
+    # (v2) gives the model the guide.
+    if guide is not None and guide.deleted_at is None and guide_choice.guide_to_model and uses_v2():
+        layers['guide'] = (guide.title, guide.body_md)
+
+    return jsonify({'sections': [section.to_dict() for section in compose_sections(**layers)],
+                    'clinical': layers['is_clinical_use']})
 
 
 @provider_bp.route("/api/provider/chats/<int:chat_id>", methods=['DELETE'])
 @role_required('provider')
 def delete_flow_chat(chat_id):
-    """Delete a chat from a phase."""
+    """Delete a chat from a phase. Participants who have it stop seeing it:
+    their copies are hidden (and can't be sent to) before the link to this
+    chat is cleared. Their conversations stay, as the study's record; so do
+    this chat's settings, in the audit log."""
     chat = db.get_or_404(FlowChat, chat_id)
     if chat.phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
 
+    hidden = ChatTemplate.query.filter_by(flow_chat_id=chat.id).update({'visible': False},
+                                                                       synchronize_session=False)
+    _log_provider_action('flow_chat_deleted', 'flow_chat', chat.id,
+                         {'chat': chat.to_dict(), 'templates_hidden': hidden})
     _unlink_templates([chat.id])
     db.session.delete(chat)
     db.session.commit()
     return jsonify({'status': 'success'})
+
+
+# ── Who a change reaches ──────────────────────────────────────
+
+def _reach_fields():
+    """?fields=a,b as a list of field names."""
+    return [f for f in (part.strip() for part in request.args.get('fields', '').split(',')) if f]
+
+
+def _reach_response(report):
+    try:
+        return jsonify(report())
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+
+
+@provider_bp.route("/api/provider/chats/<int:chat_id>/reach", methods=['GET'])
+@role_required('provider')
+def chat_reach(chat_id):
+    """Who saving changes to these fields of an exercise reaches, in words
+    the save dialog shows (services/reach.py)."""
+    chat = db.get_or_404(FlowChat, chat_id)
+    if chat.phase.flow.provider_id != current_user.id:
+        abort(404)   # another researcher's: as if it didn't exist
+    return _reach_response(lambda: reach.for_chat(chat, _reach_fields()))
+
+
+@provider_bp.route("/api/provider/phases/<int:phase_id>/reach", methods=['GET'])
+@role_required('provider')
+def phase_reach(phase_id):
+    """Who saving changes to these fields of a group reaches."""
+    phase = db.get_or_404(FlowPhase, phase_id)
+    if phase.flow.provider_id != current_user.id:
+        abort(404)   # another researcher's: as if it didn't exist
+    return _reach_response(lambda: reach.for_phase(phase, _reach_fields()))
+
+
+@provider_bp.route("/api/provider/study/reach", methods=['GET'])
+@role_required('provider')
+def study_reach():
+    """Who saving changes to these study-wide settings reaches."""
+    return _reach_response(lambda: reach.for_study(current_user.id, _reach_fields()))
 
 
 # ── Enrollment ────────────────────────────────────────────────

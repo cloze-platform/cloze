@@ -149,3 +149,27 @@ def test_a_researcher_lists_shared_and_own_prompts_an_admin_lists_all(setup, log
     assert set(listed) == {setup["shared"].id, setup["b_own"].id}
     everything = {p["id"] for p in login_as(make_user("admin", role="admin")).get("/api/system_prompts").get_json()}
     assert {setup["shared"].id, setup["b_own"].id, setup["a_private"].id} <= everything
+
+
+# ── The admin's narrowing, and only the admin's ────────────────
+
+def test_a_researchers_first_settings_save_keeps_shared_prompts(setup, login_as):
+    """Saving Settings creates the researcher's flags row; with the admin's
+    list unset (NULL), that mustn't narrow their prompts."""
+    c = login_as(setup["b"])
+    assert c.put("/api/provider/my-flags", json={"monitoring_disclosure": "Chats are read."}).status_code == 200
+    assert ProviderFeatureFlags.query.filter_by(provider_id=setup["b"].id).one().allowed_prompts is None
+    listed = {p["id"] for p in c.get("/api/system_prompts").get_json()}
+    assert {setup["shared"].id, setup["b_own"].id} <= listed and setup["a_private"].id not in listed
+
+
+@pytest.mark.parametrize("allowed, shared_offered", [(None, True), ([], False), ("shared", True)])
+def test_the_admin_chooses_any_shared_prompt_or_only_the_ticked_ones(setup, login_as, make_user, allowed,
+                                                                       shared_offered):
+    admin = make_user("admin", role="admin")
+    value = [setup["shared"].id] if allowed == "shared" else allowed
+    resp = login_as(admin).post(f"/api/admin/provider/{setup['b'].id}/feature-flags", json={"allowed_prompts": value})
+    assert resp.status_code == 200, resp.get_json()
+    listed = {p["id"] for p in login_as(setup["b"]).get("/api/system_prompts").get_json()}
+    assert (setup["shared"].id in listed) is shared_offered
+    assert setup["b_own"].id in listed   # their own prompts, always

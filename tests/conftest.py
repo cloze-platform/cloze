@@ -204,3 +204,38 @@ def study(app, frozen, make_user):
     _db.session.commit()
     s.update(provider=provider, patient=patient, other=other, model=model)
     return s
+
+
+# ── A researcher's study design, for the Study Design APIs ──
+
+@pytest.fixture
+def design(app, make_user, login_as):
+    """A researcher with one participant and an always-available flow with
+    one group and one exercise ("Meet Sky"). design.enroll() enrolls the
+    participant through the API, as the researcher."""
+    from types import SimpleNamespace
+
+    from llm_chat.models import FlowChat, FlowPhase, Model, ProviderPatient, StudyFlow
+
+    model = Model(name="test-model", provider="local", model_identifier="test")
+    _db.session.add(model)
+    provider = make_user("prov", role="provider")
+    patient = make_user("pt")
+    _db.session.add(ProviderPatient(provider_id=provider.id, patient_id=patient.id))
+    flow = StudyFlow(provider_id=provider.id, name="CBT skills", flow_type="always")
+    _db.session.add(flow)
+    _db.session.flush()
+    phase = FlowPhase(flow_id=flow.id, name="Getting started", order_index=0)
+    _db.session.add(phase)
+    _db.session.flush()
+    chat = FlowChat(phase_id=phase.id, title="Meet Sky", model_id=model.id, order_index=0)
+    _db.session.add(chat)
+    _db.session.commit()
+
+    def enroll(who=None):
+        resp = login_as(provider).post(f"/api/provider/flows/{flow.id}/enroll",
+                                       json={"patient_ids": [(who or patient).id]})
+        assert resp.status_code == 200, resp.get_json()
+
+    return SimpleNamespace(model=model, provider=provider, patient=patient, flow=flow, phase=phase,
+                           chat=chat, enroll=enroll)

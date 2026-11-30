@@ -30,17 +30,21 @@ class Speaker(db.Model):
                                  nullable=True)
     order_index = db.Column(db.Integer, default=0)
     created_at = db.Column(db.Float, default=lambda: time.time())
-    # Soft delete: chats that named the speaker in their cast simply skip it,
-    # and nothing that points at it can block the delete.
+    # Soft delete. A speaker in an exercise's cast can't be deleted (the
+    # researcher takes it out of those exercises first); older casts that
+    # still name a deleted one simply skip it.
     deleted_at = db.Column(db.Float, nullable=True)
 
     picture = db.relationship('MediaAsset', foreign_keys=[picture_asset_id])
 
-    def to_dict(self):
-        return {
+    def to_dict(self, used_in=None):
+        result = {
             'id': self.id,
             'name': self.name,
             'role': self.role,
             'picture': self.picture.to_dict() if self.picture else None,
             'order_index': self.order_index,
         }
+        if used_in is not None:
+            result['used_in'] = used_in
+        return result

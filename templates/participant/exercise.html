@@ -162,7 +162,7 @@
         </span>
         <div class="flex min-w-0 flex-[1_1_240px] flex-col gap-1">
           {% if state == "finished" and exercise.end_reason == "turn_limit" %}
-            {% set n = nav.max_turns or exercise.turns_used %}
+            {% set n = exercise.max_turns or exercise.turns_used %}
             <h2 id="dock-heading" class="text-lg font-semibold">That's all {{ n }} turn{{ "s" if n != 1 }} for this exercise</h2>
             <p class="text-[15px] leading-relaxed text-p-ink-3">This exercise has a set number of turns, and you've used them all. Everything you wrote is still here to read.</p>
           {% elif state == "finished" and exercise.end_reason == "window_closed" or state == "closed" %}
