@@ -14,67 +14,97 @@
   <hr class="mb-4 border-stone-100">
 
   <section class="mb-4">
-    <h2 class="mb-1 text-lg font-semibold text-stone-900">Provider Settings</h2>
-    <p class="text-sm text-stone-500">Configure your study's content and prompts</p>
+    <h2 class="mb-1 text-lg font-semibold text-stone-900">AI behaviour</h2>
+    <p class="text-sm text-stone-500">What the AI is told in every conversation you run, whatever the study. Instructions for a study or an exercise are set in Study Design.</p>
   </section>
 
-  {# 2. Persona Override #}
+  {# Interaction context moved to Study Design (Study instructions). #}
+  <div role="note" class="mb-8 flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700">
+    <span class="min-w-[14rem] flex-1"><strong>Interaction context is now Study instructions, in Study Design.</strong> Your text is there, so each study can have its own.</span>
+    <a href="{{ url_for('provider.study_design_page') }}#study" class="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50">Open Study settings</a>
+  </div>
+
+  {# In every conversation: yours to change #}
   <section class="mb-8 rounded-lg border border-stone-200 bg-white">
     <div class="border-b border-stone-100 px-5 py-3">
-      <h3 class="text-sm font-semibold text-stone-900">Persona</h3>
-      <p class="mt-0.5 text-xs text-stone-500">Defines the AI's tone, communication style, and role. Edit the default or replace it entirely for your study.</p>
+      <h3 class="text-sm font-semibold text-stone-900">In every conversation</h3>
+      <p class="mt-0.5 text-xs text-stone-500">Yours to change. They go into every conversation, in every study, after Cloze's own rules. A change reaches conversations that start after you save.</p>
     </div>
-    <div class="p-5">
-      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
-        <input type="checkbox" role="switch" id="personaUsed" checked onchange="togglePromptField('persona')" class="cz-switch">
-        <span class="text-sm text-stone-700">Use this prompt layer</span>
-      </label>
-      <textarea id="personaOverride"
-                class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
-                placeholder="Loading default..."></textarea>
-      <button onclick="resetPersona()" id="personaResetBtn" class="mt-2 text-xs text-stone-400 hover:text-cloze-indigo">Reset to default</button>
-      <div class="mt-4 flex items-center gap-3">
-        <button onclick="savePersona()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
-        <span id="personaSaveStatus" class="text-xs text-stone-400" role="status"></span>
+    <div class="divide-y divide-stone-100">
+      <div class="p-5">
+        <label for="monitoringDisclosure" class="mb-1 block text-sm font-medium text-stone-800">Monitoring disclosure</label>
+        <p class="mb-2 text-xs text-stone-500">How the AI describes who can read the conversation. Write what's accurate for your study.</p>
+        <textarea id="monitoringDisclosure"
+                  class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
+                  placeholder="e.g., Your conversations are reviewed by the research team. Reports are generated for your provider at the end of each study phase."></textarea>
+        <div class="mt-3 flex items-center gap-3">
+          <button onclick="saveMonitoring()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+          <span id="monitoringSaveStatus" class="text-xs text-stone-400" role="status"></span>
+        </div>
+      </div>
+      <div class="p-5">
+        <fieldset>
+          <legend class="mb-1 block text-sm font-medium text-stone-800">Persona</legend>
+          <p class="mb-3 text-xs text-stone-500">The AI's tone, way of speaking and role.</p>
+          <div class="mb-3 flex flex-wrap gap-4 text-sm text-stone-700">
+            <label class="flex items-center gap-2"><input type="radio" name="personaMode" value="default" onchange="showPersona()"> Cloze's default</label>
+            <label class="flex items-center gap-2"><input type="radio" name="personaMode" value="own" onchange="showPersona()"> Your own</label>
+            <label class="flex items-center gap-2"><input type="radio" name="personaMode" value="none" onchange="showPersona()"> None</label>
+          </div>
+        </fieldset>
+        <pre id="personaDefault" class="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-600"></pre>
+        <textarea id="personaOverride" aria-label="Your persona"
+                  class="auto-resize hidden w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"></textarea>
+        <p id="personaNone" class="hidden text-xs text-stone-500">No persona: the AI gets Cloze's rules, your monitoring disclosure, and your study and exercise instructions.</p>
+        <div class="mt-3 flex items-center gap-3">
+          <button onclick="savePersona()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+          <span id="personaSaveStatus" class="text-xs text-stone-400" role="status"></span>
+        </div>
       </div>
     </div>
   </section>
 
-  {# 3. Interaction Context Override #}
+  {# Always included by Cloze: read-only #}
   <section class="mb-8 rounded-lg border border-stone-200 bg-white">
     <div class="border-b border-stone-100 px-5 py-3">
-      <h3 class="text-sm font-semibold text-stone-900">Interaction Context</h3>
-      <p class="mt-0.5 text-xs text-stone-500">Defines what conversations are for — their purpose, scope, and boundaries. This is the primary prompt that shapes the interaction.</p>
+      <h3 class="text-sm font-semibold text-stone-900">Always included by Cloze</h3>
+      <p class="mt-0.5 text-xs text-stone-500">You can't change these. They come first, before anything you write.</p>
     </div>
-    <div class="p-5">
-      <label class="flex items-center gap-2.5 mb-3 cursor-pointer select-none">
-        <input type="checkbox" role="switch" id="contextUsed" checked onchange="togglePromptField('context')" class="cz-switch">
-        <span class="text-sm text-stone-700">Use this prompt layer</span>
-      </label>
-      <textarea id="contextOverride"
-                class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
-                placeholder="Loading default..."></textarea>
-      <button onclick="resetContext()" id="contextResetBtn" class="mt-2 text-xs text-stone-400 hover:text-cloze-indigo">Reset to default</button>
-      <div class="mt-4 flex items-center gap-3">
-        <button onclick="saveContext()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
-        <span id="contextSaveStatus" class="text-xs text-stone-400" role="status"></span>
-      </div>
-    </div>
+    <ul id="clozeLayers" class="divide-y divide-stone-100">
+      <li class="px-5 py-4 text-sm text-stone-400">Loading...</li>
+    </ul>
   </section>
 
-  {# 4. Monitoring Disclosure #}
-  <section class="mb-8 rounded-lg border border-stone-200 bg-white">
-    <div class="border-b border-stone-100 px-5 py-3">
-      <h3 class="text-sm font-semibold text-stone-900">Monitoring Disclosure</h3>
-      <p class="mt-0.5 text-xs text-stone-500">How the AI should describe conversation monitoring to participants. Each protocol may differ — write what's accurate for your study.</p>
+  {# Saved prompts #}
+  <section id="promptsSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
+    <div class="border-b border-stone-100 px-5 py-3 flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-semibold text-stone-900">Saved prompts</h3>
+        <p class="mt-0.5 text-xs text-stone-500">Text you can reuse as an exercise's instructions, in Study Design. Editing one changes every exercise that uses it, in conversations that start after you save.</p>
+      </div>
+      <button onclick="showCreatePromptForm()" class="ml-4 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-cloze-indigo px-3 py-1.5 text-xs font-medium text-white transition hover:bg-cloze-hover">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        New prompt
+      </button>
     </div>
-    <div class="p-5">
-      <textarea id="monitoringDisclosure"
-                class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none focus:ring-1 focus:ring-cloze-indigo"
-                placeholder="e.g., Your conversations are reviewed by the research team. Reports are generated for your provider at the end of each study phase."></textarea>
-      <div class="mt-4 flex items-center gap-3">
-        <button onclick="saveMonitoring()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
-        <span id="monitoringSaveStatus" class="text-xs text-stone-400" role="status"></span>
+    <div id="promptsList" class="divide-y divide-stone-100">
+      <div class="py-6 text-center text-sm text-stone-400">Loading...</div>
+    </div>
+
+    {# Inline create/edit form #}
+    <div id="promptForm" class="hidden border-t border-stone-200 bg-violet-50/40 p-5">
+      <input type="hidden" id="editPromptId" value="">
+      <div class="mb-3">
+        <label class="mb-1 block text-sm font-medium text-stone-700">Name</label>
+        <input type="text" id="promptName" class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none" placeholder="e.g., Homework Module - Cognitive Restructuring">
+      </div>
+      <div class="mb-3">
+        <label class="mb-1 block text-sm font-medium text-stone-700">Content</label>
+        <textarea id="promptContent" class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none" placeholder="System prompt instructions..."></textarea>
+      </div>
+      <div class="flex gap-3">
+        <button onclick="savePrompt()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save Prompt</button>
+        <button onclick="cancelPromptForm()" class="rounded-lg border border-stone-200 px-4 py-2 text-sm font-medium text-stone-600 hover:bg-stone-50">Cancel</button>
       </div>
     </div>
   </section>
@@ -155,40 +185,6 @@
       <div class="mt-4 flex items-center gap-3">
         <button onclick="saveAccessHours()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
         <span id="accessSaveStatus" class="text-xs text-stone-400"></span>
-      </div>
-    </div>
-  </section>
-
-  {# 3. Custom System Prompts #}
-  <section id="promptsSection" class="mb-8 rounded-lg border border-stone-200 bg-white">
-    <div class="border-b border-stone-100 px-5 py-3 flex items-center justify-between">
-      <div>
-        <h3 class="text-sm font-semibold text-stone-900">Custom System Prompts</h3>
-        <p class="mt-0.5 text-xs text-stone-500">Reusable prompts that appear in the System Prompt dropdown when creating chat windows</p>
-      </div>
-      <button onclick="showCreatePromptForm()" class="inline-flex items-center gap-1.5 rounded-lg bg-cloze-indigo px-3 py-1.5 text-xs font-medium text-white transition hover:bg-cloze-hover">
-        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-        New Prompt
-      </button>
-    </div>
-    <div id="promptsList" class="divide-y divide-stone-100">
-      <div class="py-6 text-center text-sm text-stone-400">Loading...</div>
-    </div>
-
-    {# Inline create/edit form #}
-    <div id="promptForm" class="hidden border-t border-stone-200 bg-violet-50/40 p-5">
-      <input type="hidden" id="editPromptId" value="">
-      <div class="mb-3">
-        <label class="mb-1 block text-sm font-medium text-stone-700">Name</label>
-        <input type="text" id="promptName" class="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none" placeholder="e.g., Homework Module - Cognitive Restructuring">
-      </div>
-      <div class="mb-3">
-        <label class="mb-1 block text-sm font-medium text-stone-700">Content</label>
-        <textarea id="promptContent" class="auto-resize w-full rounded-lg border border-stone-200 px-3 py-2 text-sm font-mono focus:border-cloze-indigo focus:outline-none" placeholder="System prompt instructions..."></textarea>
-      </div>
-      <div class="flex gap-3">
-        <button onclick="savePrompt()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save Prompt</button>
-        <button onclick="cancelPromptForm()" class="rounded-lg border border-stone-200 px-4 py-2 text-sm font-medium text-stone-600 hover:bg-stone-50">Cancel</button>
       </div>
     </div>
   </section>
@@ -364,23 +360,14 @@
       renderBlockEditor();
       renderDisclaimerPreview();
 
-      var personaEl = document.getElementById('personaOverride');
-      if (myFlags.persona_override === '__disabled__') {
-        document.getElementById('personaUsed').checked = false;
-        personaEl.value = '';
-        togglePromptField('persona');
-      } else {
-        personaEl.value = myFlags.persona_override || defaults.persona_default || '';
-      }
-
-      var contextEl = document.getElementById('contextOverride');
-      if (myFlags.system_context_override === '__disabled__') {
-        document.getElementById('contextUsed').checked = false;
-        contextEl.value = '';
-        togglePromptField('context');
-      } else {
-        contextEl.value = myFlags.system_context_override || defaults.interaction_context_default || '';
-      }
+      // Persona: Cloze's default (null), your own (text), or none ('__disabled__').
+      var persona = myFlags.persona_override;
+      var personaMode = persona === '__disabled__' ? 'none' : (persona ? 'own' : 'default');
+      document.querySelector('input[name="personaMode"][value="' + personaMode + '"]').checked = true;
+      document.getElementById('personaDefault').textContent = defaults.persona_default || '';
+      document.getElementById('personaOverride').value = personaMode === 'own' ? persona : (defaults.persona_default || '');
+      showPersona();
+      renderClozeLayers();
 
       var monitoringEl = document.getElementById('monitoringDisclosure');
       monitoringEl.value = myFlags.monitoring_disclosure || '';
@@ -554,32 +541,29 @@
     renderDisclaimerPreview();
   }
 
-  function togglePromptField(field) {
-    var disabled, textarea, resetBtn;
-    if (field === 'persona') {
-      disabled = !document.getElementById('personaUsed').checked;
-      textarea = document.getElementById('personaOverride');
-      resetBtn = document.getElementById('personaResetBtn');
-    } else {
-      disabled = !document.getElementById('contextUsed').checked;
-      textarea = document.getElementById('contextOverride');
-      resetBtn = document.getElementById('contextResetBtn');
-    }
-    textarea.disabled = disabled;
-    textarea.classList.toggle('opacity-40', disabled);
-    resetBtn.classList.toggle('hidden', disabled);
+  function showPersona() {
+    var mode = document.querySelector('input[name="personaMode"]:checked').value;
+    document.getElementById('personaDefault').classList.toggle('hidden', mode !== 'default');
+    document.getElementById('personaOverride').classList.toggle('hidden', mode !== 'own');
+    document.getElementById('personaNone').classList.toggle('hidden', mode !== 'none');
+    if (mode === 'own') initAutoResize();
   }
 
-  function resetPersona() {
-    document.getElementById('personaUsed').checked = true;
-    togglePromptField('persona');
-    document.getElementById('personaOverride').value = defaults.persona_default || '';
-  }
-
-  function resetContext() {
-    document.getElementById('contextUsed').checked = true;
-    togglePromptField('context');
-    document.getElementById('contextOverride').value = defaults.interaction_context_default || '';
+  // Cloze's own layers, in the order the AI gets them. Read-only.
+  function renderClozeLayers() {
+    var list = document.getElementById('clozeLayers');
+    list.innerHTML = (defaults.cloze_layers || []).map(function(layer) {
+      return '<li class="px-5 py-3' + (layer.included ? '' : ' opacity-60') + '">' +
+        '<details>' +
+          '<summary class="flex cursor-pointer list-none items-start justify-between gap-4">' +
+            '<span class="min-w-0"><span class="block text-sm font-medium text-stone-800">' + escapeHtml(layer.name) + '</span>' +
+            '<span class="block text-xs text-stone-500">' + escapeHtml(layer.about) + '</span></span>' +
+            '<span class="shrink-0 text-right text-xs text-stone-500">' + escapeHtml(layer.when) + '</span>' +
+          '</summary>' +
+          '<pre class="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-600">' + escapeHtml(layer.content) + '</pre>' +
+        '</details>' +
+      '</li>';
+    }).join('');
   }
 
   // Each card saves only its own field: PUT /api/provider/my-flags changes
@@ -605,18 +589,19 @@
     }
   }
 
-  // A prompt layer: '__disabled__' when it's switched off, null when it
-  // matches the default (so the default's later edits still apply).
-  function promptLayerValue(field) {
-    if (!document.getElementById(field + 'Used').checked) return '__disabled__';
-    var value = document.getElementById(field + 'Override').value;
-    var fallback = field === 'persona' ? defaults.persona_default : defaults.interaction_context_default;
-    if (value.trim() === (fallback || '').trim()) return null;
-    return value || null;
+  // The persona to save: null for Cloze's default (so later edits to the
+  // default still apply), '__disabled__' for none, else the text. Your own
+  // text that matches the default is the default.
+  function personaValue() {
+    var mode = document.querySelector('input[name="personaMode"]:checked').value;
+    if (mode === 'none') return '__disabled__';
+    if (mode === 'default') return null;
+    var value = document.getElementById('personaOverride').value;
+    if (!value.trim() || value.trim() === (defaults.persona_default || '').trim()) return null;
+    return value;
   }
 
-  function savePersona() { return saveFields({ persona_override: promptLayerValue('persona') }, 'personaSaveStatus'); }
-  function saveContext() { return saveFields({ system_context_override: promptLayerValue('context') }, 'contextSaveStatus'); }
+  function savePersona() { return saveFields({ persona_override: personaValue() }, 'personaSaveStatus'); }
   function saveMonitoring() {
     return saveFields({ monitoring_disclosure: document.getElementById('monitoringDisclosure').value || null }, 'monitoringSaveStatus');
   }
@@ -799,19 +784,26 @@
     if (resp.ok) await loadMedia();
   }
 
+  function usedIn(used) {
+    if (!used.length) return 'not used by an exercise';
+    return 'used in ' + used.length + ' exercise' + (used.length === 1 ? '' : 's') + ': ' +
+      used.map(function(u) { return escapeHtml(u.title); }).join(', ');
+  }
+
   function renderPrompts() {
     var list = document.getElementById('promptsList');
     var visible = myPrompts.filter(function(p) { return p.visible; });
 
     if (!visible.length) {
-      list.innerHTML = '<div class="py-6 text-center text-sm text-stone-400">No custom prompts yet. Click "New Prompt" to create one.</div>';
+      list.innerHTML = '<div class="py-6 text-center text-sm text-stone-400">No saved prompts yet. Choose "New prompt" to write one.</div>';
       return;
     }
 
     list.innerHTML = visible.map(function(p) {
       return '<div class="flex items-center justify-between px-5 py-3 hover:bg-stone-50 transition">' +
         '<div class="min-w-0 flex-1">' +
-          '<div class="text-sm font-medium text-stone-800">' + escapeHtml(p.name) + '</div>' +
+          '<div class="text-sm font-medium text-stone-800">' + escapeHtml(p.name) +
+            ' <span class="font-normal text-stone-500">· ' + usedIn(p.used_in || []) + '</span></div>' +
           '<div class="mt-0.5 text-xs text-stone-500 truncate">' + escapeHtml((p.content || '').substring(0, 120)) + '</div>' +
         '</div>' +
         '<div class="flex gap-2 ml-4">' +

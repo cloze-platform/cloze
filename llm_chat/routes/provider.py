@@ -452,10 +452,40 @@ def _json_list(raw):
         return []
 
 
+# Cloze's own prompt layers, as Settings lists them (read-only): what each
+# does, in plain words, and when it's included (prompts/composer.py).
+CLOZE_LAYERS = {
+    'forbidden_content': "Topics the AI won't engage with, whatever the study.",
+    'ai_honesty': "It says it's an AI, and never claims to be a person.",
+    'crisis_protocols': 'What it does if someone may be at risk.',
+    'platform_context': "That it's part of a research study on Cloze.",
+    'persona_guardrails': "Limits on any persona: no dependency, no pretend relationship, no promises it can't keep.",
+    'clinical_safety': 'No diagnosis, treatment or medication advice.',
+    'pii_protection': "It doesn't ask for names, addresses or contact details.",
+}
+
+
+def _cloze_layers():
+    """[{id, name, about, when, included, content}] in the order they're
+    composed, for this researcher."""
+    from prompts.registry import PromptRegistry
+    registry = PromptRegistry.instance()
+    clinical = get_effective_setting('is_clinical_use', current_user.id, True)
+    layers = [(p, 'Always', True) for p in registry.get_universal_prompts()]
+    layers.append((registry.get_study_context_prompt('clinical_safety'),
+                   'For clinical studies. ' + ('On for your account.' if clinical else 'Off for your account.')
+                   + ' Your admin sets this.', bool(clinical)))
+    layers.append((registry.get_study_context_prompt('pii_protection'),
+                   'Unless the participant has an approved safety plan, which needs personal details.', True))
+    return [{'id': p.id, 'name': p.name, 'about': CLOZE_LAYERS.get(p.id, p.description), 'when': when,
+             'included': included, 'content': p.content} for p, when, included in layers if p is not None]
+
+
 @provider_bp.route("/api/provider/content-defaults", methods=['GET'])
 @role_required('provider')
 def get_content_defaults():
-    """Returns the default safety disclaimer HTML and system context markdown."""
+    """The defaults Settings shows: the persona and interaction context,
+    the safety disclaimer, and Cloze's own prompt layers (cloze_layers)."""
     from prompts.registry import PromptRegistry
     registry = PromptRegistry.instance()
 
@@ -506,6 +536,7 @@ def get_content_defaults():
         'persona_default': persona_default,
         'interaction_context_default': interaction_context_default,
         'system_context_default': interaction_context_default,  # backwards compat
+        'cloze_layers': _cloze_layers(),
     })
 
 
@@ -609,14 +640,24 @@ def acknowledge_provider_escalation(event_id):
 @provider_bp.route("/api/provider/prompts", methods=['GET'])
 @role_required('provider')
 def get_provider_prompts():
-    """Get prompts created by this provider."""
+    """The prompts this researcher saved, each with the exercises that use
+    it as their instructions (used_in)."""
     prompts = SystemPrompt.query.filter_by(created_by=current_user.id).all()
+    used = {}
+    rows = (db.session.query(FlowChat.system_prompt_id, FlowChat.id, FlowChat.title)
+            .join(FlowPhase, FlowChat.phase_id == FlowPhase.id)
+            .join(StudyFlow, FlowPhase.flow_id == StudyFlow.id)
+            .filter(StudyFlow.provider_id == current_user.id, FlowChat.system_prompt_id.isnot(None))
+            .order_by(FlowChat.title).all())
+    for prompt_id, chat_id, title in rows:
+        used.setdefault(prompt_id, []).append({'chat_id': chat_id, 'title': title})
     return jsonify([{
         'id': p.id,
         'name': p.name,
         'content': p.content,
         'visible': p.visible,
         'created_at': p.created_at,
+        'used_in': used.get(p.id, []),
     } for p in prompts])
 
 
