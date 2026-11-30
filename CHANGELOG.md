@@ -6,7 +6,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
-## [0.8.0] - Unreleased
+## [0.8.0] - 2026-11-30
 
 The third stage of the redesign, phase 1: a new Study Design screen that shows a study as one outline. Before a change is saved, it shows what the AI is told and who the change reaches. Researchers can add test participants to try their changes at once. An exercise's length is now enforced, and admins can hide or delete a saved prompt. **The new participant interface is still opt-in** (`participant_ui = v2`). The changes for participants listed below apply to both interfaces.
 
@@ -248,8 +248,8 @@ The first release from cloze-platform:
 
 The cloze.uk production baseline.
 
-[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.7.0...HEAD
-[0.8.0]: https://github.com/cloze-platform/cloze/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/cloze-platform/cloze/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cloze-platform/cloze/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/cloze-platform/cloze/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/cloze-platform/cloze/compare/v0.5.1...v0.6.0
