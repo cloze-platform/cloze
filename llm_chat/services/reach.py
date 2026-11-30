@@ -51,13 +51,17 @@ def _count(n, one, many=None):
     return f"{n} {one if n == 1 else (many or one + 's')}"
 
 
+def _verb(n, one, many):
+    return one if n == 1 else many
+
+
 def _wording(rule, people, under_way):
     """(reaches, detail or None) for one rule, with the counts."""
     who = _count(people, "participant")
     going = _count(under_way, "conversation")
     if rule == ENROLMENT:
         return ("Participants enrolled after you save.",
-                f"The {who} already enrolled keep what they were enrolled with." if people else None)
+                f"The {who} already enrolled {_verb(people, 'keeps', 'keep')} what they were enrolled with." if people else None)
     if rule == PAGE_LOAD:
         return f"Everyone who has it ({who}), the next time a page loads.", None
     if rule == AT_ONCE:
@@ -65,12 +69,12 @@ def _wording(rule, people, under_way):
     if rule == GUIDE_AI:
         return (f"The guide panel: everyone who has it ({who}), at once. "
                 "The AI: conversations that start after you save.",
-                f"The {going} under way keep the version they started with." if under_way else None)
+                f"The {going} under way {_verb(under_way, 'keeps', 'keep')} the version {_verb(under_way, 'it', 'they')} started with." if under_way else None)
     if rule == NEW_CONVERSATIONS:
         return (f"Every participant ({who}), in conversations that start after you save.",
-                f"The {going} under way keep the instructions they started with." if under_way else None)
+                f"The {going} under way {_verb(under_way, 'keeps', 'keep')} the instructions {_verb(under_way, 'it', 'they')} started with." if under_way else None)
     return (f"Everyone who has it ({who}): it's hidden from them at once.",
-            (f"The {going} under way stop at their next message. " if under_way else "")
+            (f"The {going} under way {_verb(under_way, 'stops at its', 'stop at their')} next message. " if under_way else "")
             + "Their conversations stay in your data.")
 
 
