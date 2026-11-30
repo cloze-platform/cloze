@@ -49,6 +49,14 @@
       {% if closes_soon and state in ("open", "agree") %}
         <span class="hidden sm:inline">Open until <time data-closes-at="{{ group.closes_at }}" datetime="{{ group.closes_at|p_iso }}">{{ group.closes_at|p_when(nav.timezone) }}</time></span>
       {% endif %}
+      {# A test participant's Start over (services/test_participants.py), in the
+         header so it stays in reach however long the chat gets. #}
+      {% if current_user.is_test_participant and exercise.conversation_id %}
+        <button type="button" data-start-over="{{ exercise.conversation_id }}"
+                class="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-p-line-strong bg-p-surface px-3 text-sm font-medium text-p-ink hover:bg-p-raised disabled:opacity-60">
+          {{ icon("restart", 16) }}<span class="hidden sm:inline">Start over</span><span class="sr-only sm:hidden">Start over</span>
+        </button>
+      {% endif %}
       {% if guide %}
         <a href="#pane-guide" id="guide-toggle" data-panel-open="guide" aria-controls="panel"
            class="inline-flex min-h-10 items-center gap-2 rounded-[10px] border border-p-line-strong bg-p-surface px-3 text-sm font-medium text-p-ink no-underline hover:bg-p-raised aria-expanded:bg-p-accent-soft aria-expanded:border-p-accent-line">
@@ -296,13 +304,6 @@
 </div>
 {% endif %}
 {% endif %}
-{% endblock %}
-
-{% block test_actions %}
-  {% if exercise.conversation_id %}
-    <button type="button" data-start-over="{{ exercise.conversation_id }}"
-            class="min-h-8 rounded-lg border border-p-line-strong bg-p-surface px-3 text-[13px] font-semibold text-p-ink hover:bg-p-page disabled:opacity-60">Start over</button>
-  {% endif %}
 {% endblock %}
 
 {% block scripts %}

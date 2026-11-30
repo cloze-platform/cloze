@@ -272,6 +272,8 @@ def test_the_pages_say_test_participant_and_offer_start_over(db, design, login_a
     mine = start(login_as, test, exercises_of(test.id)[design.chat.id].id)
     page = login_as(test).get(f"/exercise/{mine}").get_data(as_text=True)
     assert f'data-start-over="{mine}"' in page and "participant/start-over.js" in page
+    # In the exercise's header, so it stays in reach however long the chat is.
+    assert page.index("<header") < page.index("data-start-over") < page.index("</header>")
 
     theirs = start(login_as, design.patient, exercises_of(design.patient.id)[design.chat.id].id)
     page = login_as(design.patient).get(f"/exercise/{theirs}").get_data(as_text=True)

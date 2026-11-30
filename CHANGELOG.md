@@ -38,7 +38,7 @@ For researchers:
   - Each has a username (`<researcher>Test01`) and a password, chosen or made for you, to sign in on a phone or in a private window beside Study Design.
   - It always has the study as it was last saved: its exercises catch up with each change when it next opens a page, new groups and exercises appear, and deleted ones go.
   - Every group is open to it from the start, whatever the group's days, and it doesn't need a safety plan.
-  - **Start over**, on any exercise it has begun, ends that conversation and opens a new one with the exercise as it's saved now. The old one stays in the data.
+  - **Start over**, in the header of any exercise it has begun, ends that conversation and opens a new one with the exercise as it's saved now. The old one stays in the data.
   - Every page it sees says "Test participant".
   - It's kept out of the participant list, the counts of who a change reaches, the admin's participant total and scheduled reports. Its chats still show on the Chats pages, under its name.
   - A CLOZE-Guard alert from a test participant says so in the email.
