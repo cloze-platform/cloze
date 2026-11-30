@@ -197,7 +197,7 @@
 
   /* Selections */
   async function loadSelections() { try { var r = await fetch('/api/selections'); if (!r.ok) return; var s = await r.json(); var c = document.getElementById('selectionsContent'); c.innerHTML = s.length ? s.map(buildSelectionMarkup).join('') : '<div class="px-5 py-6 text-sm text-stone-400">No saved quotes yet.</div>'; } catch (e) { console.error(e); } }
-  async function removeSelection(id) { try { var r = await fetch('/api/selections/' + id, { method: 'DELETE' }); if (r.ok) loadSelections(); } catch (e) { console.error(e); } }
+  async function removeSelection(id) { try { var r = await fetch('/api/selections/' + id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (r.ok) loadSelections(); } catch (e) { console.error(e); } }
   function toggleSelections() { var sb = document.getElementById('selectionsSidebar'), ov = document.getElementById('selectionsOverlay'), h = sb.classList.contains('translate-x-full'); if (h) { sb.classList.remove('translate-x-full'); ov.classList.remove('hidden'); loadSelections(); } else { sb.classList.add('translate-x-full'); ov.classList.add('hidden'); } }
   var selOv = document.getElementById('selectionsOverlay'); if (selOv) selOv.addEventListener('click', function() { document.getElementById('selectionsSidebar').classList.add('translate-x-full'); selOv.classList.add('hidden'); });
 

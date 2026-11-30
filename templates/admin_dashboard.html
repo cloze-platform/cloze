@@ -1239,7 +1239,7 @@
     var p = adminPrompts.find(function(pr) { return pr.id == id; });
     if (!confirm('Delete prompt "' + (p ? p.name : '') + '"?')) return;
     try {
-      await fetch('/api/admin/prompts/' + id, { method: 'DELETE' });
+      await fetch('/api/admin/prompts/' + id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       await loadAdminPrompts();
       // Clear editor
       document.getElementById('promptEditorId').value = '';
@@ -1465,7 +1465,7 @@
 
   async function toggleModel(modelId) {
     try {
-      await fetch('/api/admin/models/' + modelId + '/toggle', { method: 'POST' });
+      await fetch('/api/admin/models/' + modelId + '/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       loadModels();
     } catch (error) {
       console.error('Error toggling model:', error);
@@ -1554,7 +1554,7 @@
   async function removeAssignment(assignmentId) {
     if (!confirm('Are you sure you want to remove this assignment?')) return;
     try {
-      var response = await fetch('/api/admin/assignment/' + assignmentId, { method: 'DELETE' });
+      var response = await fetch('/api/admin/assignment/' + assignmentId, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (response.ok) {
         loadAssignments();
         loadOverview();

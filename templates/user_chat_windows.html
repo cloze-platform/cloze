@@ -204,7 +204,7 @@
 
   async function removeSelection(id) {
     try {
-      const response = await fetch(`/api/selections/${id}`, { method: 'DELETE' });
+      const response = await fetch(`/api/selections/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!response.ok) return;
       loadSelections();
     } catch (error) {
