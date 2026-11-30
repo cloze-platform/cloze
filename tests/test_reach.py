@@ -51,7 +51,7 @@ def test_copied_settings_reach_only_participants_enrolled_after_saving(two, logi
     report = chat_reach(client, two.chat, "title,max_messages")
     assert report["changes"] == [{
         "fields": ["title", "max_messages"], "rule": "enrolment", "reaches": "Participants enrolled after you save.",
-        "detail": "The 1 participant already enrolled keep what they were enrolled with."}]
+        "detail": "The 1 participant already enrolled keeps what they were enrolled with."}]
 
     assert client.put(f"/api/provider/chats/{two.chat.id}", json={"title": "Meet Sky again"}).status_code == 200
     two.enroll(two.later)
@@ -104,7 +104,7 @@ def test_study_instructions_reach_conversations_that_start_after_saving(two, log
     assert resp.get_json()["changes"] == [{
         "fields": ["study_instructions", "persona"], "rule": "new_conversations",
         "reaches": "Every participant (1 participant), in conversations that start after you save.",
-        "detail": "The 1 conversation under way keep the instructions they started with."}]
+        "detail": "The 1 conversation under way keeps the instructions it started with."}]
 
     flags.system_context_override = "A six-week pilot."
     db.session.commit()
@@ -118,7 +118,7 @@ def test_the_guide_for_the_ai_is_fixed_when_a_conversation_starts(two, login_as)
     change = chat_reach(login_as(two.provider), two.chat, "guide_text")["changes"][0]
     assert change["reaches"] == ("The guide panel: everyone who has it (1 participant), at once. "
                                  "The AI: conversations that start after you save.")
-    assert change["detail"] == "The 1 conversation under way keep the version they started with."
+    assert change["detail"] == "The 1 conversation under way keeps the version it started with."
 
 
 def test_conversations_under_way_count_only_open_unended_ones_with_messages(two, login_as):
@@ -136,7 +136,7 @@ def test_conversations_under_way_count_only_open_unended_ones_with_messages(two,
     db.session.commit()
     report = reach.for_chat(two.chat, ["delete"])
     assert (report["participants"], report["under_way"]) == (1, 1)
-    assert report["changes"][0]["detail"] == ("The 1 conversation under way stop at their next message. "
+    assert report["changes"][0]["detail"] == ("The 1 conversation under way stops at its next message. "
                                               "Their conversations stay in your data.")
 
 

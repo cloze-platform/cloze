@@ -1,0 +1,208 @@
+// The study's settings (the top of the outline), a group, and a new group.
+import { api, confirmChanges, count, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
+import { Draft, greetingFields, needHelpEditor } from './form.js';
+
+const STUDY_NAMES = {
+  study_instructions: 'Study instructions', greeting_text: 'Greeting', greeting_asset_id: 'Greeting image',
+  need_help: 'Need help?',
+};
+
+export function renderStudy(app) {
+  const flags = app.flags;
+  const draft = new Draft(app, 'study', {
+    study_instructions: flags.system_context_override || '',
+    greeting_text: flags.greeting_text || '',
+    greeting_asset_id: flags.greeting_asset ? flags.greeting_asset.id : null,
+    need_help: flags.need_help || null,
+  });
+
+  async function save() {
+    const fields = draft.fields;
+    const report = await get(`/api/provider/study/reach?fields=${fields.join(',')}`);
+    if (!await confirmChanges('Save study settings?', null, reachItems(report, STUDY_NAMES))) return;
+    const body = {};
+    if ('study_instructions' in draft.edits) body.system_context_override = draft.value('study_instructions');
+    for (const f of ['greeting_text', 'greeting_asset_id', 'need_help']) if (f in draft.edits) body[f] = draft.value(f);
+    try {
+      await api('PUT', '/api/provider/my-flags', body);
+      draft.discard();
+      await app.reload('flags', 'study');
+      toast('Saved');
+      app.render();
+    } catch (e) { toast(e.message); }
+  }
+
+  const turns = flags.max_turns_per_conversation;
+  return h('div', { class: 'sd-wide' },
+    h('div', {}, h('p', { class: 'sd-kicker' }, 'Every exercise in this study'), h('h2', { class: 'sd-h' }, 'Study settings')),
+    h('div', { class: 'sd-form' },
+      row('Study instructions',
+        draft.textarea('study_instructions', { rows: 8, 'aria-label': 'Study instructions',
+          placeholder: 'What the AI should know about this study, for every exercise. Leave empty to use Cloze’s default.' }),
+        help('Added to what the AI is told in every exercise, after Cloze’s safety rules and your persona. Fixed when a conversation starts.')),
+      row('Greeting', greetingFields(app, draft, 'Send a message to get started.', 'Cloze’s default icon')),
+      row('Need help?', needHelpEditor(draft, 'need_help'),
+        help('What each exercise shows unless it has its own.')),
+      row('Length', h('p', { style: 'margin: 0; padding-top: 9px' },
+        turns ? `${count(turns, 'turn')} per conversation, unless an exercise sets its own.` : 'No limit, unless an exercise sets its own.'),
+      help('Your account’s limit is set by your admin.'))),
+    draft.saveBar(save));
+}
+
+// ── A group ─────────────────────────────────────────────────────
+
+const GROUP_NAMES = { name: 'Name', description: 'Description', start_day: 'First day', end_day: 'Last day',
+  cadence_days: 'How often', cycle_count: 'How many times', delete: 'Delete this group' };
+
+export function renderGroup(app, group) {
+  const t = group.timing;
+  const draft = new Draft(app, `group:${group.id}`, {
+    name: group.name, description: group.description || '',
+    start_day: t.start_day ?? null, end_day: t.end_day ?? null,
+    cadence_days: t.cadence_days ?? null, cycle_count: t.cycle_count ?? null,
+  });
+
+  async function save() {
+    const fields = draft.fields;
+    const report = await get(`/api/provider/phases/${group.id}/reach?fields=${fields.join(',')}`);
+    if (!await confirmChanges(`Save ${group.name}?`, null, reachItems(report, GROUP_NAMES))) return;
+    try {
+      const phase = {};
+      for (const f of ['name', 'description', 'start_day', 'end_day']) {
+        if (f in draft.edits) phase[f] = draft.value(f) === '' ? null : draft.value(f);
+      }
+      if (phase.name !== undefined && phase.name === null) throw new Error('Give the group a name.');
+      if (Object.keys(phase).length) await api('PUT', `/api/provider/phases/${group.id}`, phase);
+      const flow = {};
+      for (const f of ['cadence_days', 'cycle_count']) if (f in draft.edits) flow[f] = draft.value(f);
+      if (Object.keys(flow).length) await api('PUT', `/api/provider/flows/${group.flow_id}`, flow);
+      draft.discard();
+      await app.reload('study');
+      toast('Saved');
+      app.render();
+    } catch (e) { toast(e.message); }
+  }
+
+  const number = (field, label, min) => h('input', { type: 'number', class: 'sd-input', style: 'width: 96px', min,
+    value: draft.value(field) ?? '', 'aria-label': label,
+    oninput: (e) => draft.set(field, e.target.value === '' ? null : Number(e.target.value)) });
+
+  let timing;
+  if (t.kind === 'days') {
+    timing = h('div', {},
+      h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center' },
+        'From day', number('start_day', 'First day', 0), 'to day', number('end_day', 'Last day', 1)),
+      help('Counted from the day each participant joins. Leave the last day empty for no end.'));
+  } else if (t.kind === 'repeat') {
+    timing = h('div', {},
+      h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center' },
+        'Every', number('cadence_days', 'How often, in days', 1), 'days,', number('cycle_count', 'How many times', 1), 'times'),
+      help('Each time is a new copy of the group’s exercises, open until the next one.'));
+  } else {
+    timing = h('p', { style: 'margin: 0; padding-top: 9px' }, 'From the start: available as soon as a participant joins, and stays available.');
+  }
+
+  return h('div', { class: 'sd-wide' },
+    h('div', {}, h('p', { class: 'sd-kicker' }, `Group · ${group.when}`),
+      h('h2', { class: 'sd-h' }, group.name),
+      h('p', { class: 'sd-sub' }, `${count(group.participants, 'participant')} ${group.participants === 1 ? 'has' : 'have'} this group · ${count(group.under_way, 'conversation')} under way`)),
+    h('div', { class: 'sd-form' },
+      row('Name', draft.input('name', { maxlength: 200, 'aria-label': 'Name' }),
+        help('Participants see this name on their home page and menu.')),
+      row('Description', draft.textarea('description', { rows: 2, maxlength: 300, 'aria-label': 'Description' }),
+        help('The line under the name on the group’s card.')),
+      row('When it’s available', timing,
+        help('Changing this reaches participants who join after you save.')),
+      row('Order', groupOrder(app, group)),
+      row('Delete', h('button', { type: 'button', class: 'sd-btn sd-btn-danger', onclick: () => deleteGroup(app, group) },
+        'Delete this group'), help('Participants who have it stop seeing it. Their conversations stay in your data.'))),
+    draft.saveBar(save));
+}
+
+function groupOrder(app, group) {
+  if (!group.can_move) return h('p', { class: 'sd-help', style: 'margin: 0; padding-top: 9px' }, 'This group is the only one of its kind, so it has no order to change.');
+  const siblings = app.study.groups.filter((g) => g.flow_id === group.flow_id);
+  const i = siblings.findIndex((g) => g.id === group.id);
+  const move = async (by) => {
+    const ids = siblings.map((g) => g.id);
+    [ids[i], ids[i + by]] = [ids[i + by], ids[i]];
+    try {
+      await api('PUT', `/api/provider/flows/${group.flow_id}/phase-order`, { phase_ids: ids });
+      await app.reload('study');
+      toast('Moved. Participants’ menus follow at once.');
+      app.render();
+    } catch (e) { toast(e.message); }
+  };
+  return h('span', { style: 'display: flex; gap: 8px' },
+    h('button', { type: 'button', class: 'sd-btn', disabled: i === 0, onclick: () => move(-1) }, 'Move up'),
+    h('button', { type: 'button', class: 'sd-btn', disabled: i === siblings.length - 1, onclick: () => move(1) }, 'Move down'));
+}
+
+async function deleteGroup(app, group) {
+  const report = await get(`/api/provider/phases/${group.id}/reach?fields=delete`);
+  const items = reachItems(report, { delete: `Delete ${group.name} and its ${count(group.exercises.length, 'exercise')}` });
+  if (!await confirmChanges('Delete this group?', null, items, 'Delete', true)) return;
+  try {
+    await api('DELETE', `/api/provider/phases/${group.id}`);
+    delete app.drafts[`group:${group.id}`];
+    await app.reload('study');
+    toast('Deleted');
+    app.go('#study');
+  } catch (e) { toast(e.message); }
+}
+
+// ── A new group ─────────────────────────────────────────────────
+
+export function renderAddGroup(app) {
+  const state = { name: '', kind: 'start', start_day: 7, end_day: 14, cadence_days: 7, cycle_count: 4 };
+  const errorBox = h('div', {});
+  const timingBox = h('div', {});
+  const number = (field, label, min) => h('input', { type: 'number', class: 'sd-input', style: 'width: 96px', min,
+    value: state[field], 'aria-label': label, oninput: (e) => { state[field] = e.target.value === '' ? null : Number(e.target.value); } });
+
+  function drawTiming() {
+    const choose = (kind) => { state.kind = kind; drawTiming(); };
+    let detail;
+    if (state.kind === 'days') {
+      detail = h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px' },
+        'From day', number('start_day', 'First day', 0), 'to day', number('end_day', 'Last day', 1));
+    } else if (state.kind === 'repeat') {
+      detail = h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px' },
+        'Every', number('cadence_days', 'How often, in days', 1), 'days,', number('cycle_count', 'How many times', 1), 'times');
+    }
+    timingBox.replaceChildren(
+      seg([['start', 'From the start'], ['days', 'On certain days'], ['repeat', 'Repeating']], state.kind, choose, 'When it’s available'),
+      detail || null,
+      help(state.kind === 'start' ? 'Available as soon as a participant joins, and stays available.'
+        : state.kind === 'days' ? 'Counted from the day each participant joins.'
+          : 'A new copy of the group’s exercises each time, open until the next one.'),
+      state.kind === 'start' ? note('Participants already in the study get it when its first exercise is added.')
+        : note('Only participants who join the study after you add it get this group.'));
+  }
+  drawTiming();
+
+  async function create() {
+    const timing = { kind: state.kind };
+    if (state.kind === 'days') Object.assign(timing, { start_day: state.start_day, end_day: state.end_day });
+    if (state.kind === 'repeat') Object.assign(timing, { cadence_days: state.cadence_days, cycle_count: state.cycle_count });
+    try {
+      const group = await api('POST', '/api/provider/study/groups', { name: state.name, timing });
+      await app.reload('study');
+      toast('Group added');
+      app.go(`#group/${group.id}`);
+    } catch (e) {
+      errorBox.replaceChildren(h('p', { class: 'sd-error', role: 'alert' }, e.message));
+    }
+  }
+
+  return h('div', { class: 'sd-wide' },
+    h('div', {}, h('p', { class: 'sd-kicker' }, 'New group'), h('h2', { class: 'sd-h' }, 'Add a group')),
+    h('div', { class: 'sd-form' },
+      row('Name', h('input', { type: 'text', class: 'sd-input', maxlength: 200, 'aria-label': 'Name',
+        placeholder: 'For example: Getting started', oninput: (e) => { state.name = e.target.value; } })),
+      row('When it’s available', timingBox)),
+    errorBox,
+    h('div', { class: 'sd-savebar' },
+      h('button', { type: 'button', class: 'sd-btn sd-btn-primary', onclick: create }, 'Add group'),
+      h('a', { class: 'sd-link', href: '#study' }, 'Cancel')));
+}

@@ -682,7 +682,15 @@ def delete_provider_prompt(prompt_id):
 @provider_bp.route("/provider/study-design")
 @role_required('provider')
 def study_design_page():
+    """The Study Design screen: the study as one outline (routes/study.py)."""
     return render_template("study_design.html")
+
+
+@provider_bp.route("/provider/study-design/classic")
+@role_required('provider')
+def study_design_classic_page():
+    """The flow-by-flow page the outline replaces, kept for one release."""
+    return render_template("study_design_classic.html")
 
 
 @provider_bp.route("/api/provider/flows", methods=['GET'])
@@ -923,6 +931,24 @@ def create_phase(flow_id):
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
 
+    try:
+        start_day, end_day = _phase_days(flow, data, 0, None)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    phase = add_phase(flow, name, description, start_day, end_day)
+    db.session.commit()
+    return jsonify(phase.to_dict()), 201
+
+
+def named_by_flow(flow):
+    """Whether participants see this flow's groups under the flow's name, not
+    each group's (as participant_nav names them): a recurring flow, or an
+    always-available flow with one group."""
+    return flow.flow_type == 'recurring' or (flow.flow_type == 'always' and len(flow.phases) <= 1)
+
+
+def add_phase(flow, name, description=None, start_day=0, end_day=None):
+    """Add a group at the end of a flow. Logged; not committed."""
     # An always-available flow with one group shows it under the flow's name.
     # Adding a second makes each group show its own name, so give the first
     # one, still called by its automatic default, the name participants
@@ -930,25 +956,13 @@ def create_phase(flow_id):
     if (flow.flow_type == 'always' and len(flow.phases) == 1
             and flow.phases[0].name == FlowPhase.DEFAULT_ALWAYS_NAME):
         flow.phases[0].name = flow.name
-
-    try:
-        start_day, end_day = _phase_days(flow, data, 0, None)
-    except ValueError as e:
-        return jsonify({'error': str(e)}), 400
     max_order = max([p.order_index or 0 for p in flow.phases], default=-1)
-    phase = FlowPhase(
-        flow_id=flow_id,
-        name=name,
-        description=description,
-        start_day=start_day,
-        end_day=end_day,
-        order_index=max_order + 1,
-    )
+    phase = FlowPhase(flow_id=flow.id, name=name, description=description, start_day=start_day,
+                      end_day=end_day, order_index=max_order + 1)
     db.session.add(phase)
     db.session.flush()
     _log_provider_action('phase_created', 'flow_phase', phase.id, {'flow_id': flow.id, 'name': name})
-    db.session.commit()
-    return jsonify(phase.to_dict()), 201
+    return phase
 
 
 @provider_bp.route("/api/provider/phases/<int:phase_id>", methods=['PUT'])
@@ -964,6 +978,10 @@ def update_phase(phase_id):
     try:
         if 'name' in data:
             phase.name = _phase_text(data, 'name', FlowPhase.NAME_LIMIT, required=True)
+            # Participants see this group under its flow's name: rename that too.
+            if named_by_flow(phase.flow) and phase.flow.name != phase.name:
+                before['flow_name'] = phase.flow.name
+                phase.flow.name = phase.name
         if 'description' in data:
             phase.description = _phase_text(data, 'description', FlowPhase.DESCRIPTION_LIMIT)
         if 'start_day' in data or 'end_day' in data:
@@ -972,7 +990,10 @@ def update_phase(phase_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
+    flow_name_before = before.pop('flow_name', None)
     changes = audit_changes(before, phase)
+    if flow_name_before is not None:
+        changes['flow_name'] = [flow_name_before, phase.flow.name]
     if changes:
         _log_provider_action('phase_updated', 'flow_phase', phase.id, {'changes': changes})
     db.session.commit()
@@ -1292,7 +1313,7 @@ def enroll_patients(flow_id):
     # Phased and recurring flows still require chats up front, because their
     # windows are dated off the enrollment moment and generated from the chats
     # that exist at that instant.
-    if flow.flow_type != 'always' and (not flow.phases or not any(p.chats for p in flow.phases)):
+    if not can_enroll(flow):
         return jsonify({'error': 'Flow must have at least one phase with chats before enrolling'}), 400
 
     data = request.json or {}
@@ -1300,6 +1321,26 @@ def enroll_patients(flow_id):
     if not patient_ids:
         return jsonify({'error': 'No patients specified'}), 400
 
+    enrolled = _enroll_in_flow(flow, patient_ids)
+    db.session.commit()
+    return jsonify({'status': 'success', 'enrolled': len(enrolled)})
+
+
+def can_enroll(flow):
+    """Whether participants can be enrolled in a flow now. Always-available
+    flows can be enrolled into before any chats exist (create_flow_chat
+    backfills chats added later). Phased and recurring flows need chats up
+    front: their windows are dated off the enrollment moment and generated
+    from the chats that exist then."""
+    return flow.flow_type == 'always' or any(p.chats for p in flow.phases)
+
+
+def _enroll_in_flow(flow, patient_ids):
+    """Enroll the researcher's participants in a flow, generating their
+    windows and chats. Participants already active are skipped; withdrawn
+    ones are re-enrolled on their old row. Logged; not committed. Returns
+    the ids enrolled."""
+    flow_id = flow.id
     enrolled = []
     reactivated = []
     for pid in patient_ids:
@@ -1328,11 +1369,11 @@ def enroll_patients(flow_id):
         _generate_windows_for_enrollment(flow, pid, enrollment_time)
         enrolled.append(pid)
 
-    _log_provider_action('patients_enrolled', 'study_flow', flow_id,
-                         {'patient_ids': enrolled, 'count': len(enrolled),
-                          'reactivated': reactivated})
-    db.session.commit()
-    return jsonify({'status': 'success', 'enrolled': len(enrolled)})
+    if enrolled:
+        _log_provider_action('patients_enrolled', 'study_flow', flow_id,
+                             {'patient_ids': enrolled, 'count': len(enrolled),
+                              'reactivated': reactivated})
+    return enrolled
 
 
 def _generate_windows_for_enrollment(flow, patient_id, enrollment_time):
@@ -1476,23 +1517,27 @@ def unenroll_patient(flow_id, patient_id):
     if not current_user.can_access_patient(patient_id):
         abort(403)
 
-    enrollment = FlowEnrollment.query.filter_by(
-        flow_id=flow_id, patient_id=patient_id
-    ).first()
-    if enrollment is None or not enrollment.is_active:
+    hidden = _withdraw_from_flow(flow, patient_id)
+    if hidden is None:
         return jsonify({'error': 'Participant is not enrolled in this flow'}), 404
+    db.session.commit()
+    return jsonify({'status': 'success', 'windows_hidden': hidden})
 
+
+def _withdraw_from_flow(flow, patient_id):
+    """Withdraw an active participant from a flow (see unenroll_patient).
+    Logged; not committed. Returns the windows hidden, or None when they
+    weren't enrolled."""
+    enrollment = FlowEnrollment.query.filter_by(flow_id=flow.id, patient_id=patient_id).first()
+    if enrollment is None or not enrollment.is_active:
+        return None
     now = time.time()
     enrollment.status = FlowEnrollment.STATUS_WITHDRAWN
     enrollment.withdrawn_at = now
     hidden = _hide_unfinished_windows(flow, patient_id, now)
-
-    _log_provider_action('patient_unenrolled', 'study_flow', flow_id,
-                         {'patient_id': patient_id,
-                          'enrollment_id': enrollment.id,
-                          'windows_hidden': hidden})
-    db.session.commit()
-    return jsonify({'status': 'success', 'windows_hidden': hidden})
+    _log_provider_action('patient_unenrolled', 'study_flow', flow.id,
+                         {'patient_id': patient_id, 'enrollment_id': enrollment.id, 'windows_hidden': hidden})
+    return hidden
 
 
 def _hide_unfinished_windows(flow, patient_id, now):

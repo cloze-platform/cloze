@@ -9,6 +9,7 @@ from flask_login import current_user
 
 from ..extensions import db
 from ..models import FlowChat, FlowPhase, Guide, StudyFlow
+from ..services import reach
 from ..services.guides import apply_guide_fields
 from ..utils.decorators import role_required
 from .provider import _log_provider_action, audit_changes, audit_values
@@ -93,3 +94,18 @@ def delete_guide(guide_id):
     _log_provider_action("guide_deleted", "guide", guide.id, {"title": guide.title})
     db.session.commit()
     return jsonify({"status": "success"})
+
+
+@guides_bp.route("/api/provider/guides/<int:guide_id>/reach", methods=["GET"])
+@role_required("provider")
+def guide_reach(guide_id):
+    """Who changing a guide reaches: everyone who has any exercise that uses
+    it (?fields=title,body_md)."""
+    guide = _own_guide_or_404(guide_id)
+    used = _used_by().get(guide.id, [])
+    fields = [f for f in (x.strip() for x in request.args.get("fields", "").split(",")) if f]
+    try:
+        report = reach.for_shared("guide", [u["chat_id"] for u in used], fields)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({**report, "used_by": used})

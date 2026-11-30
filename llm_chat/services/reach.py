@@ -39,11 +39,20 @@ PHASE_FIELDS = {
     **dict.fromkeys(("start_day", "end_day", "cadence_days", "cycle_count"), ENROLMENT),
     "delete": DELETE,
 }
-STUDY_FIELDS = dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS)
+STUDY_FIELDS = {**dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS),
+                # The study's greeting and Need help? defaults are read live.
+                **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help"), PAGE_LOAD)}
+# A character and a guide are shared by every exercise that uses them.
+SPEAKER_FIELDS = dict.fromkeys(("name", "role", "picture_asset_id"), PAGE_LOAD)
+GUIDE_FIELDS = dict.fromkeys(("title", "body_md"), GUIDE_AI)
 
 
 def _count(n, one, many=None):
     return f"{n} {one if n == 1 else (many or one + 's')}"
+
+
+def _verb(n, one, many):
+    return one if n == 1 else many
 
 
 def _wording(rule, people, under_way):
@@ -52,7 +61,7 @@ def _wording(rule, people, under_way):
     going = _count(under_way, "conversation")
     if rule == ENROLMENT:
         return ("Participants enrolled after you save.",
-                f"The {who} already enrolled keep what they were enrolled with." if people else None)
+                f"The {who} already enrolled {_verb(people, 'keeps', 'keep')} what they were enrolled with." if people else None)
     if rule == PAGE_LOAD:
         return f"Everyone who has it ({who}), the next time a page loads.", None
     if rule == AT_ONCE:
@@ -60,12 +69,12 @@ def _wording(rule, people, under_way):
     if rule == GUIDE_AI:
         return (f"The guide panel: everyone who has it ({who}), at once. "
                 "The AI: conversations that start after you save.",
-                f"The {going} under way keep the version they started with." if under_way else None)
+                f"The {going} under way {_verb(under_way, 'keeps', 'keep')} the version {_verb(under_way, 'it', 'they')} started with." if under_way else None)
     if rule == NEW_CONVERSATIONS:
         return (f"Every participant ({who}), in conversations that start after you save.",
-                f"The {going} under way keep the instructions they started with." if under_way else None)
+                f"The {going} under way {_verb(under_way, 'keeps', 'keep')} the instructions {_verb(under_way, 'it', 'they')} started with." if under_way else None)
     return (f"Everyone who has it ({who}): it's hidden from them at once.",
-            (f"The {going} under way stop at their next message. " if under_way else "")
+            (f"The {going} under way {_verb(under_way, 'stops at its', 'stop at their')} next message. " if under_way else "")
             + "Their conversations stay in your data.")
 
 
@@ -105,11 +114,32 @@ def _report(fields, rules, counts):
     return {"participants": people, "under_way": under_way, "changes": changes}
 
 
+def _chats_counts(flow_chat_ids):
+    template_ids = ([t.id for t in ChatTemplate.query.filter(ChatTemplate.flow_chat_id.in_(flow_chat_ids))]
+                    if flow_chat_ids else [])
+    return _counts(ChatWindow.query, template_ids) if template_ids else (0, 0)
+
+
+def chat_counts(flow_chat):
+    """(participants who have the exercise, its conversations under way)."""
+    return _chats_counts([flow_chat.id])
+
+
+def phase_counts(phase):
+    """(participants who have the group, its conversations under way)."""
+    return _counts(ChatWindow.query.filter_by(phase_id=phase.id))
+
+
 def for_chat(flow_chat, fields):
     """Who changing these fields of a study-design exercise reaches."""
-    template_ids = [t.id for t in ChatTemplate.query.filter_by(flow_chat_id=flow_chat.id)]
-    return _report(fields, CHAT_FIELDS,
-                   _counts(ChatWindow.query, template_ids) if template_ids else (0, 0))
+    return _report(fields, CHAT_FIELDS, _chats_counts([flow_chat.id]))
+
+
+def for_shared(kind, flow_chat_ids, fields):
+    """Who changing a character ("speaker") or guide ("guide") reaches:
+    everyone who has any of the exercises that use it."""
+    rules = SPEAKER_FIELDS if kind == "speaker" else GUIDE_FIELDS
+    return _report(fields, rules, _chats_counts(flow_chat_ids))
 
 
 def for_phase(phase, fields):

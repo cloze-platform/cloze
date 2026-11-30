@@ -1,0 +1,1303 @@
+{% extends "base.html" %}
+
+{% block title %}Study Design — Cloze{% endblock %}
+{% block page_title %}Study Design{% endblock %}
+
+{% block styles %}
+<style>
+  /* Sidebar items — no containers, just text with accent */
+  .flow-item { transition: all 0.12s; padding: 0.5rem 0.75rem; border-radius: 0.375rem; cursor: pointer; white-space: nowrap; }
+  .flow-item:hover { color: var(--soft-700); }
+  .flow-item.active { color: var(--soft-700); background: rgb(var(--soft-500-rgb) / 0.06); }
+
+  /* Phase accent line */
+  .phase-accent { width: 3px; border-radius: 2px; background: #E5E7EB; transition: background 0.2s; flex-shrink: 0; }
+  .phase-group:hover .phase-accent { background: var(--soft-400); }
+
+  /* Chat rows — no container, just content */
+  .chat-row { padding: 0.5rem 0; cursor: pointer; transition: color 0.1s; }
+  .chat-row:hover { color: var(--soft-700); }
+  .chat-row:hover .chat-meta { opacity: 1; }
+  .chat-meta { opacity: 0; transition: opacity 0.15s; }
+
+  /* Expandable details */
+  .chat-details { max-height: 0; overflow: hidden; transition: max-height 0.25s ease; }
+  .chat-details.open { max-height: 500px; }
+
+  /* Inline inputs — borderless, just text */
+  .inline-input { border: none; background: transparent; outline: none; width: 100%;
+    border-bottom: 1px solid transparent; transition: border-color 0.15s; }
+  .inline-input:focus { border-bottom-color: var(--soft-400); }
+  .inline-input::placeholder { color: #D1D5DB; }
+
+  /* Add triggers — minimal */
+  .add-trigger { color: #D1D5DB; transition: color 0.15s; cursor: pointer; }
+  .add-trigger:hover { color: var(--soft-600); }
+
+  /* Hide native number spinners */
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+
+  /* Timeline */
+  .timeline-bar { height: 6px; border-radius: 3px; }
+  .timeline-bar > div { transition: all 0.2s ease; }
+
+  /* Type picker */
+  .type-option { transition: all 0.15s; cursor: pointer; }
+  .type-option:hover { padding-left: 1rem; color: var(--soft-700); }
+  .type-option:hover .type-dot { background: var(--soft-600); }
+  .type-dot { width: 8px; height: 8px; border-radius: 50%; background: #D1D5DB; transition: background 0.15s; flex-shrink: 0; }
+
+  @media (prefers-color-scheme: dark) {
+    .flow-item:hover { color: var(--brand-on-dark); }
+    .flow-item.active { color: var(--brand-on-dark); background: rgb(var(--soft-500-rgb) / 0.12); }
+    .phase-accent { background: var(--dark-border); }
+    .phase-group:hover .phase-accent { background: var(--soft-400); }
+    .chat-row:hover { color: var(--brand-on-dark); }
+    .inline-input { color: #e7e5e4; }
+    .inline-input:focus { border-bottom-color: var(--soft-400); }
+    .inline-input::placeholder { color: #57534e; }
+    .add-trigger { color: #78716c; }
+    .add-trigger:hover { color: var(--brand-on-dark); }
+    .type-option:hover { color: var(--brand-on-dark); }
+    .type-dot { background: #57534e; }
+    .timeline-bar { background: var(--dark-raised); }
+  }
+  /* The guide preview: as close to the participant's Guide tab as this page allows. */
+  .guide-preview > * + * { margin-top: 0.75em; }
+  .guide-preview h1, .guide-preview h2 { font-size: 1.15em; font-weight: 600; }
+  .guide-preview h3, .guide-preview h4 { font-weight: 600; }
+  .guide-preview ul { list-style: disc; padding-left: 1.4em; }
+  .guide-preview ol { list-style: decimal; padding-left: 1.4em; }
+  .guide-preview blockquote { border-radius: 10px; background: rgba(120, 113, 108, 0.1); padding: 0.6em 0.9em; }
+  .guide-preview img { max-width: 100%; height: auto; border-radius: 10px; }
+  .guide-preview a { color: var(--brand, #4f46e5); text-decoration: underline; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex flex-col lg:flex-row gap-4 min-h-[400px] lg:min-h-[600px]">
+  {# ── Sidebar: flow list ── #}
+  <div class="w-full lg:w-48 shrink-0 pt-1 lg:pr-4 lg:border-r border-stone-100 pb-3 lg:pb-0 border-b lg:border-b-0">
+    <div class="mb-4 flex items-center justify-between">
+      <h3 class="text-[11px] font-medium uppercase tracking-wider text-stone-300">Flows</h3>
+      <button onclick="showNewFlowPicker()" class="add-trigger p-0.5" title="New flow">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div id="flowList" class="flex lg:flex-col gap-1 lg:gap-0.5 overflow-x-auto lg:overflow-visible">
+      <div class="py-8 text-center text-xs text-stone-300">Loading...</div>
+    </div>
+    <div class="mt-6 mb-2 flex items-center justify-between">
+      <h3 class="text-[11px] font-medium uppercase tracking-wider text-stone-300">Speakers</h3>
+      <button onclick="newSpeaker()" class="add-trigger p-0.5" title="New speaker" aria-label="New speaker">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div id="speakerList" class="flex lg:flex-col gap-1 lg:gap-0.5 overflow-x-auto lg:overflow-visible"></div>
+    <div class="mt-6 mb-2 flex items-center justify-between">
+      <h3 class="text-[11px] font-medium uppercase tracking-wider text-stone-300">Guides</h3>
+      <button onclick="newGuide()" class="add-trigger p-0.5" title="New guide" aria-label="New guide">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <div id="guideList" class="flex lg:flex-col gap-1 lg:gap-0.5 overflow-x-auto lg:overflow-visible"></div>
+  </div>
+
+  {# ── Main workspace — document surface ── #}
+  <div class="flex-1 min-w-0 max-w-2xl rounded-xl bg-white shadow-sm px-5 py-5 sm:px-10 sm:py-8 border border-stone-100">
+    {# Empty state #}
+    <div id="emptyState" class="flex items-center justify-center h-full">
+      <div class="text-center">
+        <p class="text-stone-300 mb-1">Select a flow or create a new one</p>
+      </div>
+    </div>
+
+    {# New flow type picker #}
+    <div id="flowTypePicker" class="hidden pt-2">
+      <h2 class="text-2xl font-bold text-stone-900 mb-1">New flow</h2>
+      <p class="text-stone-400 mb-8">What structure fits your study?</p>
+
+      <div class="space-y-5 max-w-md">
+        <button onclick="createFlow('always')" class="type-option flex items-start gap-3 w-full text-left py-2 pl-0">
+          <div class="type-dot mt-2"></div>
+          <div>
+            <div class="font-semibold text-stone-900">Always Available</div>
+            <div class="text-sm text-stone-400 mt-0.5">Chats with no time limits</div>
+          </div>
+        </button>
+        <button onclick="createFlow('phased')" class="type-option flex items-start gap-3 w-full text-left py-2 pl-0">
+          <div class="type-dot mt-2"></div>
+          <div>
+            <div class="font-semibold text-stone-900">Phased</div>
+            <div class="text-sm text-stone-400 mt-0.5">Structured modules that unlock over time</div>
+          </div>
+        </button>
+        <button onclick="createFlow('recurring')" class="type-option flex items-start gap-3 w-full text-left py-2 pl-0">
+          <div class="type-dot mt-2"></div>
+          <div>
+            <div class="font-semibold text-stone-900">Recurring</div>
+            <div class="text-sm text-stone-400 mt-0.5">Same chats repeating on a cycle</div>
+          </div>
+        </button>
+      </div>
+
+      <button onclick="hideFlowTypePicker()" class="mt-6 text-xs text-stone-300 hover:text-stone-500">Cancel</button>
+    </div>
+
+    {# Flow editor workspace #}
+    <div id="flowWorkspace" class="hidden pt-2">
+      {# Flow header #}
+      <div class="mb-3">
+        <div class="flex items-start justify-between">
+          <h2 id="flowName" class="text-2xl font-bold text-stone-900 cursor-pointer hover:text-cloze-indigo transition-colors" onclick="editFlowName()" title="Click to rename"></h2>
+          <button onclick="deleteCurrentFlow()" class="p-1.5 text-stone-300 hover:text-red-500 transition-colors rounded-lg hover:bg-red-50" title="Delete flow">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+              <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/>
+              <path d="M10 11v6M14 11v6"/>
+            </svg>
+          </button>
+        </div>
+        <div class="mt-2 flex items-center gap-3">
+          <span id="flowMeta" class="text-sm text-stone-400"></span>
+          <span class="text-stone-200">·</span>
+          <button onclick="showEnrollPanel()" class="text-sm font-medium text-cloze-indigo hover:text-cloze-hover transition-colors">Enroll participants</button>
+        </div>
+      </div>
+
+      {# Recurring settings — readable sentence with interactive values #}
+      <div id="recurringSettings" class="hidden mb-3 rounded-lg bg-stone-50 px-5 py-4">
+        <div class="flex items-center gap-1.5 text-[15px] text-stone-600 flex-wrap">
+          <span>Repeats every</span>
+          <span class="inline-flex items-center gap-1">
+            <button onclick="adjustValue('cadenceDays', -1)" class="text-stone-300 hover:text-cloze-indigo transition-colors">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <input type="number" id="cadenceDays" min="1" value="7" onchange="updateRecurringSettings()" class="w-10 text-center font-bold text-stone-900 bg-transparent border-b-2 border-violet-200 focus:border-cloze-indigo outline-none">
+            <button onclick="adjustValue('cadenceDays', 1)" class="text-stone-300 hover:text-cloze-indigo transition-colors">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </span>
+          <span>days for</span>
+          <span class="inline-flex items-center gap-1">
+            <button onclick="adjustValue('cycleCount', -1)" class="text-stone-300 hover:text-cloze-indigo transition-colors">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <input type="number" id="cycleCount" min="1" value="6" onchange="updateRecurringSettings()" class="w-10 text-center font-bold text-stone-900 bg-transparent border-b-2 border-violet-200 focus:border-cloze-indigo outline-none">
+            <button onclick="adjustValue('cycleCount', 1)" class="text-stone-300 hover:text-cloze-indigo transition-colors">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </span>
+          <span>cycles</span>
+        </div>
+        <p id="recurringExplain" class="text-xs text-stone-400 mt-2"></p>
+      </div>
+
+      {# Timeline bar (phased only) #}
+      <div id="timelineBar" class="hidden mb-8"></div>
+
+      {# Phases and chats #}
+      <div id="phasesContainer"></div>
+
+      {# Add phase — just text #}
+      <div id="addPhaseArea" class="hidden mt-6">
+        <button id="addPhaseButton" onclick="addPhase()" class="add-trigger text-sm">+ Add phase</button>
+        <p id="addPhaseHint" class="hidden mt-1 text-xs text-stone-400">Each group is a card on the participant's Home and a section of their menu, in this order. A flow with one group shows under the flow's name.</p>
+      </div>
+    </div>
+
+    {# Speaker editor #}
+    <div id="speakerWorkspace" class="hidden pt-2">
+      <h2 id="speakerHeading" class="text-2xl font-bold text-stone-900">New speaker</h2>
+      <p class="mt-1 text-sm text-stone-400">In a chat whose cast includes this speaker, reply lines that start with the speaker's name and a colon (for example "Sky:") show under this name and picture. Give a chat its cast in the chat's settings.</p>
+      <div class="mt-6 max-w-md space-y-4">
+        <label class="block"><span class="text-[11px] text-stone-300">Name</span>
+          <input id="speakerName" type="text" maxlength="40" class="inline-input text-sm font-medium text-stone-900 py-1" placeholder="As the prompt writes it, for example Sky"></label>
+        <label class="block"><span class="text-[11px] text-stone-300">Role</span>
+          <input id="speakerRole" type="text" maxlength="60" class="inline-input text-sm text-stone-700 py-1" placeholder="For example: Practice student"></label>
+        <label class="block"><span class="text-[11px] text-stone-300">Picture</span>
+          <select id="speakerPicture" class="inline-input text-sm text-stone-700 py-1 cursor-pointer"></select></label>
+        <div class="flex items-center gap-3 pt-1">
+          <button onclick="saveSpeaker()" class="text-sm font-medium text-cloze-indigo hover:text-cloze-hover transition-colors">Save</button>
+          <span id="speakerStatus" class="text-xs text-stone-400" role="status"></span>
+          <button id="speakerDelete" onclick="deleteSpeaker()" class="ml-auto text-xs text-stone-300 hover:text-red-400 transition-colors">Remove speaker</button>
+        </div>
+      </div>
+    </div>
+
+    {# Guide editor #}
+    <div id="guideWorkspace" class="hidden pt-2">
+      <h2 id="guideHeading" class="text-2xl font-bold text-stone-900">New guide</h2>
+      <p class="mt-1 text-sm text-stone-400">Participants read a guide beside the chat, in a Guide tab next to their Notebook. Attach it to chats in each chat's settings; one guide can serve several chats. Write in Markdown: # for headings, **bold**, - for lists, &gt; for a callout.</p>
+      <div class="mt-6 space-y-4">
+        <label class="block"><span class="text-[11px] text-stone-300">Title</span>
+          <input id="guideTitle" type="text" maxlength="120" class="inline-input text-sm font-medium text-stone-900 py-1" placeholder="For example: The CBT model"></label>
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="block min-w-0 flex-1"><span class="text-[11px] text-stone-300">Insert an image from your media library</span>
+            <select id="guideImage" class="inline-input text-sm text-stone-700 py-1 cursor-pointer"></select></label>
+          <button onclick="insertGuideImage()" class="text-sm font-medium text-cloze-indigo hover:text-cloze-hover transition-colors">Insert</button>
+        </div>
+        <div class="grid gap-4 lg:grid-cols-2">
+          <label class="block"><span class="text-[11px] text-stone-300">Guide (Markdown)</span>
+            <textarea id="guideBody" rows="18" maxlength="20000" oninput="previewGuide()" class="mt-1 w-full rounded-lg border border-stone-200 bg-white p-3 font-mono text-[13px] leading-relaxed text-stone-800 focus:border-cloze-indigo focus:outline-none"></textarea></label>
+          <div><span class="text-[11px] text-stone-300">What participants see</span>
+            <div id="guidePreview" class="guide-preview mt-1 max-h-[440px] overflow-y-auto rounded-lg border border-stone-100 bg-stone-50 p-4 text-sm leading-relaxed text-stone-800"></div></div>
+        </div>
+        <p id="guideUsedBy" class="text-xs text-stone-400"></p>
+        <div class="flex items-center gap-3 pt-1">
+          <button onclick="saveGuide()" class="text-sm font-medium text-cloze-indigo hover:text-cloze-hover transition-colors">Save</button>
+          <span id="guideStatus" class="text-xs text-stone-400" role="status"></span>
+          <button id="guideDelete" onclick="deleteGuide()" class="ml-auto text-xs text-stone-300 hover:text-red-400 transition-colors">Remove guide</button>
+        </div>
+      </div>
+    </div>
+
+    {# Enrollment panel #}
+    <div id="enrollPanel" class="hidden pt-2">
+      <div class="mb-6">
+        <h2 class="text-2xl font-bold text-stone-900">Enroll participants</h2>
+        <button onclick="hideEnrollPanel()" class="text-sm text-stone-300 hover:text-stone-500 mt-1">Back to flow</button>
+      </div>
+      <div id="enrollList" class="space-y-1 mb-6"></div>
+      <div class="flex items-center gap-4">
+        <button onclick="enrollSelected()" class="text-sm font-medium text-cloze-indigo hover:text-cloze-hover transition-colors">Enroll selected</button>
+        <span id="enrollStatus" class="text-xs text-stone-400"></span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% include "_markdown_scripts.html" %}
+<script src="{{ url_for('static', filename='js/need-help-editor.js') }}"></script>
+<script>
+  var flows = [];
+  var currentFlow = null;
+  var patients = [];
+  var models = [];
+  var systemPrompts = [];
+  var mediaAssets = [];
+  var speakers = [];
+  var currentSpeaker = null;   // the speaker being edited; null for a new one
+  var guides = [];
+  var currentGuide = null;     // the guide being edited; null for a new one
+
+  // ── Init ──────────────────────────────────────────────────
+
+  async function init() {
+    var results = await Promise.all([
+      fetch('/api/provider/flows').then(r => r.json()),
+      fetch('/api/provider/patients').then(r => r.json()),
+      fetch('/api/models').then(r => r.json()),
+      fetch('/api/system_prompts').then(r => r.json()),
+      fetch('/api/provider/media').then(r => r.ok ? r.json() : { assets: [] }),
+      fetch('/api/provider/speakers').then(r => r.ok ? r.json() : { speakers: [] }),
+      fetch('/api/provider/guides').then(r => r.ok ? r.json() : { guides: [] }),
+    ]);
+    flows = results[0];
+    patients = results[1];
+    models = results[2];
+    systemPrompts = results[3];
+    mediaAssets = results[4].assets || [];
+    speakers = results[5].speakers || [];
+    guides = results[6].guides || [];
+    renderFlowList();
+    renderSpeakerList();
+    renderGuideList();
+  }
+
+  // ── Flow list sidebar ─────────────────────────────────────
+
+  function renderFlowList() {
+    var container = document.getElementById('flowList');
+    if (!flows.length) {
+      container.innerHTML = '<div class="py-4 text-xs text-stone-300">No flows yet</div>';
+      return;
+    }
+    container.innerHTML = flows.map(function(f) {
+      var active = currentFlow && currentFlow.id === f.id;
+      var typeIndicator = { always: '∞', phased: '◆', recurring: '↻' }[f.flow_type] || '';
+      return '<div class="flow-item ' + (active ? 'active' : '') + '" onclick="selectFlow(' + f.id + ')">' +
+        '<div class="text-sm font-medium">' + escapeHtml(f.name) + '</div>' +
+        '<div class="text-[11px] text-stone-300 mt-0.5">' +
+          '<span class="mr-1">' + typeIndicator + '</span>' +
+          f.enrollment_count + ' enrolled' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  // ── Flow selection ────────────────────────────────────────
+
+  async function selectFlow(flowId) {
+    hideSpeakerWorkspace();
+    hideGuideWorkspace();
+    var resp = await fetch('/api/provider/flows/' + flowId);
+    currentFlow = await resp.json();
+
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('flowTypePicker').classList.add('hidden');
+    document.getElementById('enrollPanel').classList.add('hidden');
+    document.getElementById('flowWorkspace').classList.remove('hidden');
+
+    renderFlowList();
+    renderWorkspace();
+  }
+
+  var PHASE_COLORS = ['#8B5CF6', '#38BDF8', '#34D399', '#FBBF24', '#FB7185', '#6366F1'];
+
+  function renderWorkspace() {
+    var f = currentFlow;
+    document.getElementById('flowName').textContent = f.name;
+
+    // Subtle meta — just enrollment count + type badge
+    var enrollText = f.enrollment_count ? f.enrollment_count + ' enrolled' : 'No participants enrolled';
+    document.getElementById('flowMeta').textContent = enrollText;
+
+    // Show config bar for all types
+    document.getElementById('recurringSettings').classList.toggle('hidden', f.flow_type !== 'recurring');
+    document.getElementById('addPhaseArea').classList.toggle('hidden', f.flow_type === 'recurring');
+    document.getElementById('addPhaseButton').textContent = f.flow_type === 'always' ? '+ Add group' : '+ Add phase';
+    document.getElementById('addPhaseHint').classList.toggle('hidden', f.flow_type !== 'always');
+
+    if (f.flow_type === 'recurring') {
+      document.getElementById('cadenceDays').value = f.cadence_days || 7;
+      document.getElementById('cycleCount').value = f.cycle_count || 6;
+      var total = (f.cadence_days || 7) * (f.cycle_count || 6);
+      var explain = document.getElementById('recurringExplain');
+      if (explain) explain.textContent = total + ' days total · each participant gets ' + (f.cycle_count || 6) + ' windows of ' + (f.cadence_days || 7) + ' days each';
+    }
+
+    // Timeline/config bar for all types
+    renderTimelineBar(f);
+
+    renderPhases();
+  }
+
+  // ── Timeline bar ───────────────────────────────────────────
+
+  function renderTimelineBar(f) {
+    var bar = document.getElementById('timelineBar');
+
+    if (f.flow_type === 'phased' && f.phases.length > 0) {
+      var maxDay = Math.max.apply(null, f.phases.map(function(p) { return p.end_day || p.start_day + 7; }));
+      if (maxDay <= 0) maxDay = 28;
+      bar.classList.remove('hidden');
+      var segments = '';
+      f.phases.forEach(function(p, i) {
+        var start = p.start_day || 0;
+        var end = p.end_day || start + 7;
+        var width = ((end - start) / maxDay * 100);
+        segments += '<div class="h-full transition-all duration-200 cursor-pointer" ' +
+          'style="width:' + width + '%;background:' + PHASE_COLORS[i % PHASE_COLORS.length] + '" ' +
+          'title="' + escapeHtml(p.name) + ' (Day ' + start + '–' + end + ')" ' +
+          'data-phase-index="' + i + '" ' +
+          'onmouseenter="highlightPhase(' + i + ')" ' +
+          'onmouseleave="unhighlightPhase(' + i + ')"></div>';
+      });
+      bar.innerHTML = '<div class="flex items-center gap-3 mb-2">' +
+        '<div class="flex-1 flex rounded-full timeline-bar bg-stone-100 overflow-hidden" id="timelineSegments">' + segments + '</div>' +
+        '<span class="text-[11px] text-stone-300 shrink-0">Day ' + maxDay + '</span></div>';
+      return;
+    }
+
+    bar.classList.add('hidden');
+  }
+
+  function highlightPhase(index) {
+    // Expand the segment slightly
+    var segments = document.querySelectorAll('#timelineSegments > div');
+    segments.forEach(function(seg, i) {
+      if (i === index) {
+        seg.style.opacity = '1';
+        seg.style.height = '10px';
+        seg.style.marginTop = '-2px';
+      } else {
+        seg.style.opacity = '0.2';
+      }
+    });
+    // Highlight matching phase section
+    var phases = document.querySelectorAll('.phase-group');
+    phases.forEach(function(pg, i) {
+      if (i === index) {
+        var accent = pg.querySelector('.phase-accent');
+        if (accent) accent.style.background = PHASE_COLORS[i % PHASE_COLORS.length];
+      }
+    });
+  }
+
+  function unhighlightPhase(index) {
+    var segments = document.querySelectorAll('#timelineSegments > div');
+    segments.forEach(function(seg, i) {
+      seg.style.opacity = '';
+      seg.style.height = '';
+      seg.style.marginTop = '';
+    });
+    var phases = document.querySelectorAll('.phase-group');
+    phases.forEach(function(pg) {
+      var accent = pg.querySelector('.phase-accent');
+      if (accent) accent.style.background = '';
+    });
+  }
+
+  // ── Phases and chats ──────────────────────────────────────
+
+  function renderPhases() {
+    var container = document.getElementById('phasesContainer');
+    var f = currentFlow;
+
+    if (!f.phases.length) {
+      container.innerHTML = '<div class="py-8 text-stone-300">No phases yet</div>';
+      return;
+    }
+
+    // Recurring, and always-available flows with one group: a flat chat list,
+    // no group headers (the group shows under the flow's name).
+    if (f.flow_type === 'recurring' || (f.flow_type === 'always' && f.phases.length < 2)) {
+      var allChats = [];
+      f.phases.forEach(function(p) { allChats = allChats.concat(p.chats); });
+      var phaseId = f.phases[0] ? f.phases[0].id : null;
+
+      var html = '<div class="space-y-1">';
+      if (allChats.length) {
+        html += allChats.map(function(chat) {
+          return renderChatRow(chat, true);
+        }).join('');
+      } else {
+        html += '<div class="py-4 text-stone-300">No chats yet</div>';
+      }
+      if (phaseId) {
+        html += '<div class="mt-3"><button onclick="addChat(' + phaseId + ')" class="add-trigger text-sm">+ Add chat</button></div>';
+      }
+      html += '</div>';
+      container.innerHTML = html;
+      return;
+    }
+
+    // Phased flows, and always-available flows with several groups: a header
+    // per group, with its card line and its place in the order.
+    var phased = f.flow_type === 'phased';
+    container.innerHTML = f.phases.map(function(phase, pi) {
+      var timing = phased ? '<span class="text-stone-300 ml-2 text-sm font-normal">Day ' + phase.start_day + (phase.end_day ? '–' + phase.end_day : '+') + '</span>' : '';
+      var noun = phased ? 'phase' : 'group';
+
+      var html = '<div class="phase-group flex gap-3 mb-8" data-phase-index="' + pi + '"' +
+        (phased ? ' onmouseenter="highlightPhase(' + pi + ')" onmouseleave="unhighlightPhase(' + pi + ')"' : '') + '>';
+      html += '<div class="phase-accent mt-1"></div>';
+      html += '<div class="flex-1 min-w-0">';
+
+      html += '<div class="flex items-baseline justify-between gap-3 group">';
+      html += '<h3 class="text-base font-semibold text-stone-900 cursor-pointer hover:text-cloze-indigo transition-colors" onclick="editPhase(' + phase.id + ')" title="Rename this ' + noun + '">' + escapeHtml(phase.name) + timing + '</h3>';
+      html += '<div class="flex shrink-0 items-center gap-1">';
+      html += '<button onclick="movePhase(' + phase.id + ', -1)" data-move="' + phase.id + '-up" class="px-1.5 text-stone-300 hover:text-stone-700 disabled:invisible" aria-label="Move ' + escapeHtml(phase.name) + ' up"' + (pi === 0 ? ' disabled' : '') + '>↑</button>';
+      html += '<button onclick="movePhase(' + phase.id + ', 1)" data-move="' + phase.id + '-down" class="px-1.5 text-stone-300 hover:text-stone-700 disabled:invisible" aria-label="Move ' + escapeHtml(phase.name) + ' down"' + (pi === f.phases.length - 1 ? ' disabled' : '') + '>↓</button>';
+      html += '<button onclick="deletePhase(' + phase.id + ')" class="ml-1 opacity-0 group-hover:opacity-100 focus:opacity-100 text-stone-300 hover:text-red-400 transition-all text-xs">remove</button>';
+      html += '</div></div>';
+      if (phase.description) {
+        html += '<p class="mb-3 cursor-pointer text-sm text-stone-500 hover:text-cloze-indigo" onclick="editPhaseLine(' + phase.id + ')" title="Edit the line on its card">' + escapeHtml(phase.description) + '</p>';
+      } else {
+        html += '<div class="mb-3"><button onclick="editPhaseLine(' + phase.id + ')" class="add-trigger text-xs">+ Line on its card</button></div>';
+      }
+
+      if (phase.chats.length) {
+        html += phase.chats.map(function(chat) {
+          return renderChatRow(chat, false);
+        }).join('');
+      }
+
+      html += '<div class="mt-2"><button onclick="addChat(' + phase.id + ')" class="add-trigger text-sm">+ Add chat</button></div>';
+      html += '</div></div>';
+      return html;
+    }).join('');
+  }
+
+  function renderChatRow(chat, prominent) {
+    var titleClass = prominent ? 'text-[15px] font-medium text-stone-900' : 'text-sm text-stone-800';
+    var paddingClass = prominent ? 'py-2.5' : 'py-1.5';
+
+    return '<div class="chat-row group ' + paddingClass + '" id="chat-' + chat.id + '" onclick="toggleChatDetails(' + chat.id + ')">' +
+      '<div class="flex items-center justify-between">' +
+        '<div class="flex items-center gap-2">' +
+          '<svg class="h-3.5 w-3.5 text-stone-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>' +
+          '<span class="' + titleClass + '">' + escapeHtml(chat.title) + '</span>' +
+        '</div>' +
+        '<div class="flex items-center gap-3">' +
+          '<span class="text-xs text-stone-300">' +
+            escapeHtml(chat.model_name || '') + (chat.max_messages ? ' · ' + chat.max_messages + ' turns' : '') +
+          '</span>' +
+          '<button onclick="event.stopPropagation(); deleteChat(' + chat.id + ')" class="chat-meta text-stone-300 hover:text-red-400 transition-colors text-lg leading-none px-1 -mt-0.5">×</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="chat-details" id="chat-details-' + chat.id + '" onclick="event.stopPropagation()">' +
+        renderChatEditForm(chat, null) +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderChatEditForm(chat, phaseId) {
+    var formId = 'chat-form-' + chat.id;
+    return '<div class="mt-3 pb-3 pl-1 border-l-2 border-violet-100 ml-1" id="' + formId + '">' +
+      '<div class="pl-4 space-y-2">' +
+        '<div class="grid grid-cols-2 gap-4">' +
+          '<div><span class="text-[11px] text-stone-300">Title</span>' +
+          '<input type="text" data-field="title" value="' + escapeHtml(chat.title) + '" onfocus="this.select()" class="inline-input text-sm font-medium text-stone-900 py-1"></div>' +
+          '<div><span class="text-[11px] text-stone-300">Model</span>' +
+          '<select data-field="model_id" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' +
+            renderModelOptions(chat) +
+          '</select></div>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 gap-4">' +
+          '<div><span class="text-[11px] text-stone-300">System Prompt</span>' +
+          '<select data-field="system_prompt_id" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' +
+            '<option value="">General (default)</option>' +
+            systemPrompts.map(function(p) { return '<option value="' + p.id + '"' + (p.id === chat.system_prompt_id ? ' selected' : '') + '>' + escapeHtml(p.name) + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div><span class="text-[11px] text-stone-300">Max Turns</span>' +
+          '<input type="number" min="1" data-field="max_messages" value="' + (chat.max_messages || '') + '" placeholder="No limit" class="inline-input text-sm text-stone-700 py-1"></div>' +
+        '</div>' +
+        '<div><span class="text-[11px] text-stone-300">Purpose</span>' +
+        '<input type="text" data-field="purpose" value="' + escapeHtml(chat.purpose || '') + '" placeholder="Brief description..." class="inline-input text-sm text-stone-500 py-1"></div>' +
+        '<div class="grid grid-cols-2 gap-4">' +
+          '<div><span class="text-[11px] text-stone-300">Greeting</span>' +
+          '<input type="text" data-field="greeting_text" maxlength="200" value="' + escapeHtml(chat.greeting_text || '') + '" placeholder="Your default greeting" class="inline-input text-sm text-stone-700 py-1"></div>' +
+          '<div><span class="text-[11px] text-stone-300">Greeting Image</span>' +
+          '<select data-field="greeting_asset_id" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' +
+            renderGreetingImageOptions(chat.greeting_asset) +
+          '</select></div>' +
+        '</div>' +
+        renderCastFields(chat) +
+        renderGuideFields(chat) +
+        renderNeedHelpFields(chat) +
+        '<div class="flex items-center gap-3 pt-1">' +
+          '<button onclick="saveChat(' + chat.id + ')" class="text-sm font-medium text-cloze-indigo hover:text-cloze-hover transition-colors">Save</button>' +
+          '<span id="chat-save-status-' + chat.id + '" class="text-xs text-stone-400"></span>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  // Only models available right now are listed. A chat whose model isn't (an
+  // API key removed, a local server down) keeps it selected, marked, so saving
+  // other edits doesn't silently switch the chat to a different model.
+  function renderModelOptions(chat) {
+    var current = models.some(function(m) { return m.id === chat.model_id; })
+      ? ''
+      : '<option value="' + escapeHtml(String(chat.model_id)) + '" selected>' + escapeHtml((chat.model_name || 'Current model') + ' (unavailable)') + '</option>';
+    return current + models.map(function(m) {
+      return '<option value="' + m.id + '"' + (m.id === chat.model_id ? ' selected' : '') + '>' + escapeHtml(m.name) + '</option>';
+    }).join('');
+  }
+
+  // Images from the researcher's media library (Settings). A removed image a
+  // chat already uses stays listed so saving the chat doesn't drop it.
+  function renderGreetingImageOptions(current) {
+    var options = mediaAssets.slice();
+    if (current && !options.some(function(a) { return a.id === current.id; })) options.push(current);
+    var currentId = current ? current.id : '';
+    return '<option value="">Your default image</option>' + options.map(function(a) {
+      return '<option value="' + escapeHtml(a.id) + '"' + (a.id === currentId ? ' selected' : '') + '>' + escapeHtml(a.label) + '</option>';
+    }).join('');
+  }
+
+  // ── Speakers ──────────────────────────────────────────────
+
+  function speakerAvatar(sp) {
+    if (sp.picture) return '<img src="' + escapeHtml(sp.picture.thumb_url) + '" alt="" class="h-5 w-5 shrink-0 rounded-full object-cover">';
+    return '<span aria-hidden="true" class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700">' + escapeHtml(sp.name.charAt(0).toUpperCase()) + '</span>';
+  }
+
+  function renderSpeakerList() {
+    var container = document.getElementById('speakerList');
+    if (!speakers.length) {
+      container.innerHTML = '<div class="py-2 text-xs text-stone-300">None yet</div>';
+      return;
+    }
+    container.innerHTML = speakers.map(function(sp) {
+      var active = currentSpeaker && currentSpeaker.id === sp.id && !document.getElementById('speakerWorkspace').classList.contains('hidden');
+      return '<button type="button" class="flow-item flex w-full items-center gap-2 text-left ' + (active ? 'active' : '') + '" onclick="editSpeaker(' + sp.id + ')">' +
+        speakerAvatar(sp) + '<span class="min-w-0"><span class="block truncate text-sm font-medium">' + escapeHtml(sp.name) + '</span>' +
+        (sp.role ? '<span class="block truncate text-[11px] text-stone-300">' + escapeHtml(sp.role) + '</span>' : '') + '</span></button>';
+    }).join('');
+  }
+
+  function hideSpeakerWorkspace() {
+    document.getElementById('speakerWorkspace').classList.add('hidden');
+  }
+
+  function showSpeakerWorkspace(sp) {
+    currentSpeaker = sp;
+    ['emptyState', 'flowTypePicker', 'enrollPanel', 'flowWorkspace', 'guideWorkspace'].forEach(function(id) {
+      document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById('speakerWorkspace').classList.remove('hidden');
+    document.getElementById('speakerHeading').textContent = sp ? sp.name : 'New speaker';
+    document.getElementById('speakerName').value = sp ? sp.name : '';
+    document.getElementById('speakerRole').value = sp ? (sp.role || '') : '';
+    var current = sp && sp.picture;
+    var options = mediaAssets.slice();
+    if (current && !options.some(function(a) { return a.id === current.id; })) options.push(current);
+    document.getElementById('speakerPicture').innerHTML = '<option value="">No picture (shows the first letter)</option>' +
+      options.map(function(a) {
+        return '<option value="' + escapeHtml(a.id) + '"' + (current && a.id === current.id ? ' selected' : '') + '>' + escapeHtml(a.label) + '</option>';
+      }).join('');
+    document.getElementById('speakerDelete').classList.toggle('hidden', !sp);
+    document.getElementById('speakerStatus').textContent = '';
+    currentFlow = null;
+    renderFlowList();
+    renderSpeakerList();
+    document.getElementById('speakerName').focus();
+  }
+
+  function newSpeaker() { showSpeakerWorkspace(null); }
+
+  function editSpeaker(id) {
+    showSpeakerWorkspace(speakers.find(function(sp) { return sp.id === id; }) || null);
+  }
+
+  async function saveSpeaker() {
+    var status = document.getElementById('speakerStatus');
+    var body = {
+      name: document.getElementById('speakerName').value,
+      role: document.getElementById('speakerRole').value,
+      picture_id: document.getElementById('speakerPicture').value || null
+    };
+    status.classList.remove('text-red-500');
+    status.textContent = 'Saving...';
+    var resp = await fetch(currentSpeaker ? '/api/provider/speakers/' + currentSpeaker.id : '/api/provider/speakers', {
+      method: currentSpeaker ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var saved = await resp.json().catch(function() { return {}; });
+    if (!resp.ok) {
+      status.textContent = saved.error || 'Not saved. Please try again.';
+      status.classList.add('text-red-500');
+      return;
+    }
+    var i = speakers.findIndex(function(sp) { return sp.id === saved.id; });
+    if (i >= 0) speakers[i] = saved; else speakers.push(saved);
+    currentSpeaker = saved;
+    document.getElementById('speakerHeading').textContent = saved.name;
+    document.getElementById('speakerDelete').classList.remove('hidden');
+    status.textContent = 'Saved';
+    renderSpeakerList();
+  }
+
+  // A character or guide that a chat uses can't be removed: the server says which chats.
+  async function showNotRemoved(resp) {
+    var body = await resp.json().catch(function() { return {}; });
+    showDialog({ title: 'Not removed', message: resp.status === 409 && body.error ? body.error : 'Please try again.', confirmText: 'OK' });
+  }
+
+  async function deleteSpeaker() {
+    if (!currentSpeaker) return;
+    var ok = await showDialog({ title: 'Remove ' + currentSpeaker.name, message: 'Replies already written keep their text.', confirmText: 'Remove', danger: true });
+    if (!ok) return;
+    var resp = await fetch('/api/provider/speakers/' + currentSpeaker.id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
+    if (!resp.ok) { await showNotRemoved(resp); return; }
+    var gone = currentSpeaker.id;
+    speakers = speakers.filter(function(sp) { return sp.id !== gone; });
+    currentSpeaker = null;
+    hideSpeakerWorkspace();
+    document.getElementById('emptyState').classList.remove('hidden');
+    renderSpeakerList();
+  }
+
+  // ── Guides ────────────────────────────────────────────────
+
+  function renderGuideList() {
+    var container = document.getElementById('guideList');
+    if (!guides.length) {
+      container.innerHTML = '<div class="py-2 text-xs text-stone-300">None yet</div>';
+      return;
+    }
+    container.innerHTML = guides.map(function(g) {
+      var active = currentGuide && currentGuide.id === g.id && !document.getElementById('guideWorkspace').classList.contains('hidden');
+      var used = (g.used_by || []).length;
+      return '<button type="button" class="flow-item block w-full text-left ' + (active ? 'active' : '') + '" onclick="editGuide(' + g.id + ')">' +
+        '<span class="block truncate text-sm font-medium">' + escapeHtml(g.title) + '</span>' +
+        '<span class="block text-[11px] text-stone-300">' + (used ? 'In ' + used + ' chat' + (used === 1 ? '' : 's') : 'Not in a chat yet') + '</span></button>';
+    }).join('');
+  }
+
+  function hideGuideWorkspace() {
+    document.getElementById('guideWorkspace').classList.add('hidden');
+  }
+
+  function showGuideWorkspace(g) {
+    currentGuide = g;
+    ['emptyState', 'flowTypePicker', 'enrollPanel', 'flowWorkspace', 'speakerWorkspace'].forEach(function(id) {
+      document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById('guideWorkspace').classList.remove('hidden');
+    document.getElementById('guideHeading').textContent = g ? g.title : 'New guide';
+    document.getElementById('guideTitle').value = g ? g.title : '';
+    document.getElementById('guideBody').value = g ? g.body_md : '';
+    document.getElementById('guideImage').innerHTML = mediaAssets.length
+      ? mediaAssets.map(function(a) { return '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.label) + '</option>'; }).join('')
+      : '<option value="">No images in your library yet (Settings)</option>';
+    document.getElementById('guideDelete').classList.toggle('hidden', !g);
+    document.getElementById('guideStatus').textContent = '';
+    renderGuideUsedBy(g);
+    previewGuide();
+    currentFlow = null;
+    currentSpeaker = null;
+    renderFlowList();
+    renderSpeakerList();
+    renderGuideList();
+    document.getElementById('guideTitle').focus();
+  }
+
+  function renderGuideUsedBy(g) {
+    var used = g ? (g.used_by || []) : [];
+    document.getElementById('guideUsedBy').textContent = used.length
+      ? 'Used by: ' + used.map(function(u) { return u.title + ' (' + u.flow + ')'; }).join(', ')
+      : 'Not attached to a chat yet.';
+  }
+
+  function newGuide() { showGuideWorkspace(null); }
+
+  function editGuide(id) {
+    showGuideWorkspace(guides.find(function(g) { return g.id === id; }) || null);
+  }
+
+  function previewGuide() {
+    document.getElementById('guidePreview').innerHTML = renderGuideMarkdown(document.getElementById('guideBody').value) ||
+      '<p class="text-stone-400">Nothing written yet.</p>';
+  }
+
+  function insertGuideImage() {
+    var id = document.getElementById('guideImage').value;
+    var asset = mediaAssets.find(function(a) { return a.id === id; });
+    if (!asset) return;
+    var body = document.getElementById('guideBody');
+    var alt = (asset.alt_text || asset.label || '').replace(/[\[\]]/g, '');
+    var text = '![' + alt + '](/media/' + asset.id + ')';
+    var at = body.selectionStart != null ? body.selectionStart : body.value.length;
+    var before = body.value.slice(0, at), after = body.value.slice(at);
+    var lead = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
+    body.value = before + lead + text + '\n\n' + after;
+    body.focus();
+    body.selectionStart = body.selectionEnd = (before + lead + text).length;
+    previewGuide();
+  }
+
+  async function saveGuide() {
+    var status = document.getElementById('guideStatus');
+    var body = { title: document.getElementById('guideTitle').value, body_md: document.getElementById('guideBody').value };
+    status.classList.remove('text-red-500');
+    status.textContent = 'Saving...';
+    var resp = await fetch(currentGuide ? '/api/provider/guides/' + currentGuide.id : '/api/provider/guides', {
+      method: currentGuide ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var saved = await resp.json().catch(function() { return {}; });
+    if (!resp.ok) {
+      status.textContent = saved.error || 'Not saved. Please try again.';
+      status.classList.add('text-red-500');
+      return;
+    }
+    var i = guides.findIndex(function(g) { return g.id === saved.id; });
+    if (i >= 0) guides[i] = saved; else guides.push(saved);
+    currentGuide = saved;
+    document.getElementById('guideHeading').textContent = saved.title;
+    document.getElementById('guideDelete').classList.remove('hidden');
+    renderGuideUsedBy(saved);
+    status.textContent = 'Saved';
+    renderGuideList();
+  }
+
+  async function deleteGuide() {
+    if (!currentGuide) return;
+    var ok = await showDialog({ title: 'Remove ' + currentGuide.title, message: 'Its text is kept in your records.', confirmText: 'Remove', danger: true });
+    if (!ok) return;
+    var resp = await fetch('/api/provider/guides/' + currentGuide.id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
+    if (!resp.ok) { await showNotRemoved(resp); return; }
+    var gone = currentGuide.id;
+    guides = guides.filter(function(g) { return g.id !== gone; });
+    currentGuide = null;
+    hideGuideWorkspace();
+    document.getElementById('emptyState').classList.remove('hidden');
+    renderGuideList();
+  }
+
+  // A chat's guide, and whether it opens at the start and goes to the AI.
+  function renderGuideFields(chat) {
+    if (!guides.length) {
+      return '<div><span class="text-[11px] text-stone-300">Guide</span>' +
+        '<p class="py-1 text-xs text-stone-400">To show a guide beside this chat, write one under Guides on the left.</p></div>';
+    }
+    var options = '<option value="">None</option>' + guides.map(function(g) {
+      return '<option value="' + g.id + '"' + (g.id === chat.guide_id ? ' selected' : '') + '>' + escapeHtml(g.title) + '</option>';
+    }).join('');
+    return '<div class="grid grid-cols-2 gap-4">' +
+      '<div><span class="text-[11px] text-stone-300">Guide</span>' +
+      '<select data-field="guide_id" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' + options + '</select></div>' +
+      '<div class="flex flex-col justify-end gap-1 pb-1">' +
+        '<label class="inline-flex items-center gap-2 text-sm text-stone-700 cursor-pointer"><input type="checkbox" role="switch" class="cz-switch" data-flag="guide_opens_on_start"' + (chat.guide_opens_on_start ? ' checked' : '') + '> Open it when the chat starts</label>' +
+        '<label class="inline-flex items-center gap-2 text-sm text-stone-700 cursor-pointer"><input type="checkbox" role="switch" class="cz-switch" data-flag="guide_to_model"' + (chat.guide_to_model ? ' checked' : '') + '> Give the AI the guide\'s text</label>' +
+      '</div></div>' +
+      '<p class="text-xs text-stone-400">Giving the AI the guide adds its text after this chat\'s prompt on every message, which adds to the cost of each reply. Your prompt itself isn\'t changed.</p>';
+  }
+
+  // A chat's Need help?: the researcher's default from Settings, its own
+  // (the shared editor in static/js/need-help-editor.js), or none.
+  function renderNeedHelpFields(chat) {
+    var mode = chat.need_help_mode || 'default';
+    var options = [['default', 'Your default from Settings'], ['custom', 'Written for this chat'], ['off', 'Off']].map(function(m) {
+      return '<option value="' + m[0] + '"' + (m[0] === mode ? ' selected' : '') + '>' + m[1] + '</option>';
+    }).join('');
+    return '<div><span class="text-[11px] text-stone-300">Need help?</span>' +
+      '<select data-field="need_help_mode" onchange="this.parentNode.querySelector(\'[data-need-help-editor]\').classList.toggle(\'hidden\', this.value !== \'custom\')" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' + options + '</select>' +
+      '<div data-need-help-editor class="mt-2 rounded-lg border border-stone-200 p-3' + (mode === 'custom' ? '' : ' hidden') + '">' +
+        NeedHelpEditor.html(chat.need_help, 'w-full rounded border border-stone-200 px-2 py-1 text-sm text-stone-700 focus:border-cloze-indigo focus:outline-none', { preview: 'below' }) +
+      '</div></div>';
+  }
+
+  // A chat's cast (which speakers appear in it) and its main speaker.
+  function renderCastFields(chat) {
+    if (!speakers.length) {
+      return '<div><span class="text-[11px] text-stone-300">Cast</span>' +
+        '<p class="py-1 text-xs text-stone-400">To split replies by speaker, add speakers in the list on the left, then choose this chat\'s cast here.</p></div>';
+    }
+    var cast = chat.speaker_ids || [];
+    var boxes = speakers.map(function(sp) {
+      return '<label class="mr-4 inline-flex items-center gap-1.5 py-1 text-sm text-stone-700">' +
+        '<input type="checkbox" data-cast value="' + sp.id + '"' + (cast.indexOf(sp.id) >= 0 ? ' checked' : '') + '> ' + escapeHtml(sp.name) + '</label>';
+    }).join('');
+    var mains = '<option value="">None</option>' + speakers.map(function(sp) {
+      return '<option value="' + sp.id + '"' + (sp.id === chat.main_speaker_id ? ' selected' : '') + '>' + escapeHtml(sp.name) + '</option>';
+    }).join('');
+    return '<div class="grid grid-cols-2 gap-4">' +
+      '<div><span class="text-[11px] text-stone-300">Cast</span><div>' + boxes + '</div></div>' +
+      '<div><span class="text-[11px] text-stone-300">Main speaker</span>' +
+      '<select data-field="main_speaker_id" class="inline-input text-sm text-stone-700 py-1 cursor-pointer">' + mains + '</select></div>' +
+      '</div>' +
+      '<p class="text-xs text-stone-400">Reply lines that start with a cast member\'s name and a colon show under that speaker. Lines without a name continue the last speaker; text before any name goes to the main speaker. Chats with no cast show replies as they are.</p>';
+  }
+
+  function toggleChatDetails(chatId) {
+    var el = document.getElementById('chat-details-' + chatId);
+    el.classList.toggle('open');
+  }
+
+  // ── CRUD operations ───────────────────────────────────────
+
+  function showNewFlowPicker() {
+    hideSpeakerWorkspace();
+    hideGuideWorkspace();
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('flowWorkspace').classList.add('hidden');
+    document.getElementById('enrollPanel').classList.add('hidden');
+    document.getElementById('flowTypePicker').classList.remove('hidden');
+  }
+
+  function hideFlowTypePicker() {
+    document.getElementById('flowTypePicker').classList.add('hidden');
+    if (currentFlow) {
+      document.getElementById('flowWorkspace').classList.remove('hidden');
+    } else {
+      document.getElementById('emptyState').classList.remove('hidden');
+    }
+  }
+
+  async function createFlow(type) {
+    var name = await showDialog({ title: 'New flow', input: '', placeholder: 'Flow name', confirmText: 'Create' });
+    if (!name) return;
+
+    var payload = { name: name, flow_type: type };
+    if (type === 'recurring') {
+      payload.cadence_days = 7;
+      payload.cycle_count = 6;
+    }
+
+    var resp = await fetch('/api/provider/flows', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    var flow = await resp.json();
+    flows.push(flow);
+    document.getElementById('flowTypePicker').classList.add('hidden');
+    selectFlow(flow.id);
+  }
+
+  async function editFlowName() {
+    var name = await showDialog({ title: 'Rename flow', input: currentFlow.name, confirmText: 'Save' });
+    if (!name || name === currentFlow.name) return;
+    await fetch('/api/provider/flows/' + currentFlow.id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    });
+    currentFlow.name = name;
+    document.getElementById('flowName').textContent = name;
+    flows = flows.map(function(f) { return f.id === currentFlow.id ? { ...f, name: name } : f; });
+    renderFlowList();
+  }
+
+  async function deleteCurrentFlow() {
+    var ok = await showDialog({ title: 'Delete flow', message: 'Delete "' + currentFlow.name + '"? This cannot be undone.', confirmText: 'Delete', danger: true });
+    if (!ok) return;
+    var resp = await fetch('/api/provider/flows/' + currentFlow.id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
+    var result = await resp.json();
+    if (result.error) { showDialog({ title: 'Cannot delete', message: result.error, confirmText: 'OK' }); return; }
+    flows = flows.filter(function(f) { return f.id !== currentFlow.id; });
+    currentFlow = null;
+    document.getElementById('flowWorkspace').classList.add('hidden');
+    document.getElementById('emptyState').classList.remove('hidden');
+    renderFlowList();
+  }
+
+  function adjustValue(inputId, delta) {
+    var el = document.getElementById(inputId);
+    var val = parseInt(el.value) || 1;
+    el.value = Math.max(1, val + delta);
+    updateRecurringSettings();
+  }
+
+  async function updateRecurringSettings() {
+    var cadence = parseInt(document.getElementById('cadenceDays').value) || 7;
+    var cycles = parseInt(document.getElementById('cycleCount').value) || 1;
+    var totalDays = cadence * cycles;
+    var explain = document.getElementById('recurringExplain');
+    if (explain) explain.textContent = totalDays + ' days total · each participant gets ' + cycles + ' windows of ' + cadence + ' days each';
+
+    await fetch('/api/provider/flows/' + currentFlow.id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cadence_days: cadence, cycle_count: cycles })
+    });
+    currentFlow.cadence_days = cadence;
+    currentFlow.cycle_count = cycles;
+  }
+
+  function phaseNoun() {
+    return currentFlow && currentFlow.flow_type === 'always' ? 'group' : 'phase';
+  }
+
+  async function reloadCurrentFlow() {
+    var resp = await fetch('/api/provider/flows/' + currentFlow.id);
+    if (resp.ok) currentFlow = await resp.json();
+    renderWorkspace();
+  }
+
+  async function addPhase() {
+    var noun = phaseNoun();
+    var name = await showDialog({ title: 'New ' + noun, input: '', placeholder: noun === 'group' ? 'Group name' : 'Phase name', confirmText: 'Add' });
+    if (!name) return;
+
+    var body = { name: name };
+    if (currentFlow.flow_type === 'phased') {
+      var lastPhase = currentFlow.phases[currentFlow.phases.length - 1];
+      var startDay = lastPhase ? (lastPhase.end_day || lastPhase.start_day + 7) : 0;
+      body.start_day = startDay;
+      body.end_day = startDay + 7;
+    }
+    var resp = await fetch('/api/provider/flows/' + currentFlow.id + '/phases', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var result = await resp.json();
+    if (!resp.ok) { showDialog({ title: 'Could not add it', message: result.error || 'Please try again.', confirmText: 'OK' }); return; }
+    // Adding a second group can rename the first (see create_phase), so reload.
+    await reloadCurrentFlow();
+  }
+
+  async function savePhaseField(phaseId, field, value) {
+    var resp = await fetch('/api/provider/phases/' + phaseId, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ [field]: value })
+    });
+    var result = await resp.json();
+    if (!resp.ok) { showDialog({ title: 'Not saved', message: result.error || 'Please try again.', confirmText: 'OK' }); return null; }
+    return result;
+  }
+
+  async function editPhase(phaseId) {
+    var phase = currentFlow.phases.find(function(p) { return p.id === phaseId; });
+    if (!phase) return;
+
+    var name = await showDialog({ title: 'Rename ' + phaseNoun(), input: phase.name, confirmText: 'Save' });
+    if (!name || name === phase.name) return;
+    var saved = await savePhaseField(phaseId, 'name', name);
+    if (!saved) return;
+    phase.name = saved.name;
+    renderWorkspace();
+  }
+
+  async function editPhaseLine(phaseId) {
+    var phase = currentFlow.phases.find(function(p) { return p.id === phaseId; });
+    if (!phase) return;
+
+    var line = await showDialog({ title: 'Line on its card', message: 'Shown under the ' + phaseNoun() + '\'s name on the participant\'s Home. Leave it empty for none.', input: phase.description || '', placeholder: 'For example: Short practice chats with Sky and Star', confirmText: 'Save' });
+    if (line === null) return;
+    if ((line || '') === (phase.description || '')) return;
+    var saved = await savePhaseField(phaseId, 'description', line);
+    if (!saved) return;
+    phase.description = saved.description;
+    renderPhases();
+  }
+
+  async function movePhase(phaseId, delta) {
+    var ids = currentFlow.phases.map(function(p) { return p.id; });
+    var i = ids.indexOf(phaseId);
+    var j = i + delta;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids[i] = ids[j];
+    ids[j] = phaseId;
+    var resp = await fetch('/api/provider/flows/' + currentFlow.id + '/phase-order', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phase_ids: ids })
+    });
+    if (!resp.ok) {
+      var result = await resp.json().catch(function() { return {}; });
+      showDialog({ title: 'Not moved', message: result.error || 'Please try again.', confirmText: 'OK' });
+      return;
+    }
+    await reloadCurrentFlow();
+    // Keep keyboard focus on the same arrow, or the other one at either end.
+    var dir = delta < 0 ? 'up' : 'down';
+    var other = delta < 0 ? 'down' : 'up';
+    var button = document.querySelector('[data-move="' + phaseId + '-' + dir + '"]');
+    if (!button || button.disabled) button = document.querySelector('[data-move="' + phaseId + '-' + other + '"]');
+    if (button) button.focus();
+  }
+
+  async function deletePhase(phaseId) {
+    var noun = phaseNoun();
+    var ok = await showDialog({ title: 'Delete ' + noun, message: 'This will remove the ' + noun + ' and all its chats from the study design. Participants keep the chats they already have.', confirmText: 'Delete', danger: true });
+    if (!ok) return;
+    await fetch('/api/provider/phases/' + phaseId, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
+    currentFlow.phases = currentFlow.phases.filter(function(p) { return p.id !== phaseId; });
+    renderWorkspace();
+  }
+
+  async function addChat(phaseId) {
+    if (!models.length) { showDialog({ title: 'No models', message: 'No models are available. Check your admin settings.', confirmText: 'OK' }); return; }
+    var resp = await fetch('/api/provider/phases/' + phaseId + '/chats', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'New Chat', model_id: models[0].id })
+    });
+    var chat = await resp.json();
+    var phase = currentFlow.phases.find(function(p) { return p.id === phaseId; });
+    if (phase) phase.chats.push(chat);
+    renderPhases();
+    // Auto-expand the new chat for editing
+    setTimeout(function() { toggleChatDetails(chat.id); }, 50);
+  }
+
+  async function saveChat(chatId) {
+    var form = document.getElementById('chat-form-' + chatId);
+    if (!form) return;
+
+    var payload = {};
+    form.querySelectorAll('[data-field]').forEach(function(el) {
+      var field = el.dataset.field;
+      var val = el.value;
+      if (field === 'model_id') {
+        if (val) payload[field] = parseInt(val);
+      } else if (field === 'system_prompt_id') {
+        payload[field] = val ? parseInt(val) : null;
+      } else if (field === 'max_messages') {
+        payload[field] = val ? parseInt(val) : null;
+      } else if (field === 'greeting_asset_id') {
+        payload[field] = val || null;
+      } else if (field === 'main_speaker_id' || field === 'guide_id') {
+        payload[field] = val ? parseInt(val) : null;
+      } else {
+        payload[field] = val;
+      }
+    });
+
+    form.querySelectorAll('[data-flag]').forEach(function(box) { payload[box.dataset.flag] = box.checked; });
+    if (payload.need_help_mode === 'custom') {
+      payload.need_help = NeedHelpEditor.read(form.querySelector('[data-need-help-editor]'));
+    }
+    var castBoxes = form.querySelectorAll('[data-cast]');
+    if (castBoxes.length) {
+      payload.speaker_ids = Array.prototype.filter.call(castBoxes, function(b) { return b.checked; })
+        .map(function(b) { return parseInt(b.value); });
+    }
+
+    var statusEl = document.getElementById('chat-save-status-' + chatId);
+    statusEl.textContent = 'Saving...';
+
+    var resp = await fetch('/api/provider/chats/' + chatId, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    var saved = await resp.json().catch(function() { return {}; });
+    if (!resp.ok) {
+      statusEl.textContent = saved.error || 'Error saving';
+      statusEl.classList.add('text-red-500');
+      return;
+    }
+
+    // Update local state
+    currentFlow.phases.forEach(function(p) {
+      p.chats.forEach(function(c) {
+        if (c.id === chatId) {
+          Object.assign(c, saved);
+          if (payload.title) {
+            // Update the title in the row above the form
+            var row = document.getElementById('chat-' + chatId);
+            if (row) {
+              var titleSpan = row.querySelector('.text-stone-800');
+              if (titleSpan) titleSpan.textContent = payload.title;
+            }
+          }
+        }
+      });
+    });
+
+    statusEl.textContent = 'Saved';
+    statusEl.classList.remove('text-red-500');
+    statusEl.classList.add('text-emerald-600');
+    // Which chats use each guide may have changed (Remove guide says so).
+    if ('guide_id' in payload) {
+      var fresh = await fetch('/api/provider/guides').then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
+      if (fresh && fresh.guides) { guides = fresh.guides; renderGuideList(); }
+    }
+    setTimeout(function() {
+      renderPhases();
+    }, 600);
+  }
+
+  async function deleteChat(chatId) {
+    var chatName = '';
+    currentFlow.phases.forEach(function(p) {
+      p.chats.forEach(function(c) { if (c.id === chatId) chatName = c.title; });
+    });
+    var ok = await showDialog({ title: 'Delete chat', message: 'Delete "' + chatName + '"?', confirmText: 'Delete', danger: true });
+    if (!ok) return;
+
+    await fetch('/api/provider/chats/' + chatId, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
+    currentFlow.phases.forEach(function(p) {
+      p.chats = p.chats.filter(function(c) { return c.id !== chatId; });
+    });
+    renderPhases();
+  }
+
+  // ── Enrollment ────────────────────────────────────────────
+
+  async function showEnrollPanel() {
+    document.getElementById('flowWorkspace').classList.add('hidden');
+    document.getElementById('enrollPanel').classList.remove('hidden');
+
+    // Get existing enrollments
+    var resp = await fetch('/api/provider/flows/' + currentFlow.id + '/enrollments');
+    var enrollments = await resp.json();
+    // Withdrawn participants come back too, so they can be re-enrolled.
+    var activeIds = new Set(enrollments.filter(function(e) { return e.status !== 'withdrawn'; })
+                                       .map(function(e) { return e.patient_id; }));
+    var withdrawnIds = new Set(enrollments.filter(function(e) { return e.status === 'withdrawn'; })
+                                          .map(function(e) { return e.patient_id; }));
+
+    var html = patients.map(function(p) {
+      var enrolled = activeIds.has(p.id);
+      var withdrawn = withdrawnIds.has(p.id);
+      var note = '';
+      if (enrolled) note = '<span class="ml-2 text-xs text-emerald-600">Enrolled</span>';
+      else if (withdrawn) note = '<span class="ml-2 text-xs text-stone-400">Withdrawn</span>';
+
+      return '<div class="flex items-center justify-between rounded-lg px-3 py-2.5 hover:bg-stone-50">' +
+        '<label class="flex items-center gap-3 cursor-pointer flex-1">' +
+          '<input type="checkbox" class="enroll-check h-4 w-4 rounded border-stone-300 text-cloze-indigo" data-patient-id="' + p.id + '"' + (enrolled ? ' checked disabled' : '') + '>' +
+          '<div>' +
+            '<span class="text-sm text-stone-800">' + escapeHtml(p.username) + '</span>' + note +
+          '</div>' +
+        '</label>' +
+        (enrolled
+          ? '<button type="button" class="text-xs text-stone-400 hover:text-rose-600 transition-colors" onclick="unenrollParticipant(' + p.id + ')">Remove</button>'
+          : '') +
+      '</div>';
+    }).join('');
+
+    if (!patients.length) html = '<div class="py-4 text-center text-sm text-stone-400">No participants. Create participants on the Dashboard first.</div>';
+    document.getElementById('enrollList').innerHTML = html;
+    document.getElementById('enrollStatus').textContent = '';
+  }
+
+  function hideEnrollPanel() {
+    document.getElementById('enrollPanel').classList.add('hidden');
+    document.getElementById('flowWorkspace').classList.remove('hidden');
+  }
+
+  async function enrollSelected() {
+    var checkboxes = document.querySelectorAll('.enroll-check:not(:disabled)');
+    var ids = [];
+    checkboxes.forEach(function(cb) {
+      if (cb.checked) ids.push(parseInt(cb.dataset.patientId));
+    });
+    if (!ids.length) { showDialog({ title: 'No selection', message: 'Select at least one participant to enroll.', confirmText: 'OK' }); return; }
+
+    var statusEl = document.getElementById('enrollStatus');
+    statusEl.textContent = 'Enrolling...';
+
+    var resp = await fetch('/api/provider/flows/' + currentFlow.id + '/enroll', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ patient_ids: ids })
+    });
+    var result = await resp.json();
+    if (!resp.ok) {
+      showDialog({ title: 'Cannot enroll', message: result.error || 'Enrollment failed', confirmText: 'OK' });
+      statusEl.textContent = '';
+      return;
+    }
+    statusEl.textContent = result.enrolled + ' participant(s) enrolled';
+    statusEl.classList.add('text-emerald-600');
+    setTimeout(function() {
+      statusEl.classList.remove('text-emerald-600');
+      hideEnrollPanel();
+      // Refresh flow data
+      selectFlow(currentFlow.id);
+      // Update flows list enrollment count
+      var fl = flows.find(function(f) { return f.id === currentFlow.id; });
+      if (fl) fl.enrollment_count += result.enrolled;
+      renderFlowList();
+    }, 1500);
+  }
+
+  async function unenrollParticipant(patientId) {
+    var patient = patients.find(function(p) { return p.id === patientId; });
+    var name = patient ? patient.username : 'this participant';
+
+    var ok = await showDialog({
+      title: 'Remove participant',
+      message: 'Remove ' + name + ' from "' + currentFlow.name + '"? ' +
+               'Conversations and reports already collected are kept — only chat windows ' +
+               'that have not finished yet are closed. They can be re-enrolled later.',
+      confirmText: 'Remove',
+      danger: true
+    });
+    if (!ok) return;
+
+    var resp = await fetch('/api/provider/flows/' + currentFlow.id + '/enroll/' + patientId, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    var result = await resp.json();
+    if (!resp.ok) {
+      showDialog({ title: 'Cannot remove', message: result.error || 'Removal failed', confirmText: 'OK' });
+      return;
+    }
+
+    await showEnrollPanel();
+    var fl = flows.find(function(f) { return f.id === currentFlow.id; });
+    if (fl && fl.enrollment_count > 0) fl.enrollment_count -= 1;
+    renderFlowList();
+  }
+
+  init();
+</script>
+{% endblock %}

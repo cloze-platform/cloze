@@ -31,8 +31,10 @@ def test_group_and_flow_changes_are_logged(design, login_as):
     client = login_as(design.provider)
     client.put(f"/api/provider/phases/{design.phase.id}", json={"name": "First steps"})
     client.put(f"/api/provider/flows/{design.flow.id}", json={"name": "CBT pilot"})
-    assert logged("phase_updated") == [{"changes": {"name": ["Getting started", "First steps"]}}]
-    assert logged("flow_updated") == [{"changes": {"name": ["CBT skills", "CBT pilot"]}}]
+    # Participants see a one-group flow under the flow's name, so that's renamed too.
+    assert logged("phase_updated") == [{"changes": {"name": ["Getting started", "First steps"],
+                                                    "flow_name": ["CBT skills", "First steps"]}}]
+    assert logged("flow_updated") == [{"changes": {"name": ["First steps", "CBT pilot"]}}]
 
 
 def test_what_the_ai_is_told_is_logged_before_and_after(design, login_as):
