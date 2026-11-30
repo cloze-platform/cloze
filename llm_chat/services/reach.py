@@ -39,7 +39,12 @@ PHASE_FIELDS = {
     **dict.fromkeys(("start_day", "end_day", "cadence_days", "cycle_count"), ENROLMENT),
     "delete": DELETE,
 }
-STUDY_FIELDS = dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS)
+STUDY_FIELDS = {**dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS),
+                # The study's greeting and Need help? defaults are read live.
+                **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help"), PAGE_LOAD)}
+# A character and a guide are shared by every exercise that uses them.
+SPEAKER_FIELDS = dict.fromkeys(("name", "role", "picture_asset_id"), PAGE_LOAD)
+GUIDE_FIELDS = dict.fromkeys(("title", "body_md"), GUIDE_AI)
 
 
 def _count(n, one, many=None):
@@ -105,11 +110,32 @@ def _report(fields, rules, counts):
     return {"participants": people, "under_way": under_way, "changes": changes}
 
 
+def _chats_counts(flow_chat_ids):
+    template_ids = ([t.id for t in ChatTemplate.query.filter(ChatTemplate.flow_chat_id.in_(flow_chat_ids))]
+                    if flow_chat_ids else [])
+    return _counts(ChatWindow.query, template_ids) if template_ids else (0, 0)
+
+
+def chat_counts(flow_chat):
+    """(participants who have the exercise, its conversations under way)."""
+    return _chats_counts([flow_chat.id])
+
+
+def phase_counts(phase):
+    """(participants who have the group, its conversations under way)."""
+    return _counts(ChatWindow.query.filter_by(phase_id=phase.id))
+
+
 def for_chat(flow_chat, fields):
     """Who changing these fields of a study-design exercise reaches."""
-    template_ids = [t.id for t in ChatTemplate.query.filter_by(flow_chat_id=flow_chat.id)]
-    return _report(fields, CHAT_FIELDS,
-                   _counts(ChatWindow.query, template_ids) if template_ids else (0, 0))
+    return _report(fields, CHAT_FIELDS, _chats_counts([flow_chat.id]))
+
+
+def for_shared(kind, flow_chat_ids, fields):
+    """Who changing a character ("speaker") or guide ("guide") reaches:
+    everyone who has any of the exercises that use it."""
+    rules = SPEAKER_FIELDS if kind == "speaker" else GUIDE_FIELDS
+    return _report(fields, rules, _chats_counts(flow_chat_ids))
 
 
 def for_phase(phase, fields):

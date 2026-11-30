@@ -9,6 +9,7 @@ from flask_login import current_user
 
 from ..extensions import db
 from ..models import FlowChat, FlowPhase, Speaker, StudyFlow
+from ..services import reach
 from ..services.speakers import apply_speaker_fields
 from ..utils.decorators import role_required
 from .provider import _log_provider_action, audit_changes, audit_values
@@ -123,3 +124,18 @@ def reorder_speakers():
     db.session.commit()
     used = _used_in()
     return jsonify({"speakers": [s.to_dict(used.get(s.id, [])) for s in _own_speakers()]})
+
+
+@speakers_bp.route("/api/provider/speakers/<int:speaker_id>/reach", methods=["GET"])
+@role_required("provider")
+def speaker_reach(speaker_id):
+    """Who changing a character reaches: everyone who has any exercise whose
+    cast has it (?fields=name,role,picture_asset_id)."""
+    speaker = _own_speaker_or_404(speaker_id)
+    used = _used_in().get(speaker.id, [])
+    fields = [f for f in (x.strip() for x in request.args.get("fields", "").split(",")) if f]
+    try:
+        report = reach.for_shared("speaker", [u["chat_id"] for u in used], fields)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({**report, "used_in": used})
