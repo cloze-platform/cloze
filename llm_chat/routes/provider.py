@@ -16,7 +16,7 @@ from ..utils.settings_resolution import get_effective_setting
 from ..services.greeting import apply_greeting_fields
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
-from ..services import need_help
+from ..services import need_help, reach
 from ..utils.prompt_access import checked_prompt_id
 
 provider_bp = Blueprint("provider", __name__, url_prefix="")
@@ -1101,6 +1101,48 @@ def delete_flow_chat(chat_id):
     db.session.delete(chat)
     db.session.commit()
     return jsonify({'status': 'success'})
+
+
+# ── Who a change reaches ──────────────────────────────────────
+
+def _reach_fields():
+    """?fields=a,b as a list of field names."""
+    return [f for f in (part.strip() for part in request.args.get('fields', '').split(',')) if f]
+
+
+def _reach_response(report):
+    try:
+        return jsonify(report())
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+
+
+@provider_bp.route("/api/provider/chats/<int:chat_id>/reach", methods=['GET'])
+@role_required('provider')
+def chat_reach(chat_id):
+    """Who saving changes to these fields of an exercise reaches, in words
+    the save dialog shows (services/reach.py)."""
+    chat = db.get_or_404(FlowChat, chat_id)
+    if chat.phase.flow.provider_id != current_user.id:
+        abort(404)   # another researcher's: as if it didn't exist
+    return _reach_response(lambda: reach.for_chat(chat, _reach_fields()))
+
+
+@provider_bp.route("/api/provider/phases/<int:phase_id>/reach", methods=['GET'])
+@role_required('provider')
+def phase_reach(phase_id):
+    """Who saving changes to these fields of a group reaches."""
+    phase = db.get_or_404(FlowPhase, phase_id)
+    if phase.flow.provider_id != current_user.id:
+        abort(404)   # another researcher's: as if it didn't exist
+    return _reach_response(lambda: reach.for_phase(phase, _reach_fields()))
+
+
+@provider_bp.route("/api/provider/study/reach", methods=['GET'])
+@role_required('provider')
+def study_reach():
+    """Who saving changes to these study-wide settings reaches."""
+    return _reach_response(lambda: reach.for_study(current_user.id, _reach_fields()))
 
 
 # ── Enrollment ────────────────────────────────────────────────

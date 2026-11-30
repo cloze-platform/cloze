@@ -1,0 +1,122 @@
+"""Who a change reaches: the counts and the words the researcher sees before
+saving, for an exercise (FlowChat), a group (FlowPhase) or the whole study.
+
+Each rule is today's behaviour (study-design-phase-1.md, "Who a change
+reaches"):
+- an exercise's title, instructions, model, length and order, and a group's
+  days, are copied when a participant is enrolled, so a change reaches only
+  participants enrolled after it's saved;
+- greeting, characters, Need help? and which guide are read live, at the
+  next page load;
+- a group's name, description and order are read live, at once;
+- what the AI is told (study instructions, persona, monitoring disclosure,
+  the guide for the AI) is fixed when a conversation starts;
+- deleting hides the exercise or group from participants at once.
+The wording comes from here only, never from the page.
+"""
+import time
+
+from sqlalchemy import exists
+
+from ..extensions import db
+from ..models import ChatTemplate, ChatWindow, Conversation, Message
+
+ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE = (
+    "enrolment", "page_load", "at_once", "guide_ai", "new_conversations", "delete")
+ORDER = [DELETE, ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
+
+CHAT_FIELDS = {
+    **dict.fromkeys(("title", "purpose", "model_id", "system_prompt_id", "custom_system_prompt",
+                     "max_messages", "order_index"), ENROLMENT),
+    **dict.fromkeys(("greeting_text", "greeting_asset_id", "speaker_ids", "main_speaker_id",
+                     "need_help_mode", "need_help", "guide_id", "guide_opens_on_start"), PAGE_LOAD),
+    # guide_text: the guide's own text, edited from this exercise.
+    **dict.fromkeys(("guide_to_model", "guide_text"), GUIDE_AI),
+    "delete": DELETE,
+}
+PHASE_FIELDS = {
+    **dict.fromkeys(("name", "description", "order_index"), AT_ONCE),
+    **dict.fromkeys(("start_day", "end_day", "cadence_days", "cycle_count"), ENROLMENT),
+    "delete": DELETE,
+}
+STUDY_FIELDS = dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS)
+
+
+def _count(n, one, many=None):
+    return f"{n} {one if n == 1 else (many or one + 's')}"
+
+
+def _wording(rule, people, under_way):
+    """(reaches, detail or None) for one rule, with the counts."""
+    who = _count(people, "participant")
+    going = _count(under_way, "conversation")
+    if rule == ENROLMENT:
+        return ("Participants enrolled after you save.",
+                f"The {who} already enrolled keep what they were enrolled with." if people else None)
+    if rule == PAGE_LOAD:
+        return f"Everyone who has it ({who}), the next time a page loads.", None
+    if rule == AT_ONCE:
+        return f"Everyone in this group ({who}), at once.", None
+    if rule == GUIDE_AI:
+        return (f"The guide panel: everyone who has it ({who}), at once. "
+                "The AI: conversations that start after you save.",
+                f"The {going} under way keep the version they started with." if under_way else None)
+    if rule == NEW_CONVERSATIONS:
+        return (f"Every participant ({who}), in conversations that start after you save.",
+                f"The {going} under way keep the instructions they started with." if under_way else None)
+    return (f"Everyone who has it ({who}): it's hidden from them at once.",
+            (f"The {going} under way stop at their next message. " if under_way else "")
+            + "Their conversations stay in your data.")
+
+
+def _counts(windows_query, template_ids=None, now=None):
+    """(participants, conversations under way) for participants' visible
+    windows, optionally only their chats from template_ids. Under way: not
+    ended, with at least one message, in a window that's open now."""
+    now = time.time() if now is None else now
+    windows = {w.id: w for w in windows_query.filter(ChatWindow.visible.is_(True))}
+    if template_ids is not None:
+        rows = (db.session.query(ChatTemplate.window_id)
+                .filter(ChatTemplate.id.in_(template_ids), ChatTemplate.visible.is_(True)).all())
+        windows = {wid: windows[wid] for (wid,) in rows if wid in windows}
+    people = len({w.patient_id for w in windows.values()})
+    if not windows:
+        return people, 0
+    conversations = Conversation.query.filter(
+        Conversation.window_id.in_(list(windows)), Conversation.ended_at.is_(None),
+        exists().where(Message.conversation_id == Conversation.id))
+    if template_ids is not None:
+        conversations = conversations.filter(Conversation.template_id.in_(template_ids))
+    under_way = sum(1 for c in conversations if windows[c.window_id].compute_status(now) == ChatWindow.OPEN)
+    return people, under_way
+
+
+def _report(fields, rules, counts):
+    unknown = [f for f in fields if f not in rules]
+    if unknown:
+        raise ValueError(f"Unknown field: {', '.join(unknown)}.")
+    people, under_way = counts
+    changes = []
+    for rule in ORDER:
+        mine = [f for f in fields if rules[f] == rule]
+        if mine:
+            reaches, detail = _wording(rule, people, under_way)
+            changes.append({"fields": mine, "rule": rule, "reaches": reaches, "detail": detail})
+    return {"participants": people, "under_way": under_way, "changes": changes}
+
+
+def for_chat(flow_chat, fields):
+    """Who changing these fields of a study-design exercise reaches."""
+    template_ids = [t.id for t in ChatTemplate.query.filter_by(flow_chat_id=flow_chat.id)]
+    return _report(fields, CHAT_FIELDS,
+                   _counts(ChatWindow.query, template_ids) if template_ids else (0, 0))
+
+
+def for_phase(phase, fields):
+    """Who changing these fields of a group reaches."""
+    return _report(fields, PHASE_FIELDS, _counts(ChatWindow.query.filter_by(phase_id=phase.id)))
+
+
+def for_study(provider_id, fields):
+    """Who changing these study-wide settings reaches."""
+    return _report(fields, STUDY_FIELDS, _counts(ChatWindow.query.filter_by(provider_id=provider_id)))
