@@ -785,7 +785,8 @@ def get_user_settings_flags():
 
     flags = {
         'users_can_save_selections': get_effective_setting('users_can_save_selections', provider_id, True),
-        'require_safety_plan': get_effective_setting('require_safety_plan', provider_id, True),
+        'require_safety_plan': (get_effective_setting('require_safety_plan', provider_id, True)
+                                and not current_user.is_test_participant),
         'enable_nlp_report': get_effective_setting('enable_nlp_report', provider_id, True),
     }
     if current_user.is_provider():

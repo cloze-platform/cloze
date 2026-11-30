@@ -17,6 +17,9 @@ class User(UserMixin, db.Model):
     created_at = db.Column(db.Float, default=lambda: time.time())
     failed_login_attempts = db.Column(db.Integer, default=0)
     locked_until = db.Column(db.Float, nullable=True)  # Unix timestamp
+    # A researcher's test participant (services/test_participants.py): always
+    # in the whole study as it's saved now, and kept out of its data.
+    is_test = db.Column(db.Boolean, nullable=True, default=False)
 
     # Relationships
     conversations = db.relationship('Conversation', backref='user', foreign_keys='Conversation.user_id', lazy='dynamic')
@@ -61,6 +64,10 @@ class User(UserMixin, db.Model):
 
     def is_patient(self):
         return self.role == 'user'
+
+    @property
+    def is_test_participant(self):
+        return self.role == 'user' and bool(self.is_test)
 
     @property
     def is_active(self):

@@ -16,7 +16,7 @@ from ..utils.settings_resolution import get_effective_setting
 from ..services.greeting import apply_greeting_fields
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
-from ..services import need_help, reach
+from ..services import need_help, reach, test_participants
 from ..utils.prompt_access import checked_prompt_id
 
 provider_bp = Blueprint("provider", __name__, url_prefix="")
@@ -241,9 +241,11 @@ def _log_provider_action(action, target_type, target_id=None, details=None):
     db.session.add(entry)
 
 
-def _next_patient_identity(provider):
+def _next_patient_identity(provider, kind='User'):
     """Return the next sequential de-identified (username, email) for this
     provider, guaranteed free of both username *and* email collisions.
+    kind is 'User' for participants and 'Test' for test participants
+    (<provider>Test01), so a test account reads as one wherever it's listed.
 
     Checking the email too is essential: a patient renamed before the
     email-sync fix can still hold a stale auto-generated email
@@ -251,7 +253,7 @@ def _next_patient_identity(provider):
     username. Generating purely from the next free username would then collide
     with that stale email on insert and raise IntegrityError.
     """
-    prefix = provider.username + 'User'
+    prefix = provider.username + kind
     # `_` and `%` are LIKE wildcards, and provider usernames contain
     # underscores, so escape them to avoid over-matching unrelated accounts.
     escaped = prefix.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
@@ -850,6 +852,8 @@ def delete_flow(flow_id):
     # participants included. Their windows carry a flow_id FK to this row and
     # their reports resolve through the enrollment, so deleting the flow would
     # orphan both. Withdrawing everyone retires a flow without destroying data.
+    # Test participants are in every flow; they don't keep one from going.
+    test_participants.detach_from_flow(flow)
     if flow.enrollments:
         if any(e.is_active for e in flow.enrollments):
             return jsonify({'error': 'Cannot delete a flow with enrolled patients'}), 400

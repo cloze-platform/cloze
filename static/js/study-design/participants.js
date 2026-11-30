@@ -11,7 +11,91 @@ export function renderParticipants(app) {
     h('p', { class: 'sd-help' }, 'Loading…'));
   get('/api/provider/study/participants').then((data) => draw(app, box, data.participants))
     .catch((e) => box.replaceChildren(h('p', { class: 'sd-error' }, e.message)));
+  return h('div', { class: 'sd-wide' }, box, renderTests());
+}
+
+// Test participants: the researcher's own accounts for trying the study as
+// participants get it (services/test_participants.py). Each always has the
+// study as it's saved, with every group open, and isn't counted in it.
+function renderTests() {
+  const box = h('section', { class: 'sd-wide sd-tests', 'aria-labelledby': 'sd-tests-title' },
+    h('p', { class: 'sd-help' }, 'Loading…'));
+  const load = () => get('/api/provider/study/test-participants')
+    .then((data) => drawTests(box, data.test_participants, load))
+    .catch((e) => box.replaceChildren(h('p', { class: 'sd-error' }, e.message)));
+  load();
   return box;
+}
+
+function drawTests(box, tests, reload) {
+  const rows = tests.map((t) => h('tr', {},
+    h('td', {}, h('strong', {}, t.username)),
+    h('td', { style: 'text-align: right' }, h('span', { class: 'sd-card-actions', style: 'justify-content: flex-end' },
+      h('button', { type: 'button', class: 'sd-btn', onclick: () => newPassword(t) }, 'New password'),
+      h('button', { type: 'button', class: 'sd-btn', onclick: () => removeTest(t, reload) }, 'Remove')))));
+  box.replaceChildren(
+    h('div', {}, h('h3', { class: 'sd-tests-title', id: 'sd-tests-title' }, 'Test participants'),
+      h('p', { class: 'sd-sub' }, 'Sign in as a test participant in a private window or on a phone to try the study as participants get it. It always has the study as you last saved it, with every group open. It isn’t counted in your study or its reports, and it doesn’t need a safety plan.')),
+    tests.length
+      ? h('table', { class: 'sd-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Test participant'), h('th', {}, h('span', { class: 'sr-only' }, 'Actions')))),
+        h('tbody', {}, rows))
+      : null,
+    h('div', {}, h('button', { type: 'button', class: 'sd-btn', onclick: () => addTest(reload) }, 'Add a test participant')),
+    help('Its exercises catch up with your changes when it next opens a page. An exercise it has already begun keeps the instructions it started with: use Start over there to try new ones.'));
+}
+
+function passwordField(id) {
+  const input = h('input', { type: 'text', id, class: 'sd-input sd-mono', autocomplete: 'off', spellcheck: 'false',
+    'aria-describedby': `${id}-help` });
+  return [input, h('div', {},
+    h('label', { for: id, class: 'sd-label' }, 'Password (optional)'), input,
+    h('p', { class: 'sd-help', id: `${id}-help` }, 'At least 12 characters, with an upper case letter, a lower case letter and a number. Leave it empty to have one made for you.'))];
+}
+
+function showSignIn(title, made) {
+  return modal(title, h('div', {},
+    h('p', { class: 'sd-sub' }, 'Sign in with these at ', h('span', { class: 'sd-mono' }, `${location.origin}/login`),
+      '. The password isn’t shown again.'),
+    h('dl', { class: 'sd-signin' },
+      h('dt', {}, 'Username'), h('dd', { class: 'sd-mono' }, made.username),
+      h('dt', {}, 'Password'), h('dd', { class: 'sd-mono' }, made.password))),
+  [{ label: 'Done', kind: 'primary', value: true }]);
+}
+
+async function addTest(reload) {
+  const [input, field] = passwordField('sd-test-password');
+  const ok = await modal('Add a test participant', field,
+    [{ label: 'Cancel' }, { label: 'Add', kind: 'primary', value: true }]);
+  if (!ok) return;
+  try {
+    const made = await api('POST', '/api/provider/study/test-participants', { password: input.value });
+    reload();
+    await showSignIn('Test participant added', made);
+  } catch (e) { toast(e.message); }
+}
+
+async function newPassword(test) {
+  const [input, field] = passwordField('sd-test-new-password');
+  const ok = await modal(`New password for ${test.username}`, field,
+    [{ label: 'Cancel' }, { label: 'Set password', kind: 'primary', value: true }]);
+  if (!ok) return;
+  try {
+    const made = await api('POST', `/api/provider/patients/${test.id}/reset-password`, { password: input.value });
+    await showSignIn('New password set', made);
+  } catch (e) { toast(e.message); }
+}
+
+async function removeTest(test, reload) {
+  const ok = await modal(`Remove ${test.username}?`, h('div', {},
+    h('p', { class: 'sd-sub' }, 'It can’t sign in any more. What it wrote stays, out of your study’s data.')),
+  [{ label: 'Cancel' }, { label: 'Remove', kind: 'danger', value: true }]);
+  if (!ok) return;
+  try {
+    await api('DELETE', `/api/provider/study/test-participants/${test.id}`);
+    toast('Removed');
+    reload();
+  } catch (e) { toast(e.message); }
 }
 
 function draw(app, box, people) {

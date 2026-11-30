@@ -8,12 +8,12 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [0.8.0] - Unreleased
 
-The third stage of the redesign, phase 1: a new Study Design screen that shows a study as one outline. Before a change is saved, it shows what the AI is told and who the change reaches. An exercise's length is now enforced, and admins can hide or delete a saved prompt. **The new participant interface is still opt-in** (`participant_ui = v2`). The changes for participants listed below apply to both interfaces.
+The third stage of the redesign, phase 1: a new Study Design screen that shows a study as one outline. Before a change is saved, it shows what the AI is told and who the change reaches. Researchers can add test participants to try their changes at once. An exercise's length is now enforced, and admins can hide or delete a saved prompt. **The new participant interface is still opt-in** (`participant_ui = v2`). The changes for participants listed below apply to both interfaces.
 
 ### Upgrade
 1. **Back up the database.**
 2. **Run `python migrate_schema.py --apply` before starting this version.** The new code reads the new columns, so it can't run on the old schema. Run it without `--apply` first to see what it will do. The migration:
-   - adds `system_prompts.hidden_at`, `hidden_by`, `deleted_at` and `deleted_by`;
+   - adds `system_prompts.hidden_at`, `hidden_by`, `deleted_at` and `deleted_by`, and `users.is_test`;
    - marks saved prompts that were already turned off as deleted, taking who and when from their audit log entry where there is one.
 3. **Check exercise lengths.** An exercise's length (its number of turns) is now enforced, ahead of the account's limit. A conversation already at or past its exercise's length ends at its next message. Each participant's copy of the length is made when they enroll, so raising it for people already enrolled means changing their copies.
 4. **Check researchers whose allowed prompts were never chosen.** A researcher with a feature-flags row but no allowed list saw only their own prompts. They now see every shared prompt. If an admin meant "no shared prompts", choose "Only the ones ticked below" with none ticked.
@@ -34,6 +34,13 @@ For researchers:
   - **Preview** shows the participant's empty chat beside the full text the AI is told.
   - **Participants** lists who's in the study and the groups each person has. From there you can add someone, add them to new groups, or withdraw them.
   - The old page stays for one release, at `/provider/study-design/classic`.
+- **Test participants,** under Participants in Study Design, for trying the study as participants get it without making a new participant each time.
+  - Each has a username (`<researcher>Test01`) and a password, chosen or made for you, to sign in on a phone or in a private window beside Study Design.
+  - It always has the study as it was last saved: its exercises catch up with each change when it next opens a page, new groups and exercises appear, and deleted ones go.
+  - Every group is open to it from the start, whatever the group's days, and it doesn't need a safety plan.
+  - Every page it sees says "Test participant".
+  - It's kept out of the participant list, the counts of who a change reaches, the admin's participant total and scheduled reports. Its chats still show on the Chats pages, under its name.
+  - A test participant can be given a new password, or removed so it can't sign in. Its conversations stay.
 - **Settings, AI behaviour,** says what goes into every conversation:
   - the monitoring disclosure;
   - the persona, chosen as Cloze's default, your own, or none;
@@ -48,7 +55,8 @@ For researchers:
 - **APIs for the screen:**
   - `POST /api/provider/chats/<id>/prompt-preview`;
   - `GET …/reach` on chats, groups (`phases`), the study, speakers and guides;
-  - the study outline, new groups and study-wide enrollment, under `/api/provider/study`.
+  - the study outline, new groups and study-wide enrollment, under `/api/provider/study`;
+  - test participants, at `/api/provider/study/test-participants`.
 - **Audit:** changes to flows, groups, exercises, characters, guides and study instructions are logged with each changed field's value before and after. Hiding, showing and deleting a prompt is logged too.
 
 ### Changed

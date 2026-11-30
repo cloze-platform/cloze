@@ -20,6 +20,7 @@ from sqlalchemy import exists
 
 from ..extensions import db
 from ..models import ChatTemplate, ChatWindow, Conversation, Message
+from . import test_participants
 
 ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE = (
     "enrolment", "page_load", "at_once", "guide_ai", "new_conversations", "delete")
@@ -84,6 +85,11 @@ def _counts(windows_query, template_ids=None, now=None):
     ended, with at least one message, in a window that's open now."""
     now = time.time() if now is None else now
     windows = {w.id: w for w in windows_query.filter(ChatWindow.visible.is_(True))}
+    # Test participants always have the study as it's saved: a change doesn't
+    # "reach" them the way it reaches participants (services/test_participants.py).
+    tests = test_participants.test_ids({w.patient_id for w in windows.values()})
+    if tests:
+        windows = {i: w for i, w in windows.items() if w.patient_id not in tests}
     if template_ids is not None:
         rows = (db.session.query(ChatTemplate.window_id)
                 .filter(ChatTemplate.id.in_(template_ids), ChatTemplate.visible.is_(True)).all())

@@ -4,6 +4,7 @@ from typing import List
 from ..extensions import db
 from ..models import ChatWindow, Report
 from ..utils.settings_resolution import get_effective_setting
+from . import test_participants
 from report.generator import UnifiedReportGenerator
 
 
@@ -49,6 +50,8 @@ def finalize_expired_windows() -> List[int]:
     now = time.time()
 
     windows = ChatWindow.query.all()
+    # Test participants' windows get no scheduled reports (services/test_participants.py).
+    tests = test_participants.test_ids({w.patient_id for w in windows})
     processed: List[int] = []
     changed = False
 
@@ -61,7 +64,8 @@ def finalize_expired_windows() -> List[int]:
 
         if current_status == 'generating_report':
             # Skip report generation if disabled for this provider
-            if not get_effective_setting('enable_nlp_report', window.provider_id, True):
+            if (window.patient_id in tests
+                    or not get_effective_setting('enable_nlp_report', window.provider_id, True)):
                 window.status = 'report_ready'
                 processed.append(window.id)
                 changed = True

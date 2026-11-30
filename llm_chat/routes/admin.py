@@ -71,7 +71,7 @@ def admin_transcript(conversation_id):
 def get_admin_stats():
     total_users = User.query.count()
     total_providers = User.query.filter_by(role='provider').count()
-    total_patients = User.query.filter_by(role='user').count()
+    total_patients = User.query.filter_by(role='user').filter(User.is_test.isnot(True)).count()   # not test participants
     total_conversations = Conversation.query.count()
     total_reports = Report.query.count()
     active_windows = ChatWindow.query.filter_by(status='active').count()
@@ -119,6 +119,7 @@ def get_all_users():
             'email': u.email,
             'role': u.role,
             'visible': u.visible,
+            'is_test': bool(u.is_test),
             'created_at': u.created_at,
             'conversation_count': conversation_count
         })
