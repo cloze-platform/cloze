@@ -73,3 +73,19 @@ def backfill_window_closed(now=None):
     marked = sum(1 for conversation, window in rows if stamp_window_closed(conversation, window, now))
     db.session.commit()
     return marked
+
+
+_ACCOUNT = object()
+
+
+def turn_limit(template, provider_id, account_limit=_ACCOUNT):
+    """The most exchanges a participant's conversation allows: its exercise's
+    own length when it has one (ChatTemplate.max_messages, which counts
+    turns), else the researcher's account limit. None: no limit. Pass
+    account_limit when it's already been read."""
+    if template is not None and template.max_messages:
+        return template.max_messages
+    if account_limit is _ACCOUNT:
+        from ..utils.settings_resolution import get_effective_setting
+        account_limit = get_effective_setting('max_turns_per_conversation', provider_id)
+    return account_limit

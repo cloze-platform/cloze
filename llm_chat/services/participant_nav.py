@@ -35,7 +35,7 @@ from ..models.study_flow import FlowEnrollment, FlowPhase, StudyFlow
 from ..utils.settings_resolution import Settings, get_provider_id_for_patient
 from ..utils.access_hours import DEFAULT_TZ
 from . import readiness
-from .conversation_end import stamp_window_closed
+from .conversation_end import stamp_window_closed, turn_limit
 
 NOT_STARTED, STARTED, FINISHED = "not_started", "started", "finished"
 
@@ -341,7 +341,8 @@ def build(user, now=None):
         conv = by_exercise.get((t.window_id, t.id))
         total, user_turns = counts.get(conv.id, (0, 0)) if conv else (0, 0)
         group.exercises.append(Exercise(template=t, group=group, conversation=conv, message_count=total,
-                                        turns_used=user_turns, max_turns=max_turns))
+                                        turns_used=user_turns,
+                                        max_turns=turn_limit(t, provider_id, max_turns) if user.is_patient() else None))
 
     return Nav(user=user, now=now, provider_id=provider_id, groups=list(groups.values()),
                chats=_visible_chats(conversations, windows_by_id, counts, now), max_turns=max_turns,
