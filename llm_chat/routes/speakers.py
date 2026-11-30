@@ -11,7 +11,7 @@ from ..extensions import db
 from ..models import FlowChat, FlowPhase, Speaker, StudyFlow
 from ..services.speakers import apply_speaker_fields
 from ..utils.decorators import role_required
-from .provider import _log_provider_action
+from .provider import _log_provider_action, audit_changes, audit_values
 
 speakers_bp = Blueprint("speakers", __name__)
 
@@ -81,12 +81,14 @@ def create_speaker():
 @role_required("provider")
 def update_speaker(speaker_id):
     speaker = _own_speaker_or_404(speaker_id)
+    before = audit_values(speaker, ('name', 'role', 'picture_asset_id'))
     try:
         apply_speaker_fields(speaker, request.json or {}, current_user)
     except ValueError as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
-    _log_provider_action("speaker_updated", "speaker", speaker.id, {"name": speaker.name})
+    _log_provider_action("speaker_updated", "speaker", speaker.id,
+                         {"name": speaker.name, "changes": audit_changes(before, speaker)})
     db.session.commit()
     return jsonify(speaker.to_dict(_used_in().get(speaker.id, [])))
 

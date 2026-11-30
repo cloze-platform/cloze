@@ -220,6 +220,18 @@ def provider_settings():
 
 # ── Patient creation & credential management ──────────────────
 
+def audit_values(obj, fields):
+    """The fields' values now, to compare after a change (audit_changes)."""
+    return {field: getattr(obj, field) for field in fields}
+
+
+def audit_changes(before, obj):
+    """{field: [before, after]} for the fields of obj that changed since
+    audit_values. The audit log keeps these, so the change log can say what
+    each change was."""
+    return {field: [old, getattr(obj, field)] for field, old in before.items() if getattr(obj, field) != old}
+
+
 def _log_provider_action(action, target_type, target_id=None, details=None):
     entry = AuditLog(
         actor_id=current_user.id,
@@ -506,6 +518,7 @@ def update_my_flags():
     if not flags:
         flags = ProviderFeatureFlags(provider_id=current_user.id)
         db.session.add(flags)
+    before = audit_values(flags, ('system_context_override', 'persona_override', 'monitoring_disclosure'))
 
     editable = ['safety_disclaimer_text', 'system_context_override', 'monitoring_disclosure', 'persona_override',
                 'guard_notify_email', 'access_hours_start', 'access_hours_end', 'access_hours_timezone']
@@ -540,11 +553,14 @@ def update_my_flags():
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
-    _log_provider_action('update_provider_content', 'provider_feature_flags', current_user.id,
-                         {k: data[k] for k in data if k in editable
-                          or k in ('guard_enabled', 'access_hours_enabled', 'guard_keywords', 'access_hours_days',
-                                   'access_hours_mode',
-                                   'greeting_text', 'greeting_asset_id', 'need_help')})
+    details = {k: data[k] for k in data if k in editable
+               or k in ('guard_enabled', 'access_hours_enabled', 'guard_keywords', 'access_hours_days',
+                        'access_hours_mode', 'greeting_text', 'greeting_asset_id', 'need_help')}
+    # What the AI is told, before and after (the change log shows these).
+    changes = audit_changes(before, flags)
+    if changes:
+        details['changes'] = changes
+    _log_provider_action('update_provider_content', 'provider_feature_flags', current_user.id, details)
     db.session.commit()
     return jsonify({'status': 'success'})
 
@@ -752,6 +768,7 @@ def update_flow(flow_id):
         abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
+    before = audit_values(flow, ('name', 'cadence_days', 'cycle_count', 'report_config'))
     try:
         if 'name' in data:
             flow.name = _text(data, 'name', 200, required='Name is required')
@@ -765,6 +782,9 @@ def update_flow(flow_id):
     if 'report_config' in data:
         flow.report_config = json.dumps(data['report_config']) if data['report_config'] else None
 
+    changes = audit_changes(before, flow)
+    if changes:
+        _log_provider_action('flow_updated', 'study_flow', flow.id, {'changes': changes})
     db.session.commit()
     return jsonify(flow.to_dict())
 
@@ -940,6 +960,7 @@ def update_phase(phase_id):
         abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
+    before = audit_values(phase, ('name', 'description', 'start_day', 'end_day'))
     try:
         if 'name' in data:
             phase.name = _phase_text(data, 'name', FlowPhase.NAME_LIMIT, required=True)
@@ -951,6 +972,9 @@ def update_phase(phase_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
+    changes = audit_changes(before, phase)
+    if changes:
+        _log_provider_action('phase_updated', 'flow_phase', phase.id, {'changes': changes})
     db.session.commit()
     return jsonify(phase.to_dict())
 
@@ -1003,6 +1027,11 @@ def delete_phase(phase_id):
 # ── Flow Chats ────────────────────────────────────────────────
 
 NO_MODEL = 'Choose a model for this chat.'
+
+# An exercise's settings the audit log records before and after a change.
+CHAT_AUDIT_FIELDS = ('title', 'purpose', 'model_id', 'system_prompt_id', 'custom_system_prompt', 'max_messages',
+                     'order_index', 'greeting_text', 'greeting_asset_id', 'speaker_ids', 'main_speaker_id',
+                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help')
 
 
 def _existing_model_id(value):
@@ -1066,6 +1095,7 @@ def create_flow_chat(phase_id):
     # push this one out to anyone already on the roster.
     backfilled = _backfill_chat_to_enrollments(phase.flow, phase, chat)
 
+    _log_provider_action('flow_chat_created', 'flow_chat', chat.id, {'chat': chat.to_dict(), 'backfilled': backfilled})
     db.session.commit()
     result = chat.to_dict()
     result['backfilled_enrollments'] = backfilled
@@ -1081,6 +1111,7 @@ def update_flow_chat(chat_id):
         abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
+    before = audit_values(chat, CHAT_AUDIT_FIELDS)
     if 'model_id' in data:
         model_id = _existing_model_id(data['model_id'])
         if model_id is None:
@@ -1111,6 +1142,9 @@ def update_flow_chat(chat_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
+    changes = audit_changes(before, chat)
+    if changes:
+        _log_provider_action('flow_chat_updated', 'flow_chat', chat.id, {'changes': changes})
     db.session.commit()
     return jsonify(chat.to_dict())
 
