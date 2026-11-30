@@ -6,6 +6,75 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+## [0.8.0] - Unreleased
+
+The third stage of the redesign, phase 1: a new Study Design screen that shows a study as one outline. Before a change is saved, it shows what the AI is told and who the change reaches. An exercise's length is now enforced, and admins can hide or delete a saved prompt. **The new participant interface is still opt-in** (`participant_ui = v2`). The changes for participants listed below apply to both interfaces.
+
+### Upgrade
+1. **Back up the database.**
+2. **Run `python migrate_schema.py --apply` before starting this version.** The new code reads the new columns, so it can't run on the old schema. Run it without `--apply` first to see what it will do. The migration:
+   - adds `system_prompts.hidden_at`, `hidden_by`, `deleted_at` and `deleted_by`;
+   - marks saved prompts that were already turned off as deleted, taking who and when from their audit log entry where there is one.
+3. **Check exercise lengths.** An exercise's length (its number of turns) is now enforced, ahead of the account's limit. A conversation already at or past its exercise's length ends at its next message. Each participant's copy of the length is made when they enroll, so raising it for people already enrolled means changing their copies.
+4. **Check researchers whose allowed prompts were never chosen.** A researcher with a feature-flags row but no allowed list saw only their own prompts. They now see every shared prompt. If an admin meant "no shared prompts", choose "Only the ones ticked below" with none ticked.
+5. **Check for exercises that aren't ready.** Participants who haven't started such an exercise no longer see it. An exercise isn't ready when its model is turned off or not allowed for the account, or when its guide is set to open (or for the AI to read) but has been deleted.
+
+There are no new settings or dependencies.
+
+### Added
+For researchers:
+- **The new Study Design screen** (`/provider/study-design`): the study as one outline, next to a panel for whatever is selected.
+  - **Study settings** are at the top: study instructions (what Settings called Interaction context), and the greeting and Need help? defaults.
+  - **Groups** follow, each saying when it's available in plain words ("from the start", "days 7–14", "every 7 days, 4 times"), with its exercises under it. An exercise that isn't ready is marked, with the reason.
+  - **Add a group** as "From the start", "On certain days" or "Repeating". Researchers no longer choose flows.
+  - **An exercise** has tabs for Basics, Characters, Guide and help, AI, and Advanced.
+    - Characters are made and edited on the exercise and shared behind the scenes.
+    - The AI tab lists what the AI is told, in order, built from unsaved edits.
+  - **Every save** first says who each change reaches.
+  - **Preview** shows the participant's empty chat beside the full text the AI is told.
+  - **Participants** lists who's in the study and the groups each person has. From there you can add someone, add them to new groups, or withdraw them.
+  - The old page stays for one release, at `/provider/study-design/classic`.
+- **Settings, AI behaviour,** says what goes into every conversation:
+  - the monitoring disclosure;
+  - the persona, chosen as Cloze's default, your own, or none;
+  - Cloze's own parts of the prompt, read-only, each with when it's included;
+  - saved prompts, each with the exercises that use it.
+- **Admins can hide or delete a saved prompt** in the admin dashboard.
+  - **Hide** stops offering it to researchers. It stays in the library, marked with who hid it and when, and **Show again** undoes it.
+  - **Delete** takes it out of every list.
+  - Either way, exercises and chats already using the prompt keep working.
+  - The library shows each prompt's owner, whether it's hidden, and how many exercises and participant chats use it.
+  - A researcher whose own prompt is hidden sees it marked "Hidden by your admin".
+- **APIs for the screen:**
+  - `POST /api/provider/chats/<id>/prompt-preview`;
+  - `GET …/reach` on chats, groups (`phases`), the study, speakers and guides;
+  - the study outline, new groups and study-wide enrollment, under `/api/provider/study`.
+- **Audit:** changes to flows, groups, exercises, characters, guides and study instructions are logged with each changed field's value before and after. Hiding, showing and deleting a prompt is logged too.
+
+### Changed
+For participants:
+- **An exercise's length is enforced.** It was saved but never used. It now sets the conversation's turn limit. The account's limit still applies to exercises without a length.
+- **Exercises that aren't ready are hidden until they're started.** Conversations under way carry on.
+- **Deleting an exercise or a group hides it from participants at once**, and sending to it is refused. Before, participants kept the exercise without its greeting, characters, guide and help. Researchers keep the conversations and transcripts.
+- **The guide is fixed when a conversation starts.** When the AI is given an exercise's guide, it's added once to the conversation's instructions, at the start. Before, it was re-read at every reply, so editing a guide changed conversations partway through. Conversations started before this version keep getting it at each reply.
+
+For researchers and admins:
+- **Allowed prompts:** the admin dashboard asks outright for "Any shared prompt" or "Only the ones ticked below". A flags row with no allowed list now means any shared prompt.
+- **A character or guide that an exercise uses can't be deleted.** The answer is a 409 that names the exercises.
+- **Renaming a group that participants see under its flow's name** (a flow's only group, or a repeating group) renames the flow too.
+- **Settings:** Interaction context has moved to Study Design's study instructions, and "Custom System Prompts" is now "Saved prompts".
+- **Study Design API:** bad input to the flow, group and exercise APIs gets a 400 with a message, instead of a 500 or a bad row.
+
+### Removed
+- **Per-participant custom instructions** (`ProviderSettings.custom_instructions`) are out of `/api/provider/settings` and `/api/provider_settings`. They were never part of any prompt. The column stays.
+
+### Fixed
+- **A researcher's shared prompts disappeared after their first Settings save.** That save created their flags row with no allowed list, which narrowed their picker to their own prompts.
+- **Nine buttons did nothing,** because the server refused their requests:
+  - in the admin dashboard: deleting a saved prompt, turning a model on or off, and removing an assignment;
+  - on the older Chat Windows page: deleting a window, generating a report, and approving a safety plan;
+  - for participants: deleting a saved selection, on three pages.
+
 ## [0.7.0] - 2026-11-28
 
 The second stage of the participant redesign: groups, speakers, guides, Need help? and a notebook organised by exercise. Researchers set each one up on today's Study Design and Settings pages. This release also closes older gaps in who can see and use system prompts. **The new participant interface is still opt-in** (`participant_ui = v2`), and today's participant pages change only where noted below.
@@ -168,6 +237,7 @@ The first release from cloze-platform:
 The cloze.uk production baseline.
 
 [Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.7.0...HEAD
+[0.8.0]: https://github.com/cloze-platform/cloze/compare/v0.7.0...HEAD
 [0.7.0]: https://github.com/cloze-platform/cloze/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/cloze-platform/cloze/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/cloze-platform/cloze/compare/v0.5.1...v0.6.0
