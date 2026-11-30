@@ -20,9 +20,10 @@
   .chat-row:hover .chat-meta { opacity: 1; }
   .chat-meta { opacity: 0; transition: opacity 0.15s; }
 
-  /* Expandable details */
-  .chat-details { max-height: 0; overflow: hidden; transition: max-height 0.25s ease; }
-  .chat-details.open { max-height: 500px; }
+  /* Expandable details. Open, a chat's form is as tall as it needs: a fixed
+     cap hid the Save button once Cast, Guide and Need help were added. */
+  .chat-details { max-height: 0; overflow: hidden; }
+  .chat-details.open { max-height: none; overflow: visible; }
 
   /* Inline inputs — borderless, just text */
   .inline-input { border: none; background: transparent; outline: none; width: 100%;

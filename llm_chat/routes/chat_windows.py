@@ -2,11 +2,12 @@ import json
 import time
 from flask import Blueprint, jsonify, request, abort
 from flask_login import login_required, current_user
+from sqlalchemy import or_
 from ..extensions import db
 from ..models import ChatWindow, ChatTemplate, User, Conversation, SafetyPlan, ProviderFeatureFlags
 from ..utils.settings_resolution import get_effective_setting
 from ..utils.prompt_access import checked_prompt_id
-from ..services import participant_nav, readiness
+from ..services import participant_nav, readiness, test_participants
 from ..services.guides import note_stored_from
 
 window_bp = Blueprint("chat_windows", __name__, url_prefix="/api/windows")
@@ -16,6 +17,9 @@ window_bp = Blueprint("chat_windows", __name__, url_prefix="/api/windows")
 def get_chat_windows():
     """Get chat windows for current user or managed patients"""
     if current_user.is_patient():
+        # A test participant has the whole study as it's saved now.
+        if current_user.is_test_participant and test_participants.sync(current_user):
+            db.session.commit()
         # Get visible windows for current patient
         windows = ChatWindow.query.filter_by(patient_id=current_user.id, visible=True).all()
     elif current_user.is_provider():
@@ -379,8 +383,10 @@ def start_conversation_from_template():
                                                  template_id=template.id).first()):
         abort(404)
 
-    # Safety plan gating: patient must have an active (approved) safety plan
-    if get_effective_setting('require_safety_plan', window.provider_id, True):
+    # Safety plan gating: patient must have an active (approved) safety plan.
+    # Test participants aren't held up by it (services/test_participants.py).
+    if (get_effective_setting('require_safety_plan', window.provider_id, True)
+            and not current_user.is_test_participant):
         active_plan = SafetyPlan.get_active_plan(current_user.id)
         if not active_plan:
             return jsonify({
@@ -388,12 +394,14 @@ def start_conversation_from_template():
                          'Please complete your safety plan sections first.'
             }), 403
 
-    # Check if conversation already exists for this template
-    existing = Conversation.query.filter_by(
-        user_id=current_user.id,
-        window_id=window.id,
-        template_id=template_id
-    ).first()
+    # Check if conversation already exists for this template (one started
+    # over doesn't count: a new one followed it)
+    existing = Conversation.query.filter(
+        Conversation.user_id == current_user.id,
+        Conversation.window_id == window.id,
+        Conversation.template_id == template_id,
+        or_(Conversation.end_reason.is_(None), Conversation.end_reason != Conversation.RESTARTED),
+    ).order_by(Conversation.id).first()
 
     if existing:
         return jsonify({'conversation_id': existing.id, 'existing': True})

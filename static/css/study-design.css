@@ -237,3 +237,11 @@
 .sd-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 95; padding: 10px 16px;
   border-radius: 12px; background: var(--sd-ink); color: var(--sd-card); font-size: 14px; }
 .sd-hidden { display: none !important; }
+
+/* Test participants, under Participants */
+.sd-tests { padding-top: 20px; border-top: 1px solid var(--sd-rule); }
+.sd-tests-title { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
+.sd-signin { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 12px 0 0; }
+.sd-signin dt { color: var(--sd-muted); }
+.sd-signin dd { margin: 0; overflow-wrap: anywhere; user-select: all; }
+.sd-modal-box label.sd-label { display: block; margin: 4px 0 6px; font-size: 14px; font-weight: 600; }

@@ -34,7 +34,7 @@ from ..models import ChatTemplate, ChatWindow, Conversation, Message, Report, Sa
 from ..models.study_flow import FlowEnrollment, FlowPhase, StudyFlow
 from ..utils.settings_resolution import Settings, get_provider_id_for_patient
 from ..utils.access_hours import DEFAULT_TZ
-from . import readiness
+from . import readiness, test_participants
 from .conversation_end import stamp_window_closed, turn_limit
 
 NOT_STARTED, STARTED, FINISHED = "not_started", "started", "finished"
@@ -242,7 +242,8 @@ class Nav:
 
     @cached_property
     def safety_plan(self):
-        return safety_plan_state(self.user.id, self.provider_id, self.settings)
+        return safety_plan_state(self.user.id, self.provider_id, self.settings,
+                                 test=self.user.is_test_participant)
 
     @cached_property
     def can_save(self):
@@ -301,6 +302,9 @@ def build(user, now=None):
     """Everything a participant's pages show about their study, as of now."""
     now = time.time() if now is None else now
     provider_id = get_provider_id_for_patient(user.id) if user.is_patient() else None
+    # A test participant has the whole study as it's saved now.
+    if user.is_test_participant and test_participants.sync(user, provider_id, now):
+        db.session.commit()
     settings = Settings(provider_id)
     max_turns = settings.get("max_turns_per_conversation") if user.is_patient() else None
 
@@ -323,10 +327,11 @@ def build(user, now=None):
                  if windows else [])
     counts = _message_counts([c.id for c in conversations])
 
-    # An exercise's conversation: the first one for its window and template.
+    # An exercise's conversation: the first one for its window and template
+    # that wasn't started over.
     by_exercise = {}
     for c in sorted(conversations, key=lambda c: c.id):
-        if c.window_id and c.template_id:
+        if c.window_id and c.template_id and c.end_reason != Conversation.RESTARTED:
             by_exercise.setdefault((c.window_id, c.template_id), c)
     # An exercise that isn't ready is hidden until it's started (services/readiness.py).
     allowed = {}
@@ -438,10 +443,11 @@ def _visible_chats(conversations, windows, counts, now):
     return chats
 
 
-def safety_plan_state(patient_id, provider_id, settings=None):
+def safety_plan_state(patient_id, provider_id, settings=None, test=False):
+    """A test participant sees the plan as participants do, but isn't held up
+    by it (services/test_participants.py)."""
     settings = settings or Settings(provider_id)
-    required = bool(settings.get("require_safety_plan", True))
-    if not required:
+    if not settings.get("require_safety_plan", True):
         return SafetyPlanState(required=False, state="off")
     plans = SafetyPlan.query.filter(SafetyPlan.patient_id == patient_id,
                                     SafetyPlan.status.in_(("active", "pending_review", "draft"))).all()
@@ -459,7 +465,7 @@ def safety_plan_state(patient_id, provider_id, settings=None):
         state = "change_waiting" if pending else "approved"
     else:
         state = "waiting"
-    return SafetyPlanState(required=True, state=state, sections_done=sections_done)
+    return SafetyPlanState(required=not test, state=state, sections_done=sections_done)
 
 
 def notebook_entries(user_id, limit=50, conversation_id=None):

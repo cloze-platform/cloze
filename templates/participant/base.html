@@ -29,6 +29,14 @@
   {# Polite announcements: new replies, errors, saved lines. See static/participant/*.js. #}
   <div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
+  {# A researcher's test participant (services/test_participants.py) is told so on every page. #}
+  {% if current_user.is_authenticated and current_user.is_test_participant %}
+  <div data-test-bar class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-b border-p-line bg-p-raised px-3 py-1.5 text-center text-[13px] leading-snug text-p-ink-3">
+    <span><strong class="font-semibold text-p-ink">Test participant.</strong> You have the study as it was last saved, with every group open. Nothing here counts in the study.</span>
+    {% block test_actions %}{% endblock %}
+  </div>
+  {% endif %}
+
   <div class="flex min-h-screen flex-col lg:flex-row">
     {% block menu %}{% if nav %}{% include "participant/_menu.html" %}{% endif %}{% endblock %}
     <main id="main" tabindex="-1" class="min-w-0 flex-1 focus:outline-none">

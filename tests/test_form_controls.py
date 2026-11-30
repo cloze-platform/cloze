@@ -42,3 +42,12 @@ def test_need_help_sits_after_the_safety_disclaimer_with_a_preview(app, make_use
              ("greetingSection", "disclaimerSection", "needHelpSection", "mediaSection")]
     assert order == sorted(order)
     assert "preview: 'beside'" in page
+
+
+def test_an_open_chat_on_the_classic_study_design_page_shows_its_save_button(app, make_user, login_as):
+    """A fixed height on the open chat hid Save below Cast, Guide and Need help
+    (v0.7.0). Open, a chat's form is as tall as it needs."""
+    import re
+    page = login_as(make_user("prov", role="provider")).get("/provider/study-design/classic").get_data(as_text=True)
+    rule = re.search(r"\.chat-details\.open\s*\{([^}]*)\}", page).group(1)
+    assert "max-height: none" in rule and "overflow: visible" in rule

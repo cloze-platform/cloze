@@ -9,13 +9,17 @@ the account's always-available flow, a "days N to M" group in its dated
 Participants join the study as a whole: they're enrolled in each of the
 account's flows that can take them.
 """
+import secrets
+
 from flask import Blueprint, abort, jsonify, request
 from flask_login import current_user
+from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import ChatWindow, FlowChat, FlowEnrollment, FlowPhase, Model, StudyFlow, User
-from ..services import reach, readiness
+from ..services import reach, readiness, test_participants
 from ..utils.decorators import role_required
+from ..utils.passwords import validate_password
 from .provider import (_enroll_in_flow, _log_provider_action, _phase_days, _phase_text, _whole_number,
                        _withdraw_from_flow, add_phase, can_enroll, named_by_flow, MAX_CYCLES, MAX_DAYS)
 
@@ -168,8 +172,10 @@ def create_group():
 # ── Participants ───────────────────────────────────────────────
 
 def _researchers_participants():
+    """The researcher's participants, without their test participants."""
     ids = [pp.patient_id for pp in current_user.patients]
-    return User.query.filter(User.id.in_(ids)).order_by(User.username).all() if ids else []
+    return (User.query.filter(User.id.in_(ids), User.is_test.isnot(True)).order_by(User.username).all()
+            if ids else [])
 
 
 @study_bp.route("/api/provider/study/participants", methods=["GET"])
@@ -227,3 +233,53 @@ def withdraw_from_study(patient_id):
         return jsonify({"error": "This participant isn't in the study."}), 404
     db.session.commit()
     return jsonify({"status": "success", "windows_hidden": sum(h or 0 for h in hidden)})
+
+
+# ── Test participants (services/test_participants.py) ──────────
+
+def _test_participant(user):
+    return {"id": user.id, "username": user.username, "created_at": user.created_at}
+
+
+@study_bp.route("/api/provider/study/test-participants", methods=["GET"])
+@role_required("provider")
+def list_test_participants():
+    """The researcher's test participants that can still sign in."""
+    return jsonify({"test_participants": [_test_participant(u) for u in test_participants.of(current_user)
+                                          if u.visible]})
+
+
+@study_bp.route("/api/provider/study/test-participants", methods=["POST"])
+@role_required("provider")
+def add_test_participant():
+    """{password?}: a new test participant, already in the whole study. The
+    password is the researcher's, or made here; it's returned this once."""
+    password = ((request.json or {}).get("password") or "").strip()
+    if password:
+        error = validate_password(password)
+        if error:
+            return jsonify({"error": error}), 400
+    else:
+        password = secrets.token_urlsafe(9)
+    try:
+        user = test_participants.create(current_user, password)
+        _log_provider_action("test_participant_created", "user", user.id, {"username": user.username})
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Couldn't make the account's name. Please try again."}), 409
+    return jsonify({**_test_participant(user), "password": password}), 201
+
+
+@study_bp.route("/api/provider/study/test-participants/<int:user_id>", methods=["DELETE"])
+@role_required("provider")
+def remove_test_participant(user_id):
+    """It can't sign in any more, and its groups are hidden. Its conversations stay."""
+    user = db.session.get(User, user_id)
+    if (user is None or not test_participants.is_test(user) or not user.visible
+            or not current_user.can_access_patient(user_id)):
+        abort(404)
+    test_participants.remove(user)
+    _log_provider_action("test_participant_removed", "user", user.id, {"username": user.username})
+    db.session.commit()
+    return jsonify({"status": "success"})

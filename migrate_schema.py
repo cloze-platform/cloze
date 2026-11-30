@@ -97,6 +97,8 @@ COLUMN_ADDITIONS = [
     ('provider_feature_flags', 'need_help', 'TEXT'),
     ('flow_chats', 'need_help_mode', 'VARCHAR(10)'),
     ('flow_chats', 'need_help', 'TEXT'),
+    # Test participants: kept current with Study Design, kept out of the data.
+    ('users', 'is_test', 'BOOLEAN'),
 ]
 
 # ── Indexes on existing tables ───────────────────────────────────

@@ -15,8 +15,8 @@ from ..models import ProviderFeatureFlags
 from ..utils.settings_resolution import Settings, get_effective_setting, get_provider_id_for_patient
 from ..services.greeting import resolve_greeting
 from ..services.speakers import cast_for_template, reply_parts
-from ..services.guides import with_guide
-from ..services import participant_nav
+from ..services.guides import note_stored_from, with_guide
+from ..services import participant_nav, readiness, test_participants
 from ..services.conversation_end import end as end_conversation, stamp_window_closed, turn_limit
 from ..utils.participant_ui import uses_v2
 from ..utils.decorators import role_required
@@ -559,7 +559,47 @@ def _send_result(conversation, user_message, reply, max_turns=None, repeat=False
 ENDED_MESSAGES = {
     Conversation.TURN_LIMIT: 'This conversation has used all its turns.',
     Conversation.WINDOW_CLOSED: 'This chat window has closed.',
+    Conversation.RESTARTED: 'This exercise was started over.',
 }
+
+
+@conv_bp.route("/api/conversations/<int:conversation_id>/start-over", methods=["POST"])
+@login_required
+def start_over(conversation_id):
+    """Start an exercise over: this conversation ends as restarted and stays
+    in the data, and a new one starts at once, with the exercise as it's saved
+    now and the safety agreement carried over. Test participants only, for
+    now (services/test_participants.py)."""
+    if not current_user.is_test_participant:
+        abort(404)
+    conversation = db.session.get(Conversation, conversation_id)
+    if (conversation is None or conversation.user_id != current_user.id or conversation.template_id is None
+            or conversation.end_reason == Conversation.RESTARTED):
+        abort(404)
+    test_participants.sync(current_user)     # the exercise as it's saved now
+    template = db.session.get(ChatTemplate, conversation.template_id)
+    window = template.window if template is not None else None
+    if template is None or window is None or not template.visible or not window.visible:
+        return jsonify({'error': 'The study team has removed this exercise.'}), 404
+    if readiness.hidden_from_participants(template, window.provider_id):
+        db.session.commit()
+        return jsonify({'error': "This exercise isn't ready to start. Study Design says why."}), 409
+    end_conversation(conversation, Conversation.RESTARTED)
+    fresh = Conversation(
+        user_id=current_user.id,
+        title=template.title,
+        model_id=template.model_id,
+        system_prompt_id=template.system_prompt_id,
+        system_prompt_content=template.get_system_prompt_content(),
+        window_id=window.id,
+        template_id=template.id,
+        consent_provided=bool(conversation.consent_provided),
+    )
+    db.session.add(fresh)
+    db.session.flush()
+    note_stored_from(fresh)
+    db.session.commit()
+    return jsonify({'conversation_id': fresh.id}), 201
 
 
 def _ended_response(conversation):
@@ -785,7 +825,8 @@ def get_user_settings_flags():
 
     flags = {
         'users_can_save_selections': get_effective_setting('users_can_save_selections', provider_id, True),
-        'require_safety_plan': get_effective_setting('require_safety_plan', provider_id, True),
+        'require_safety_plan': (get_effective_setting('require_safety_plan', provider_id, True)
+                                and not current_user.is_test_participant),
         'enable_nlp_report': get_effective_setting('enable_nlp_report', provider_id, True),
     }
     if current_user.is_provider():
