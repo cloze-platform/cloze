@@ -989,7 +989,7 @@
     { key: 'allow_custom_prompts', label: 'Allow custom prompts', desc: 'Provider can write custom system prompt text in templates', type: 'bool' },
     { key: 'max_turns_per_conversation', label: 'Max turns per conversation', desc: 'Maximum user exchanges per conversation (blank = unlimited)', type: 'int' },
     { key: 'allowed_models', label: 'Allowed models', desc: 'Restrict this provider to specific models (blank = all models)', type: 'models' },
-    { key: 'allowed_prompts', label: 'System prompts', desc: 'Select which prompts this provider can use. None selected = general prompt only.', type: 'prompts' },
+    { key: 'allowed_prompts', label: 'System prompts', desc: 'Which shared prompts this researcher can choose. Prompts they write themselves are always available.', type: 'prompts' },
     { key: 'default_system_prompt_id', label: 'Default system prompt', desc: 'Prompt used when templates don\'t specify one', type: 'prompt' },
     { key: 'safety_disclaimer_text', label: 'Safety disclaimer override', desc: 'Custom safety disclaimer modal text (HTML allowed)', type: 'text' },
   ];
@@ -1047,6 +1047,12 @@
         } else if (def.type === 'prompts') {
           html += '</div></div>';
           var selectedPrompts = (!f.inherited && f.value) ? f.value : [];
+          // Any shared prompt (null) or only the ones ticked (a list, possibly empty).
+          var onlyTicked = !f.inherited && Array.isArray(f.value);
+          html += '<div class="mt-2 flex flex-wrap gap-4 text-sm text-stone-700" role="radiogroup" aria-label="Shared prompts">';
+          html += '<label class="flex items-center gap-2"><input type="radio" name="flag_allowed_prompts_mode" value="any"' + (onlyTicked ? '' : ' checked') + '> Any shared prompt</label>';
+          html += '<label class="flex items-center gap-2"><input type="radio" name="flag_allowed_prompts_mode" value="ticked"' + (onlyTicked ? ' checked' : '') + '> Only the ones ticked below</label>';
+          html += '</div>';
           html += '<div class="mt-2 rounded-lg border border-stone-200 bg-white divide-y divide-stone-100 overflow-y-auto" style="max-height:250px">';
           if (visiblePrompts.length === 0) {
             html += '<div class="px-4 py-4 text-xs text-stone-400 text-center">No prompts configured. Add prompts in the Settings tab.</div>';
@@ -1130,7 +1136,9 @@
         checkboxes.forEach(function(cb) {
           if (cb.checked) selected.push(parseInt(cb.dataset.promptId, 10));
         });
-        payload.allowed_prompts = selected.length > 0 ? selected : null;
+        // null: any shared prompt. A list, even an empty one, narrows them.
+        var mode = document.querySelector('input[name="flag_allowed_prompts_mode"]:checked');
+        payload.allowed_prompts = mode && mode.value === 'ticked' ? selected : null;
       }
     });
 

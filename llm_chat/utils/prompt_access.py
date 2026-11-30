@@ -15,21 +15,21 @@ NOT_YOURS = "That system prompt isn't one you can use."
 
 def prompts_for_provider(provider_id):
     """The prompts a researcher can choose: shared prompts (no owner) and
-    their own, then narrowed by the admin's allowed_prompts for them. With no
-    flags row there's no narrowing; with one but no list, only their own."""
+    their own. The admin can narrow the shared ones with allowed_prompts: a
+    list (possibly empty) of the shared prompts allowed. NULL means the admin
+    hasn't narrowed them, whether or not the researcher has a flags row (a
+    researcher's own first Settings save creates one)."""
     prompts = SystemPrompt.query.filter(
         SystemPrompt.visible.is_(True),
         db.or_(SystemPrompt.created_by.is_(None), SystemPrompt.created_by == provider_id),
     ).all()
     flags = ProviderFeatureFlags.query.filter_by(provider_id=provider_id).first()
-    if not flags:
+    if flags is None or flags.allowed_prompts is None:
         return prompts
-    allowed = set()
-    if flags.allowed_prompts:
-        try:
-            allowed = set(json.loads(flags.allowed_prompts))
-        except (TypeError, ValueError):
-            allowed = set()
+    try:
+        allowed = set(json.loads(flags.allowed_prompts))
+    except (TypeError, ValueError):
+        allowed = set()   # unreadable: the narrowest reading
     return [p for p in prompts if p.id in allowed or p.created_by == provider_id]
 
 
