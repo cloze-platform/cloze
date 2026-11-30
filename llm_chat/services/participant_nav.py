@@ -327,10 +327,11 @@ def build(user, now=None):
                  if windows else [])
     counts = _message_counts([c.id for c in conversations])
 
-    # An exercise's conversation: the first one for its window and template.
+    # An exercise's conversation: the first one for its window and template
+    # that wasn't started over.
     by_exercise = {}
     for c in sorted(conversations, key=lambda c: c.id):
-        if c.window_id and c.template_id:
+        if c.window_id and c.template_id and c.end_reason != Conversation.RESTARTED:
             by_exercise.setdefault((c.window_id, c.template_id), c)
     # An exercise that isn't ready is hidden until it's started (services/readiness.py).
     allowed = {}

@@ -2,6 +2,7 @@ import json
 import time
 from flask import Blueprint, jsonify, request, abort
 from flask_login import login_required, current_user
+from sqlalchemy import or_
 from ..extensions import db
 from ..models import ChatWindow, ChatTemplate, User, Conversation, SafetyPlan, ProviderFeatureFlags
 from ..utils.settings_resolution import get_effective_setting
@@ -393,12 +394,14 @@ def start_conversation_from_template():
                          'Please complete your safety plan sections first.'
             }), 403
 
-    # Check if conversation already exists for this template
-    existing = Conversation.query.filter_by(
-        user_id=current_user.id,
-        window_id=window.id,
-        template_id=template_id
-    ).first()
+    # Check if conversation already exists for this template (one started
+    # over doesn't count: a new one followed it)
+    existing = Conversation.query.filter(
+        Conversation.user_id == current_user.id,
+        Conversation.window_id == window.id,
+        Conversation.template_id == template_id,
+        or_(Conversation.end_reason.is_(None), Conversation.end_reason != Conversation.RESTARTED),
+    ).order_by(Conversation.id).first()
 
     if existing:
         return jsonify({'conversation_id': existing.id, 'existing': True})

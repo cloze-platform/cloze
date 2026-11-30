@@ -38,6 +38,7 @@ For researchers:
   - Each has a username (`<researcher>Test01`) and a password, chosen or made for you, to sign in on a phone or in a private window beside Study Design.
   - It always has the study as it was last saved: its exercises catch up with each change when it next opens a page, new groups and exercises appear, and deleted ones go.
   - Every group is open to it from the start, whatever the group's days, and it doesn't need a safety plan.
+  - **Start over**, on any exercise it has begun, ends that conversation and opens a new one with the exercise as it's saved now. The old one stays in the data.
   - Every page it sees says "Test participant".
   - It's kept out of the participant list, the counts of who a change reaches, the admin's participant total and scheduled reports. Its chats still show on the Chats pages, under its name.
   - A test participant can be given a new password, or removed so it can't sign in. Its conversations stay.
@@ -56,7 +57,7 @@ For researchers:
   - `POST /api/provider/chats/<id>/prompt-preview`;
   - `GET …/reach` on chats, groups (`phases`), the study, speakers and guides;
   - the study outline, new groups and study-wide enrollment, under `/api/provider/study`;
-  - test participants, at `/api/provider/study/test-participants`.
+  - test participants, at `/api/provider/study/test-participants`, and `POST /api/conversations/<id>/start-over`.
 - **Audit:** changes to flows, groups, exercises, characters, guides and study instructions are logged with each changed field's value before and after. Hiding, showing and deleting a prompt is logged too.
 
 ### Changed

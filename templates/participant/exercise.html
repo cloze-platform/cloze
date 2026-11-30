@@ -298,6 +298,13 @@
 {% endif %}
 {% endblock %}
 
+{% block test_actions %}
+  {% if exercise.conversation_id %}
+    <button type="button" data-start-over="{{ exercise.conversation_id }}"
+            class="min-h-8 rounded-lg border border-p-line-strong bg-p-surface px-3 text-[13px] font-semibold text-p-ink hover:bg-p-page disabled:opacity-60">Start over</button>
+  {% endif %}
+{% endblock %}
+
 {% block scripts %}
 {% include "_markdown_scripts.html" %}
 <script src="{{ url_for('static', filename='js/shared.js') }}"></script>
@@ -306,4 +313,5 @@
 {% if need_help %}<script src="{{ url_for('static', filename='participant/need-help.js') }}"></script>{% endif %}
 {% if notebook is not none or guide %}<script src="{{ url_for('static', filename='participant/panel.js') }}"></script>{% endif %}
 {% if notebook is not none %}<script src="{{ url_for('static', filename='participant/select-save.js') }}"></script>{% endif %}
+{% if current_user.is_test_participant and exercise.conversation_id %}<script src="{{ url_for('static', filename='participant/start-over.js') }}"></script>{% endif %}
 {% endblock %}

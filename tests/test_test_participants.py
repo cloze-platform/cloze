@@ -147,6 +147,46 @@ def test_a_test_participant_doesnt_keep_a_flow_from_being_deleted(db, design, lo
     assert db.session.get(StudyFlow, design.flow.id) is None
 
 
+# ── Start over ─────────────────────────────────────────────────
+
+def test_start_over_ends_the_conversation_and_starts_one_with_the_exercise_as_saved(db, design, login_as):
+    test = db.session.get(User, add_test(design, login_as)["id"])
+    first = start(login_as, test, exercises_of(test.id)[design.chat.id].id)
+    design.chat.custom_system_prompt = "Answer as Sky, briefly."
+    db.session.commit()
+
+    resp = login_as(test).post(f"/api/conversations/{first}/start-over", json={})
+    assert resp.status_code == 201, resp.get_json()
+    fresh = db.session.get(Conversation, resp.get_json()["conversation_id"])
+    old = db.session.get(Conversation, first)
+    assert old.end_reason == Conversation.RESTARTED and old.ended_at is not None
+    assert "Answer as Sky, briefly." in fresh.system_prompt_content
+    assert fresh.consent_provided and fresh.template_id == old.template_id
+
+    # The exercise now opens the new conversation, and the old one takes no more messages.
+    template = open_page(login_as, test)[0]["templates"][0]
+    assert template["conversation_id"] == fresh.id
+    resp = login_as(test).post(f"/api/conversation/{first}/message",
+                               json={"message": "hello", "client_message_id": "start-over-0001"})
+    assert resp.status_code == 403 and resp.get_json()["end_reason"] == Conversation.RESTARTED
+    # Starting the exercise again finds the new conversation, not a third one.
+    resp = login_as(test).post("/api/windows/start_conversation", json={"template_id": fresh.template_id})
+    assert resp.get_json()["conversation_id"] == fresh.id
+
+
+def test_only_a_test_participant_starts_over_and_only_its_own_conversation(db, design, login_as):
+    design.enroll()
+    db.session.add(AdminSettings(setting_name="require_safety_plan", setting_value="false"))
+    db.session.commit()
+    real = start(login_as, design.patient, exercises_of(design.patient.id)[design.chat.id].id)
+    assert login_as(design.patient).post(f"/api/conversations/{real}/start-over", json={}).status_code == 404
+    test = db.session.get(User, add_test(design, login_as)["id"])
+    assert login_as(test).post(f"/api/conversations/{real}/start-over", json={}).status_code == 404
+    mine = start(login_as, test, exercises_of(test.id)[design.chat.id].id)
+    assert login_as(test).post(f"/api/conversations/{mine}/start-over", json={}).status_code == 201
+    assert login_as(test).post(f"/api/conversations/{mine}/start-over", json={}).status_code == 404
+
+
 # ── The safety plan ───────────────────────────────────────────
 
 def test_a_test_participant_isnt_held_up_by_a_required_safety_plan(db, design, login_as):
@@ -207,8 +247,17 @@ def test_sync_leaves_real_participants_alone(db, design):
     assert test_participants.sync(design.patient) is False
 
 
-def test_every_page_says_test_participant(db, design, login_as, v2):
+def test_the_pages_say_test_participant_and_offer_start_over(db, design, login_as, v2):
+    db.session.add(AdminSettings(setting_name="require_safety_plan", setting_value="false"))
+    db.session.commit()
     design.enroll()
     test = db.session.get(User, add_test(design, login_as)["id"])
-    assert "Test participant." in login_as(test).get("/dashboard").get_data(as_text=True)
-    assert "Test participant." not in login_as(design.patient).get("/dashboard").get_data(as_text=True)
+    home = login_as(test).get("/dashboard").get_data(as_text=True)
+    assert "Test participant." in home and "data-start-over" not in home
+    mine = start(login_as, test, exercises_of(test.id)[design.chat.id].id)
+    page = login_as(test).get(f"/exercise/{mine}").get_data(as_text=True)
+    assert f'data-start-over="{mine}"' in page and "participant/start-over.js" in page
+
+    theirs = start(login_as, design.patient, exercises_of(design.patient.id)[design.chat.id].id)
+    page = login_as(design.patient).get(f"/exercise/{theirs}").get_data(as_text=True)
+    assert "Test participant." not in page and "data-start-over" not in page

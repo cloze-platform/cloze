@@ -65,6 +65,7 @@ class Conversation(db.Model):
 
     TURN_LIMIT = 'turn_limit'          # the participant used the last turn
     WINDOW_CLOSED = 'window_closed'    # its chat window ended
+    RESTARTED = 'restarted'            # started over (test participants, for now); a new one follows
 
     messages = db.relationship(
         'Message',
