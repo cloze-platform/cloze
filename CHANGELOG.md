@@ -41,6 +41,7 @@ For researchers:
   - **Start over**, on any exercise it has begun, ends that conversation and opens a new one with the exercise as it's saved now. The old one stays in the data.
   - Every page it sees says "Test participant".
   - It's kept out of the participant list, the counts of who a change reaches, the admin's participant total and scheduled reports. Its chats still show on the Chats pages, under its name.
+  - A CLOZE-Guard alert from a test participant says so in the email.
   - A test participant can be given a new password, or removed so it can't sign in. Its conversations stay.
 - **Settings, AI behaviour,** says what goes into every conversation:
   - the monitoring disclosure;

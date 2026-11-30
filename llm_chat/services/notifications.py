@@ -14,16 +14,22 @@ logged no-op rather than raising.
 from flask import current_app
 
 SUBJECT = "[Cloze] Safety notification requires attention"
+# An alert from a researcher's test participant (services/test_participants.py)
+# says so, so nobody treats it as a participant's.
+TEST_SUBJECT = "[Cloze] Test participant: safety notification"
+TEST_NOTE = ("This one came from a test participant, set up by your research team "
+             "to try the study. No participant is involved.")
 
 
 def _dashboard_url():
     return current_app.config["CLOZE_PUBLIC_URL"] + "/provider/dashboard"
 
 
-def _text_body(url):
+def _text_body(url, test=False):
     return (
         "Safety notification\n\n"
-        "A safety notification in your study requires attention. Please sign in "
+        + (TEST_NOTE + "\n\n" if test else "")
+        + "A safety notification in your study requires attention. Please sign in "
         "to your provider dashboard to review the details:\n"
         f"{url}\n\n"
         "This is an automated message from CLOZE-Guard. For privacy, it contains "
@@ -32,7 +38,9 @@ def _text_body(url):
     )
 
 
-def _html_body(url):
+def _html_body(url, test=False):
+    note = (f'<p style="margin:0 0 16px;padding:10px 12px;border-radius:8px;background:#fef3c7;font-size:14px;'
+            f'line-height:1.5;color:#78350f;">{TEST_NOTE}</p>' if test else "")
     return f"""\
 <!doctype html>
 <html>
@@ -45,6 +53,7 @@ def _html_body(url):
           </td></tr>
           <tr><td style="padding:32px 28px 8px;">
             <h1 style="margin:0 0 12px;font-size:20px;color:#1c1917;">Safety notification</h1>
+            {note}
             <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#44403c;">
               A safety notification in your study requires attention. Please sign in to your provider dashboard to review the details.
             </p>
@@ -63,12 +72,13 @@ def _html_body(url):
 </html>"""
 
 
-def send_guard_email(recipients, patient_id=None):
+def send_guard_email(recipients, patient_id=None, test=False):
     """Send a generic safety-notification alert to configured research staff.
 
     Args:
         recipients: comma-separated recipient address string.
         patient_id: used only for the server-side log line — never in the email.
+        test: the message came from a test participant; the email says so.
     """
     sender = current_app.config["CLOZE_GUARD_SENDER"]
     region = current_app.config["AWS_SES_REGION"]
@@ -99,10 +109,10 @@ def send_guard_email(recipients, patient_id=None):
             Source=sender,
             Destination={"ToAddresses": to_addresses},
             Message={
-                "Subject": {"Data": SUBJECT},
+                "Subject": {"Data": TEST_SUBJECT if test else SUBJECT},
                 "Body": {
-                    "Text": {"Data": _text_body(url)},
-                    "Html": {"Data": _html_body(url)},
+                    "Text": {"Data": _text_body(url, test)},
+                    "Html": {"Data": _html_body(url, test)},
                 },
             },
         )

@@ -106,7 +106,8 @@ def scan_and_escalate(patient, conversation, text, client_message_id=None):
     if flags.guard_notify_email:
         try:
             from .notifications import send_guard_email
-            send_guard_email(flags.guard_notify_email, patient_id=patient.id)
+            send_guard_email(flags.guard_notify_email, patient_id=patient.id,
+                             test=patient.is_test_participant)
         except Exception:
             current_app.logger.exception("CLOZE-Guard: email notification failed")
 

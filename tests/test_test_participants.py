@@ -187,7 +187,7 @@ def test_only_a_test_participant_starts_over_and_only_its_own_conversation(db, d
     assert login_as(test).post(f"/api/conversations/{mine}/start-over", json={}).status_code == 404
 
 
-# ── The safety plan ───────────────────────────────────────────
+# ── The safety plan, and Guard ─────────────────────────────────
 
 def test_a_test_participant_isnt_held_up_by_a_required_safety_plan(db, design, login_as):
     design.enroll()
@@ -196,6 +196,21 @@ def test_a_test_participant_isnt_held_up_by_a_required_safety_plan(db, design, l
     assert blocked.status_code == 403
     test = db.session.get(User, add_test(design, login_as)["id"])
     start(login_as, test, exercises_of(test.id)[design.chat.id].id)
+
+
+def test_a_guard_alert_from_a_test_participant_says_so(db, design, login_as, monkeypatch):
+    from llm_chat.services import guard, notifications
+    sent = []
+    monkeypatch.setattr(notifications, "send_guard_email", lambda *a, **kw: sent.append(kw))
+    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, guard_enabled=True,
+                                        guard_keywords='["hopeless"]', guard_notify_email="team@example.test"))
+    db.session.commit()
+    test = db.session.get(User, add_test(design, login_as)["id"])
+    conversation = db.session.get(Conversation, start(login_as, test, exercises_of(test.id)[design.chat.id].id))
+    assert guard.scan_and_escalate(test, conversation, "I feel hopeless") is not None
+    assert sent[-1]["test"] is True
+    assert notifications.TEST_NOTE in notifications._text_body("u", test=True)
+    assert notifications.TEST_NOTE not in notifications._html_body("u")
 
 
 # ── Kept out of the study's data ───────────────────────────────
