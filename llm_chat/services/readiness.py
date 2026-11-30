@@ -1,0 +1,81 @@
+"""Whether an exercise is ready for participants.
+
+An exercise that isn't ready is marked in the researcher's outline with the
+reason, and hidden from participants who haven't started it: it isn't
+listed, and it can't be started. Conversations already under way carry on.
+
+What makes an exercise not ready:
+- its model is hidden by the admin (Model.visible), or isn't one of the
+  models the admin allows this researcher;
+- its guide is set to open when the chat starts, or for the AI to read, but
+  the guide is gone.
+A cast whose characters have all been deleted is a warning only: the chat
+still works, its replies just show without characters.
+
+A model's reachability (Model.is_available) isn't used: it changes with
+every outage.
+"""
+import json
+
+from ..extensions import db
+from ..models import Guide, ProviderFeatureFlags, Speaker
+
+MODEL_HIDDEN = "model_hidden"
+MODEL_NOT_ALLOWED = "model_not_allowed"
+GUIDE_MISSING = "guide_missing"
+CAST_MISSING = "cast_missing"
+
+BLOCKING = {MODEL_HIDDEN, MODEL_NOT_ALLOWED, GUIDE_MISSING}
+
+MESSAGES = {
+    MODEL_HIDDEN: "Its model has been turned off. Choose another model.",
+    MODEL_NOT_ALLOWED: "Its model isn't one your account can use. Choose another model.",
+    GUIDE_MISSING: "Its guide has been deleted. Choose another guide, or turn off the guide settings.",
+    CAST_MISSING: "All of its characters have been deleted, so replies show without characters.",
+}
+
+
+def allowed_model_ids(provider_id):
+    """The model ids the admin allows this researcher, or None for any."""
+    flags = ProviderFeatureFlags.query.filter_by(provider_id=provider_id).first() if provider_id else None
+    if flags is None or not flags.allowed_models:
+        return None
+    allowed = json.loads(flags.allowed_models)
+    return set(allowed) if allowed else None
+
+
+def problems(provider_id, model, flow_chat=None, allowed=False):
+    """The reasons an exercise isn't ready, in a fixed order: [] when it is.
+    model is the one its conversations would use (a participant's copy keeps
+    the model it was enrolled with); flow_chat, when there is one, supplies
+    the settings read live (guide, cast). Pass allowed (from
+    allowed_model_ids) when checking many exercises for one researcher."""
+    found = []
+    if model is not None:
+        if not model.visible:
+            found.append(MODEL_HIDDEN)
+        if allowed is False:
+            allowed = allowed_model_ids(provider_id)
+        if allowed is not None and model.id not in allowed:
+            found.append(MODEL_NOT_ALLOWED)
+    if flow_chat is not None:
+        if flow_chat.guide_id and (flow_chat.guide_opens_on_start or flow_chat.guide_to_model):
+            guide = db.session.get(Guide, flow_chat.guide_id)
+            if guide is None or guide.deleted_at is not None or guide.owner_id != provider_id:
+                found.append(GUIDE_MISSING)
+        cast = flow_chat.cast_ids
+        if cast and not Speaker.query.filter(Speaker.id.in_(cast), Speaker.owner_id == provider_id,
+                                             Speaker.deleted_at.is_(None)).count():
+            found.append(CAST_MISSING)
+    return found
+
+
+def chat_problems(flow_chat):
+    """problems() for a study-design exercise, as the researcher's outline shows it."""
+    return problems(flow_chat.phase.flow.provider_id, flow_chat.model, flow_chat)
+
+
+def hidden_from_participants(template, provider_id, allowed=False):
+    """Whether a participant's exercise that they haven't started is hidden:
+    it has a problem that blocks it."""
+    return bool(BLOCKING.intersection(problems(provider_id, template.model, template.flow_chat, allowed)))

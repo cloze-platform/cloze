@@ -34,6 +34,7 @@ from ..models import ChatTemplate, ChatWindow, Conversation, Message, Report, Sa
 from ..models.study_flow import FlowEnrollment, FlowPhase, StudyFlow
 from ..utils.settings_resolution import Settings, get_provider_id_for_patient
 from ..utils.access_hours import DEFAULT_TZ
+from . import readiness
 from .conversation_end import stamp_window_closed
 
 NOT_STARTED, STARTED, FINISHED = "not_started", "started", "finished"
@@ -327,6 +328,10 @@ def build(user, now=None):
     for c in sorted(conversations, key=lambda c: c.id):
         if c.window_id and c.template_id:
             by_exercise.setdefault((c.window_id, c.template_id), c)
+    # An exercise that isn't ready is hidden until it's started (services/readiness.py).
+    allowed = {}
+    templates = [t for t in templates
+                 if (t.window_id, t.id) in by_exercise or not _not_ready(t, windows_by_id, allowed)]
 
     layout = _flow_layout(user.id, windows, provider_id)
     groups = {w.id: Group(window=w, status=w.compute_status(now), **_group_placement(w, layout))
@@ -404,6 +409,15 @@ def _message_counts(conversation_ids):
             .filter(Message.conversation_id.in_(conversation_ids))
             .group_by(Message.conversation_id).all())
     return {cid: (total, int(user_turns or 0)) for cid, total, user_turns in rows}
+
+
+def _not_ready(template, windows, allowed):
+    """readiness.hidden_from_participants, reading each researcher's allowed
+    models once (allowed caches them by researcher)."""
+    provider_id = windows[template.window_id].provider_id
+    if provider_id not in allowed:
+        allowed[provider_id] = readiness.allowed_model_ids(provider_id)
+    return readiness.hidden_from_participants(template, provider_id, allowed[provider_id])
 
 
 def _visible_chats(conversations, windows, counts, now):
