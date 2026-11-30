@@ -13,10 +13,15 @@ from ..models import ChatTemplate, ChatWindow, FlowChat
 def link_templates_to_flow_chats():
     """One-off backfill for chats generated before ChatTemplate.flow_chat_id
     existed: link each to the study-design chat it came from, when exactly one
-    chat in the window's phase has the same title. Returns how many were linked."""
+    chat in the window's phase has the same title. Returns how many were linked.
+
+    Hidden copies are left alone: deleting a study-design chat hides its
+    copies and clears their link on purpose, and a remaining chat with the
+    same title isn't where they came from."""
     linked = 0
     templates = (ChatTemplate.query.join(ChatWindow, ChatTemplate.window_id == ChatWindow.id)
-                 .filter(ChatTemplate.flow_chat_id.is_(None), ChatWindow.phase_id.isnot(None))
+                 .filter(ChatTemplate.flow_chat_id.is_(None), ChatWindow.phase_id.isnot(None),
+                         ChatTemplate.visible.isnot(False))
                  .all())
     for template in templates:
         matches = FlowChat.query.filter_by(phase_id=template.window.phase_id, title=template.title).all()

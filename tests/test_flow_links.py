@@ -106,3 +106,18 @@ def test_backfill_links_only_unambiguous_matches(provider, patient, flow, model)
     links = {t.title: t.flow_chat_id for t in ChatTemplate.query.all()}
     assert links == {"Ann": chat_id("Ann"), "Alex": None, "Something else": None}
     assert link_templates_to_flow_chats() == 0  # idempotent
+
+
+def test_backfill_leaves_hidden_copies_of_a_deleted_chat_alone(login_as, provider, patient, flow, model):
+    """Deleting a chat hides its copies and unlinks them. Another chat with the
+    same title isn't where they came from, so the backfill doesn't link them."""
+    enroll(login_as, provider, patient, flow)
+    phase = FlowPhase.query.one()
+    first = login_as(provider).post(f"/api/provider/phases/{phase.id}/chats", json={"title": "New Chat", "model_id": model.id})
+    second = login_as(provider).post(f"/api/provider/phases/{phase.id}/chats", json={"title": "New Chat", "model_id": model.id})
+    assert first.status_code == second.status_code == 201
+    assert login_as(provider).delete(f"/api/provider/chats/{first.get_json()['id']}", headers=JSON_HEADERS).status_code == 200
+
+    assert link_templates_to_flow_chats() == 0
+    hidden = ChatTemplate.query.filter_by(title="New Chat", visible=False).one()
+    assert hidden.flow_chat_id is None
