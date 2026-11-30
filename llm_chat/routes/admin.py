@@ -908,11 +908,24 @@ def update_provider_feature_flags(provider_id):
 @admin_bp.route("/api/admin/prompts", methods=["GET"])
 @role_required('admin')
 def get_all_prompts():
-    """Get all system prompts for management, with full domain content."""
+    """The prompt library: every saved prompt not deleted, offered or hidden,
+    with its owner, who hid it and when, and what uses it. Domain-linked
+    prompts show their file's full text."""
     from prompts.registry import PromptRegistry
+    from ..models import ChatTemplate, FlowChat
     registry = PromptRegistry.instance()
 
-    prompts = SystemPrompt.query.all()
+    prompts = SystemPrompt.query.filter(SystemPrompt.deleted_at.is_(None)).order_by(SystemPrompt.name).all()
+    ids = [p.id for p in prompts]
+    names = {}
+    people = {p.created_by for p in prompts} | {p.hidden_by for p in prompts}
+    people.discard(None)
+    if people:
+        names = {u.id: u.username for u in User.query.filter(User.id.in_(people))}
+    exercises = dict(db.session.query(FlowChat.system_prompt_id, db.func.count(FlowChat.id))
+                     .filter(FlowChat.system_prompt_id.in_(ids)).group_by(FlowChat.system_prompt_id).all()) if ids else {}
+    chats = dict(db.session.query(ChatTemplate.system_prompt_id, db.func.count(ChatTemplate.id))
+                 .filter(ChatTemplate.system_prompt_id.in_(ids)).group_by(ChatTemplate.system_prompt_id).all()) if ids else {}
     result = []
     for p in prompts:
         content = p.content
@@ -927,7 +940,12 @@ def get_all_prompts():
             'content': content,
             'domain_prompt_id': p.domain_prompt_id,
             'visible': p.visible,
+            'status': p.status,
             'created_by': p.created_by,
+            'owner': names.get(p.created_by) if p.created_by else None,
+            'hidden_at': p.hidden_at,
+            'hidden_by': names.get(p.hidden_by),
+            'used_in': {'exercises': exercises.get(p.id, 0), 'participant_chats': chats.get(p.id, 0)},
             'created_at': p.created_at,
         })
     return jsonify(result)
@@ -965,21 +983,33 @@ def update_prompt(prompt_id):
         prompt.name = data['name'].strip()
     if 'content' in data:
         prompt.content = data['content'].strip()
-    if 'visible' in data:
-        prompt.visible = bool(data['visible'])
-    _log_action('prompt_updated', 'system_prompt', prompt_id, {
-        k: data[k] for k in ('name', 'visible') if k in data
-    })
+    # Hidden: kept here, not offered to researchers. (visible is the older
+    # name for the same switch, the other way round.)
+    hidden = data.get('hidden', None if 'visible' not in data else not data['visible'])
+    if hidden is not None and not isinstance(hidden, bool):
+        return jsonify({'error': 'hidden must be true or false.'}), 400
+    changes = {k: data[k] for k in ('name',) if k in data}
+    if hidden is True and prompt.status == SystemPrompt.OFFERED:
+        prompt.hide(current_user)
+        _log_action('prompt_hidden', 'system_prompt', prompt_id, {'name': prompt.name})
+    elif hidden is False and prompt.status == SystemPrompt.HIDDEN:
+        prompt.show()
+        _log_action('prompt_shown', 'system_prompt', prompt_id, {'name': prompt.name})
+    if changes or 'content' in data:
+        _log_action('prompt_updated', 'system_prompt', prompt_id, changes)
     db.session.commit()
-    return jsonify({'status': 'success'})
+    return jsonify({'status': 'success', 'prompt_status': prompt.status})
 
 
 @admin_bp.route("/api/admin/prompts/<int:prompt_id>", methods=["DELETE"])
 @role_required('admin')
 def delete_prompt(prompt_id):
-    """Admin soft-deletes a system prompt."""
+    """Delete a saved prompt from the library for good. The row stays, so
+    exercises and chats already using it keep working."""
     prompt = db.get_or_404(SystemPrompt, prompt_id)
-    prompt.visible = False
+    if prompt.deleted_at is not None:
+        return jsonify({'error': 'This prompt is already deleted.'}), 404
+    prompt.delete(current_user)
     _log_action('prompt_deleted', 'system_prompt', prompt_id, {'name': prompt.name})
     db.session.commit()
     return jsonify({'status': 'success'})

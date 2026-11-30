@@ -360,6 +360,7 @@
           <div class="px-4 py-2.5 bg-stone-50 border-b border-stone-100 text-xs font-medium text-stone-500 uppercase tracking-wide shrink-0" id="promptEditorHeader">Select a prompt to edit</div>
           <div class="flex-1 flex flex-col p-4">
             <input type="hidden" id="promptEditorId" value="">
+            <p id="promptEditorInfo" class="mb-3 text-xs leading-relaxed text-stone-500" role="status"></p>
             <div class="mb-3">
               <label class="mb-1 block text-xs font-medium text-stone-500">Name</label>
               <input type="text" id="promptEditorName" disabled class="w-full rounded border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none disabled:bg-stone-50 disabled:text-stone-400" placeholder="Click a prompt on the left...">
@@ -370,6 +371,7 @@
             </div>
             <div class="flex items-center gap-3">
               <button onclick="savePromptEdit()" id="promptEditorSaveBtn" disabled class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover disabled:opacity-50 disabled:cursor-not-allowed">Save</button>
+              <button onclick="toggleHideCurrentPrompt()" id="promptEditorHideBtn" disabled class="rounded-lg border border-stone-200 px-4 py-2 text-sm font-medium text-stone-600 hover:bg-stone-50 disabled:opacity-50 disabled:cursor-not-allowed">Hide</button>
               <button onclick="deleteCurrentPrompt()" id="promptEditorDeleteBtn" disabled class="rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-500 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed">Delete</button>
               <span id="promptEditorStatus" class="text-xs text-stone-400"></span>
             </div>
@@ -1199,7 +1201,67 @@
     document.getElementById('promptEditorContent').disabled = false;
     document.getElementById('promptEditorSaveBtn').disabled = false;
     document.getElementById('promptEditorDeleteBtn').disabled = false;
+    var hideBtn = document.getElementById('promptEditorHideBtn');
+    hideBtn.disabled = false;
+    hideBtn.textContent = p.status === 'hidden' ? 'Show again' : 'Hide';
+    document.getElementById('promptEditorInfo').textContent = promptInfo(p);
     document.getElementById('promptEditorHeader').textContent = 'Editing: ' + p.name;
+  }
+
+  function promptOwner(p) {
+    return p.owner ? 'Saved by ' + p.owner : (p.domain_prompt_id ? 'Built into Cloze' : 'Shared');
+  }
+
+  function promptUse(p) {
+    var u = p.used_in || { exercises: 0, participant_chats: 0 };
+    if (!u.exercises && !u.participant_chats) return 'Not used by any exercise or chat.';
+    return 'Used by ' + u.exercises + ' exercise' + (u.exercises === 1 ? '' : 's') + ' and ' +
+      u.participant_chats + ' participant chat' + (u.participant_chats === 1 ? '' : 's') + '.';
+  }
+
+  function promptInfo(p) {
+    var state = p.status === 'hidden'
+      ? 'Hidden' + (p.hidden_by ? ' by ' + p.hidden_by : '') + (p.hidden_at ? ' on ' + new Date(p.hidden_at * 1000).toLocaleDateString() : '') +
+        ': not offered to researchers.'
+      : (p.owner ? 'Offered to ' + p.owner + '.' : 'Offered to researchers.');
+    return promptOwner(p) + '. ' + state + ' ' + promptUse(p);
+  }
+
+  function clearPromptEditor() {
+    document.getElementById('promptEditorId').value = '';
+    document.getElementById('promptEditorName').value = '';
+    document.getElementById('promptEditorName').disabled = true;
+    document.getElementById('promptEditorContent').value = '';
+    document.getElementById('promptEditorContent').disabled = true;
+    document.getElementById('promptEditorSaveBtn').disabled = true;
+    document.getElementById('promptEditorHideBtn').disabled = true;
+    document.getElementById('promptEditorDeleteBtn').disabled = true;
+    document.getElementById('promptEditorInfo').textContent = '';
+    document.getElementById('promptEditorHeader').textContent = 'Select a prompt to edit';
+  }
+
+  // Hide: kept here, marked, not offered to researchers; Show again undoes it.
+  async function toggleHideCurrentPrompt() {
+    var id = Number(document.getElementById('promptEditorId').value);
+    var p = adminPrompts.find(function(pr) { return pr.id === id; });
+    if (!p) return;
+    var hide = p.status !== 'hidden';
+    var ok = await showDialog(hide ? {
+      title: 'Hide "' + p.name + '"?',
+      message: 'Researchers stop seeing it in their prompt lists. Exercises and chats already using it keep it. It stays here, marked hidden, and you can show it again.',
+      confirmText: 'Hide',
+    } : {
+      title: 'Show "' + p.name + '" again?',
+      message: 'Researchers can choose it again' + (p.owner ? ' (' + p.owner + ', who saved it, and anyone allowed shared prompts).' : '.'),
+      confirmText: 'Show again',
+    });
+    if (!ok) return;
+    var resp = await fetch('/api/admin/prompts/' + id, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden: hide })
+    });
+    if (!resp.ok) { showDialog({ title: 'Not changed', message: 'Please try again.', confirmText: 'OK' }); return; }
+    await loadAdminPrompts();
+    selectPromptForEdit(id);
   }
 
   async function savePromptEdit() {
@@ -1237,21 +1299,20 @@
     var id = document.getElementById('promptEditorId').value;
     if (!id) return;
     var p = adminPrompts.find(function(pr) { return pr.id == id; });
-    if (!confirm('Delete prompt "' + (p ? p.name : '') + '"?')) return;
+    if (!p) return;
+    var ok = await showDialog({
+      title: 'Delete "' + p.name + '"?',
+      message: 'It leaves this library for good, and researchers stop seeing it. Exercises and chats already using it keep it. To keep it here and take it back later, use Hide instead.',
+      confirmText: 'Delete', danger: true,
+    });
+    if (!ok) return;
     try {
-      await fetch('/api/admin/prompts/' + id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      var resp = await fetch('/api/admin/prompts/' + id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!resp.ok) throw new Error();
       await loadAdminPrompts();
-      // Clear editor
-      document.getElementById('promptEditorId').value = '';
-      document.getElementById('promptEditorName').value = '';
-      document.getElementById('promptEditorName').disabled = true;
-      document.getElementById('promptEditorContent').value = '';
-      document.getElementById('promptEditorContent').disabled = true;
-      document.getElementById('promptEditorSaveBtn').disabled = true;
-      document.getElementById('promptEditorDeleteBtn').disabled = true;
-      document.getElementById('promptEditorHeader').textContent = 'Select a prompt to edit';
+      clearPromptEditor();
     } catch(e) {
-      alert('Error deleting prompt');
+      showDialog({ title: 'Not deleted', message: 'Please try again.', confirmText: 'OK' });
     }
   }
 
@@ -1271,7 +1332,7 @@
 
   function renderAdminPrompts() {
     var container = document.getElementById('promptsListPanel');
-    var visible = adminPrompts.filter(function(p) { return p.visible; });
+    var visible = adminPrompts;   // every prompt not deleted; hidden ones are marked
     if (!visible.length) {
       container.innerHTML = '<div class="py-6 text-center text-sm text-stone-400">No system prompts. Click "New Prompt" to create one.</div>';
       return;
@@ -1279,12 +1340,15 @@
     container.innerHTML = visible.map(function(p) {
       var preview = (p.content || '').substring(0, 80).replace(/\n/g, ' ');
       if ((p.content || '').length > 80) preview += '...';
-      var badge = p.domain_prompt_id
+      var badge = (p.domain_prompt_id
         ? '<span class="ml-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold text-violet-700">Domain</span>'
-        : '';
-      return '<div data-prompt-id="' + p.id + '" class="px-4 py-3 cursor-pointer hover:bg-violet-50/40 transition" onclick="selectPromptForEdit(' + p.id + ')">' +
+        : '') + (p.status === 'hidden'
+        ? '<span class="ml-1.5 rounded-full bg-stone-200 px-1.5 py-0.5 text-[9px] font-semibold text-stone-700">Hidden</span>'
+        : '');
+      return '<div data-prompt-id="' + p.id + '" class="px-4 py-3 cursor-pointer hover:bg-violet-50/40 transition' + (p.status === 'hidden' ? ' opacity-60' : '') + '" onclick="selectPromptForEdit(' + p.id + ')">' +
         '<div class="flex items-center"><span class="text-sm font-medium text-stone-800">' + escapeHtml(p.name) + '</span>' + badge + '</div>' +
-        '<div class="mt-0.5 text-xs text-stone-500 truncate">' + escapeHtml(preview) + '</div>' +
+        '<div class="mt-0.5 text-xs text-stone-500">' + escapeHtml(promptOwner(p)) + ' · ' + escapeHtml(promptUse(p)) + '</div>' +
+        '<div class="mt-0.5 text-xs text-stone-400 truncate">' + escapeHtml(preview) + '</div>' +
       '</div>';
     }).join('');
   }

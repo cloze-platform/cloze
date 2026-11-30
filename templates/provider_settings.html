@@ -792,7 +792,9 @@
 
   function renderPrompts() {
     var list = document.getElementById('promptsList');
-    var visible = myPrompts.filter(function(p) { return p.visible; });
+    // Every prompt not deleted. One an admin hid stays listed, marked: it's
+    // kept, but not offered when choosing an exercise's instructions.
+    var visible = myPrompts;
 
     if (!visible.length) {
       list.innerHTML = '<div class="py-6 text-center text-sm text-stone-400">No saved prompts yet. Choose "New prompt" to write one.</div>';
@@ -803,6 +805,7 @@
       return '<div class="flex items-center justify-between px-5 py-3 hover:bg-stone-50 transition">' +
         '<div class="min-w-0 flex-1">' +
           '<div class="text-sm font-medium text-stone-800">' + escapeHtml(p.name) +
+            (p.hidden ? ' <span class="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">Hidden by your admin</span>' : '') +
             ' <span class="font-normal text-stone-500">· ' + usedIn(p.used_in || []) + '</span></div>' +
           '<div class="mt-0.5 text-xs text-stone-500 truncate">' + escapeHtml((p.content || '').substring(0, 120)) + '</div>' +
         '</div>' +
