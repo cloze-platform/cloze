@@ -196,7 +196,6 @@ def provider_settings():
         settings.time_window_start = data.get('time_window_start')
         settings.time_window_end = data.get('time_window_end')
         settings.max_messages_per_day = data.get('max_messages_per_day')
-        settings.custom_instructions = data.get('custom_instructions')
         db.session.commit()
         return jsonify({'status': 'success'})
 
@@ -213,7 +212,6 @@ def provider_settings():
             'time_window_start': settings.time_window_start,
             'time_window_end': settings.time_window_end,
             'max_messages_per_day': settings.max_messages_per_day,
-            'custom_instructions': settings.custom_instructions
         })
     return jsonify({})
 

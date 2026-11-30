@@ -41,3 +41,16 @@ def test_the_settings_page_groups_what_the_ai_is_told(design, login_as):
         assert text in page, text
     # Interaction context is edited in Study Design now, not here.
     assert 'id="contextOverride"' not in page
+
+
+# ── Per-participant custom instructions: never used, now out of the API ──
+
+def test_per_participant_custom_instructions_are_gone_from_the_api(design, login_as):
+    client = login_as(design.provider)
+    body = {"patient_id": design.patient.id, "custom_instructions": "Never composed or shown."}
+    assert client.post("/api/provider/settings", json=body).status_code == 200
+    saved = client.get(f"/api/provider/settings?patient_id={design.patient.id}").get_json()
+    assert "custom_instructions" not in saved
+    from llm_chat.models import ProviderSettings
+    assert ProviderSettings.query.filter_by(patient_id=design.patient.id).one().custom_instructions is None
+    assert "custom_instructions" not in (login_as(design.patient).get("/api/provider_settings").get_json() or {})
