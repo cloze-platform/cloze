@@ -1028,6 +1028,53 @@ def update_flow_chat(chat_id):
     return jsonify(chat.to_dict())
 
 
+def _optional_text(data, key):
+    """data[key] as text, or None when it's null or blank. ValueError when
+    it's something else."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f'{key} must be text.')
+    return value if value.strip() else None
+
+
+@provider_bp.route("/api/provider/chats/<int:chat_id>/prompt-preview", methods=['POST'])
+@role_required('provider')
+def preview_chat_prompt(chat_id):
+    """What the AI would be told when a conversation with this chat starts:
+    the saved settings, with any unsaved values from the request laid over
+    them. Nothing is saved. Optional keys: system_prompt_id,
+    custom_system_prompt, study_instructions, persona. The participant's
+    safety plan isn't included; "clinical" says whether one would be."""
+    from prompts.composer import compose_sections
+    from ..services.prompt_layers import layers_for
+
+    chat = db.get_or_404(FlowChat, chat_id)
+    if chat.phase.flow.provider_id != current_user.id:
+        abort(404)   # another researcher's: as if it didn't exist
+
+    data = request.json or {}
+    try:
+        prompt_id = chat.system_prompt_id
+        if 'system_prompt_id' in data:
+            prompt_id = checked_prompt_id(current_user, data['system_prompt_id'], current=chat.system_prompt_id)
+        custom_text = chat.custom_system_prompt
+        if 'custom_system_prompt' in data and get_effective_setting('allow_custom_prompts', current_user.id, True):
+            custom_text = _optional_text(data, 'custom_system_prompt')
+        layers = layers_for(current_user.id, system_prompt=db.session.get(SystemPrompt, prompt_id) if prompt_id else None,
+                            custom_text=custom_text)
+        if 'study_instructions' in data:
+            layers['interaction_context_override'] = _optional_text(data, 'study_instructions')
+        if 'persona' in data:
+            layers['persona_override'] = _optional_text(data, 'persona')
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+
+    return jsonify({'sections': [section.to_dict() for section in compose_sections(**layers)],
+                    'clinical': layers['is_clinical_use']})
+
+
 @provider_bp.route("/api/provider/chats/<int:chat_id>", methods=['DELETE'])
 @role_required('provider')
 def delete_flow_chat(chat_id):
