@@ -6,7 +6,7 @@ layers must appear only under their documented conditions.
 """
 import pytest
 
-from prompts.composer import compose_system_prompt
+from prompts.composer import SEPARATOR, compose_sections, compose_system_prompt
 from prompts.registry import PromptRegistry
 
 
@@ -101,3 +101,63 @@ def test_layers_joined_with_separator(registry):
     """Composed sections are delimited so layers stay distinct."""
     out = compose_system_prompt(is_clinical_use=True)
     assert "\n\n---\n\n" in out
+
+
+# ── Sections: the same prompt, each part labelled with where it's set ──
+
+ALL_LAYERS = dict(is_clinical_use=True, monitoring_disclosure="Chats are read by the study team.",
+                  persona_override="You are a coach.", interaction_context_override="A six-week CBT pilot.",
+                  domain_id="anxiety", custom_instructions="Practise thought records.",
+                  safety_plan=SAMPLE_SAFETY_PLAN)
+
+
+@pytest.mark.parametrize("layers", [
+    {},
+    {"is_clinical_use": False},
+    ALL_LAYERS,
+    dict(ALL_LAYERS, persona_override="__disabled__", interaction_context_override="__disabled__", safety_plan=None),
+])
+def test_sections_join_to_the_composed_prompt(registry, layers):
+    assert SEPARATOR.join(s.text for s in compose_sections(**layers)) == compose_system_prompt(**layers)
+
+
+def test_sections_say_where_each_part_is_set(registry):
+    sections = compose_sections(**ALL_LAYERS)
+    universal = len(registry.get_universal_prompts())
+    assert [s.source for s in sections] == (["cloze"] * (universal + 1)  # plus clinical safety; no PII with a plan
+                                            + ["settings", "settings", "study", "exercise", "exercise", "participant"])
+    assert [s.label for s in sections[universal + 1:]] == [
+        "Monitoring disclosure", "Persona", "Study instructions", "Clinical focus: "
+        + registry.get_domain_prompt("anxiety").name, "Exercise instructions", "The participant's safety plan"]
+
+
+def test_defaults_are_labelled_as_clozes(registry):
+    labels = {s.label: s.source for s in compose_sections()}
+    assert labels["Persona (Cloze's default)"] == "cloze"
+    assert labels["Study instructions (Cloze's default)"] == "cloze"
+
+
+def test_a_participants_chat_composes_from_its_researchers_settings(app, make_user):
+    """ChatTemplate's prompt reads the researcher's flags and the exercise's
+    own text through services/prompt_layers, and joins the sections."""
+    from llm_chat.extensions import db
+    from llm_chat.models import ChatTemplate, ChatWindow, Model, ProviderFeatureFlags
+
+    provider, patient = make_user("prov", role="provider"), make_user("pt")
+    model = Model(name="m", provider="local", model_identifier="m")
+    db.session.add_all([model, ProviderFeatureFlags(provider_id=provider.id, persona_override="You are a coach.",
+                                                    system_context_override="A six-week CBT pilot.")])
+    db.session.flush()
+    window = ChatWindow(patient_id=patient.id, provider_id=provider.id, title="W", start_date=0, end_date=1)
+    db.session.add(window)
+    db.session.flush()
+    template = ChatTemplate(window_id=window.id, title="T", model_id=model.id, custom_system_prompt="  Be brief.  ")
+    db.session.add(template)
+    db.session.commit()
+
+    sections = template.get_system_prompt_sections()
+    assert [(s.label, s.source) for s in sections[-3:]] == [
+        ("Persona", "settings"), ("Study instructions", "study"), ("Exercise instructions", "exercise")]
+    assert template.get_system_prompt_content() == compose_system_prompt(
+        persona_override="You are a coach.", interaction_context_override="A six-week CBT pilot.",
+        custom_instructions="Be brief.")

@@ -140,10 +140,9 @@ class ChatTemplate(db.Model):
     system_prompt = db.relationship('SystemPrompt')
     flow_chat = db.relationship('FlowChat')
 
-    def get_system_prompt_content(self):
-        """Get the actual system prompt content to use.
-
-        Composes the system prompt from layers:
+    def get_system_prompt_sections(self):
+        """The system prompt's sections, each labelled with where it's set
+        (prompts.composer.compose_sections). The layers:
         1. Universal (always) — forbidden content, AI honesty, crisis, platform, guardrails
         2. Clinical safety (when is_clinical_use = true)
         3. Monitoring disclosure (team-written)
@@ -153,55 +152,19 @@ class ChatTemplate(db.Model):
         7. Custom instructions (per conversation)
         8. Safety plan (when clinical + plan exists)
         """
-        from prompts.composer import compose_system_prompt
-        from .settings import ProviderFeatureFlags
+        from prompts.composer import compose_sections
+        from ..services.prompt_layers import layers_for
 
-        domain_id = None
-        if self.system_prompt and self.system_prompt.domain_prompt_id:
-            domain_id = self.system_prompt.domain_prompt_id
+        window = self.window
+        return compose_sections(**layers_for(
+            window.provider_id if window else None,
+            patient_id=window.patient_id if window else None,
+            system_prompt=self.system_prompt, custom_text=self.custom_system_prompt))
 
-        # Load provider feature flags
-        flags = None
-        if self.window and self.window.provider_id:
-            flags = ProviderFeatureFlags.query.filter_by(
-                provider_id=self.window.provider_id
-            ).first()
-
-        # Resolve settings from flags (NULL = default)
-        is_clinical = flags.is_clinical_use if (flags and flags.is_clinical_use is not None) else True
-        monitoring_disclosure = flags.monitoring_disclosure if flags else None
-        persona_override = flags.persona_override if flags else None
-        interaction_context_override = flags.system_context_override if flags else None
-
-        # Load patient's active safety plan (gracefully handle missing)
-        safety_plan_data = None
-        if self.window and self.window.patient_id:
-            from .safety_plan import SafetyPlan
-            active_plan = SafetyPlan.query.filter_by(
-                patient_id=self.window.patient_id, status='active'
-            ).first()
-            if active_plan:
-                safety_plan_data = active_plan.to_prompt_dict()
-
-        # Build custom instructions from system prompt content + per-template overrides
-        custom_parts = []
-        if self.system_prompt and self.system_prompt.content and not domain_id:
-            # SystemPrompt has content but no domain — it IS the custom prompt
-            # (e.g., the Ann & Alex homework protocol)
-            custom_parts.append(self.system_prompt.content)
-        if self.custom_system_prompt and self.custom_system_prompt.strip():
-            custom_parts.append(self.custom_system_prompt.strip())
-        custom_instructions = '\n\n'.join(custom_parts) if custom_parts else None
-
-        return compose_system_prompt(
-            is_clinical_use=is_clinical,
-            monitoring_disclosure=monitoring_disclosure,
-            persona_override=persona_override,
-            interaction_context_override=interaction_context_override,
-            domain_id=domain_id,
-            custom_instructions=custom_instructions,
-            safety_plan=safety_plan_data,
-        )
+    def get_system_prompt_content(self):
+        """The system prompt a conversation with this chat starts with."""
+        from prompts.composer import SEPARATOR
+        return SEPARATOR.join(section.text for section in self.get_system_prompt_sections())
 
     def to_dict(self):
         return {
