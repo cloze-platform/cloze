@@ -154,3 +154,10 @@ def test_a_shared_character_or_guide_reaches_everyone_with_any_exercise_that_use
     assert shared["changes"][0]["rule"] == "guide_ai" and shared["participants"] == 1
     assert client.get(f"/api/provider/guides/{guide.id}/reach?fields=colour").status_code == 400
 
+
+def test_the_study_design_pages_load(design, login_as):
+    client = login_as(design.provider)
+    page = client.get("/provider/study-design").get_data(as_text=True)
+    assert 'js/study-design/main.js' in page and 'css/study-design.css' in page and 'Classic page' in page
+    assert "Study Design" in client.get("/provider/study-design/classic").get_data(as_text=True)
+    assert login_as(design.patient).get("/provider/study-design").status_code in (302, 403)

@@ -682,7 +682,15 @@ def delete_provider_prompt(prompt_id):
 @provider_bp.route("/provider/study-design")
 @role_required('provider')
 def study_design_page():
+    """The Study Design screen: the study as one outline (routes/study.py)."""
     return render_template("study_design.html")
+
+
+@provider_bp.route("/provider/study-design/classic")
+@role_required('provider')
+def study_design_classic_page():
+    """The flow-by-flow page the outline replaces, kept for one release."""
+    return render_template("study_design_classic.html")
 
 
 @provider_bp.route("/api/provider/flows", methods=['GET'])
