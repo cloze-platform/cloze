@@ -685,12 +685,18 @@
     renderSpeakerList();
   }
 
+  // A character or guide that a chat uses can't be removed: the server says which chats.
+  async function showNotRemoved(resp) {
+    var body = await resp.json().catch(function() { return {}; });
+    showDialog({ title: 'Not removed', message: resp.status === 409 && body.error ? body.error : 'Please try again.', confirmText: 'OK' });
+  }
+
   async function deleteSpeaker() {
     if (!currentSpeaker) return;
-    var ok = await showDialog({ title: 'Remove ' + currentSpeaker.name, message: 'Chats with ' + currentSpeaker.name + ' in their cast will stop showing their lines under this name. Replies already written keep their text.', confirmText: 'Remove', danger: true });
+    var ok = await showDialog({ title: 'Remove ' + currentSpeaker.name, message: 'Replies already written keep their text.', confirmText: 'Remove', danger: true });
     if (!ok) return;
     var resp = await fetch('/api/provider/speakers/' + currentSpeaker.id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
-    if (!resp.ok) { showDialog({ title: 'Not removed', message: 'Please try again.', confirmText: 'OK' }); return; }
+    if (!resp.ok) { await showNotRemoved(resp); return; }
     var gone = currentSpeaker.id;
     speakers = speakers.filter(function(sp) { return sp.id !== gone; });
     currentSpeaker = null;
@@ -806,11 +812,10 @@
 
   async function deleteGuide() {
     if (!currentGuide) return;
-    var used = (currentGuide.used_by || []).length;
-    var ok = await showDialog({ title: 'Remove ' + currentGuide.title, message: used ? 'It will disappear from the ' + used + ' chat' + (used === 1 ? '' : 's') + ' that use it.' : 'No chat uses it yet.', confirmText: 'Remove', danger: true });
+    var ok = await showDialog({ title: 'Remove ' + currentGuide.title, message: 'Its text is kept in your records.', confirmText: 'Remove', danger: true });
     if (!ok) return;
     var resp = await fetch('/api/provider/guides/' + currentGuide.id, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
-    if (!resp.ok) { showDialog({ title: 'Not removed', message: 'Please try again.', confirmText: 'OK' }); return; }
+    if (!resp.ok) { await showNotRemoved(resp); return; }
     var gone = currentGuide.id;
     guides = guides.filter(function(g) { return g.id !== gone; });
     currentGuide = null;

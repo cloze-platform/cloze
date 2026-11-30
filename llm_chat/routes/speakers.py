@@ -1,13 +1,14 @@
 """A researcher's speakers: the characters their chats' replies can be split
 between (see services/speakers.py). Each researcher sees and changes only
-their own; anyone else's is "not found"."""
+their own; anyone else's is "not found". Each one lists the exercises whose
+cast has it (used_in), and one that's in use can't be deleted."""
 import time
 
 from flask import Blueprint, abort, jsonify, request
 from flask_login import current_user
 
 from ..extensions import db
-from ..models import Speaker
+from ..models import FlowChat, FlowPhase, Speaker, StudyFlow
 from ..services.speakers import apply_speaker_fields
 from ..utils.decorators import role_required
 from .provider import _log_provider_action
@@ -27,10 +28,34 @@ def _own_speaker_or_404(speaker_id):
     return speaker
 
 
+def _used_in():
+    """{speaker id: [{chat_id, title, flow}]}: the researcher's exercises whose
+    cast has each speaker. Casts are JSON lists on FlowChat, so this reads the
+    researcher's own exercises and looks inside."""
+    rows = (db.session.query(FlowChat, StudyFlow.name)
+            .join(FlowPhase, FlowChat.phase_id == FlowPhase.id)
+            .join(StudyFlow, FlowPhase.flow_id == StudyFlow.id)
+            .filter(StudyFlow.provider_id == current_user.id, FlowChat.speaker_ids.isnot(None))
+            .order_by(StudyFlow.name, FlowChat.title).all())
+    used = {}
+    for chat, flow in rows:
+        for speaker_id in dict.fromkeys(chat.cast_ids):
+            used.setdefault(speaker_id, []).append({"chat_id": chat.id, "title": chat.title, "flow": flow})
+    return used
+
+
+def in_use_message(name, used):
+    """Why something in use can't be deleted, naming the exercises."""
+    titles = ", ".join(u["title"] for u in used)
+    count = f"{len(used)} exercise{'s' if len(used) != 1 else ''}"
+    return f"{name} is in {count}: {titles}. Remove it from {'them' if len(used) != 1 else 'that exercise'} first."
+
+
 @speakers_bp.route("/api/provider/speakers", methods=["GET"])
 @role_required("provider")
 def list_speakers():
-    return jsonify({"speakers": [s.to_dict() for s in _own_speakers()]})
+    used = _used_in()
+    return jsonify({"speakers": [s.to_dict(used.get(s.id, [])) for s in _own_speakers()]})
 
 
 @speakers_bp.route("/api/provider/speakers", methods=["POST"])
@@ -49,7 +74,7 @@ def create_speaker():
     db.session.flush()
     _log_provider_action("speaker_created", "speaker", speaker.id, {"name": speaker.name})
     db.session.commit()
-    return jsonify(speaker.to_dict()), 201
+    return jsonify(speaker.to_dict([])), 201
 
 
 @speakers_bp.route("/api/provider/speakers/<int:speaker_id>", methods=["PUT"])
@@ -63,15 +88,18 @@ def update_speaker(speaker_id):
         return jsonify({"error": str(e)}), 400
     _log_provider_action("speaker_updated", "speaker", speaker.id, {"name": speaker.name})
     db.session.commit()
-    return jsonify(speaker.to_dict())
+    return jsonify(speaker.to_dict(_used_in().get(speaker.id, [])))
 
 
 @speakers_bp.route("/api/provider/speakers/<int:speaker_id>", methods=["DELETE"])
 @role_required("provider")
 def delete_speaker(speaker_id):
-    """Remove a speaker. Chats that had it in their cast skip it from now on;
-    replies already shown keep their text, which still has the name."""
+    """Remove a speaker that no exercise's cast has (409 naming them if one
+    does). Replies already shown keep their text, which still has the name."""
     speaker = _own_speaker_or_404(speaker_id)
+    used = _used_in().get(speaker.id)
+    if used:
+        return jsonify({"error": in_use_message(speaker.name, used), "used_in": used}), 409
     speaker.deleted_at = time.time()
     _log_provider_action("speaker_deleted", "speaker", speaker.id, {"name": speaker.name})
     db.session.commit()
@@ -91,4 +119,5 @@ def reorder_speakers():
     for index, speaker_id in enumerate(ids):
         by_id[speaker_id].order_index = index
     db.session.commit()
-    return jsonify({"speakers": [s.to_dict() for s in _own_speakers()]})
+    used = _used_in()
+    return jsonify({"speakers": [s.to_dict(used.get(s.id, [])) for s in _own_speakers()]})

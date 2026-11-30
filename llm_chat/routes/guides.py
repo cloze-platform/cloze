@@ -1,6 +1,7 @@
 """A researcher's guides: Markdown pages attached to chats (see
 services/guides.py). Each researcher sees and changes only their own; anyone
-else's is "not found"."""
+else's is "not found". Each one lists the exercises that use it (used_by),
+and one that's in use can't be deleted."""
 import time
 
 from flask import Blueprint, abort, jsonify, request
@@ -11,6 +12,7 @@ from ..models import FlowChat, FlowPhase, Guide, StudyFlow
 from ..services.guides import apply_guide_fields
 from ..utils.decorators import role_required
 from .provider import _log_provider_action
+from .speakers import in_use_message
 
 guides_bp = Blueprint("guides", __name__)
 
@@ -79,8 +81,12 @@ def update_guide(guide_id):
 @guides_bp.route("/api/provider/guides/<int:guide_id>", methods=["DELETE"])
 @role_required("provider")
 def delete_guide(guide_id):
-    """Remove a guide. Chats that used it stop showing it; the text is kept."""
+    """Remove a guide that no exercise uses (409 naming them if one does).
+    The text is kept."""
     guide = _own_guide_or_404(guide_id)
+    used = _used_by().get(guide.id)
+    if used:
+        return jsonify({"error": in_use_message(guide.title, used), "used_by": used}), 409
     guide.deleted_at = time.time()
     _log_provider_action("guide_deleted", "guide", guide.id, {"title": guide.title})
     db.session.commit()
