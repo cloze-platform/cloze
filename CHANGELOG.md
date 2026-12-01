@@ -8,7 +8,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ### Upgrade
 1. **Back up the database.**
-2. **Run `python migrate_schema.py --apply` before starting this version.** It creates two tables, `generations` and `generation_bodies`, and changes no existing ones. (A database migrated by an earlier 0.9 build gets `generations.notice_sha256` added.)
+2. **Run `python migrate_schema.py --apply` before starting this version.** It creates three tables, `generations`, `generation_bodies` and `exercise_versions`, and adds `version_id` to `conversations` and `messages`. (A database migrated by an earlier 0.9 build also gets `generations.notice_sha256`.)
 
 ### Added
 - **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). A row holds:
@@ -23,7 +23,21 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - The request can be rebuilt from these, checked against the fingerprint.
   - Every call checks that the rebuild would match what went out. If it ever doesn't, the request is stored whole.
 
+- **Exercise versions.** A version records everything an exercise shows and sets at one moment. It's built by the same code that draws the exercise page, and stored once per distinct content (`exercise_versions`). It holds:
+  - the title, purpose, model and length;
+  - the greeting;
+  - the characters;
+  - the guide;
+  - Need help?;
+  - the safety information and agreement;
+  - the writing animation;
+  - the instructions' fingerprint.
+  - **A conversation records the version it started with** (`conversations.version_id`), including on Start over. Its instructions exclude the participant's own safety plan, which is named but not copied, so participants given the same exercise share a version.
+  - **Each participant message records the version its page showed** (`messages.version_id`). The greeting, characters, guide and Need help? can change during a conversation. The page sends its version, and the server keeps it only if it's a version of that exercise.
+  - **Each model call's study condition** includes the version its conversation started with.
+
 ### Changed
+- **Claude's default `max_tokens` is 8192,** like Gemini's, instead of 1000. Current Claude models always think, and thinking counts toward `max_tokens`, so 1000 could leave a reply cut short or empty. It's a cap, not a length.
 - **The AI is sent the whole conversation,** not only the latest 20 messages, so it no longer loses what was said early in a long chat. This changes what the AI sees in every exercise, including those already under way.
   - Past the model's context limit, the oldest messages are left out, and the record says which were sent. The context limit is 128,000 tokens unless a model's config sets `context_tokens` (8,192 for a local model).
   - The start of each request is the same as the last one's, so each provider can cache it: automatic caching on Claude, a `prompt_cache_key` per conversation on OpenAI, and Gemini's implicit caching. Cached tokens are recorded on each row.

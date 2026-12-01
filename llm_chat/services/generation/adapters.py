@@ -358,7 +358,10 @@ class OllamaAdapter:
 BY_PROVIDER = {a.provider: a for a in (OpenAIAdapter, AnthropicAdapter, GeminiAdapter, OllamaAdapter)}
 BY_FORMAT = {a.REQUEST_FORMAT: a for a in (OpenAIAdapter, AnthropicAdapter, GeminiAdapter, OllamaAdapter)}
 # Defaults before 0.9.0, kept: Gemini's max_tokens was 8192, the others 1000.
-DEFAULT_MAX_TOKENS = {"google": 8192}
+# Claude's is 8192 too: current Claude models always think, thinking counts
+# toward max_tokens, and 1000 could leave a reply cut short or empty. It's a
+# cap, not a length: the instructions set how long a reply is.
+DEFAULT_MAX_TOKENS = {"google": 8192, "anthropic": 8192}
 DEFAULT_TIMEOUT = {"local": 250}
 # How much a model can be sent, in tokens, unless its config says
 # (context_tokens). Current cloud models take at least 128k; a local model

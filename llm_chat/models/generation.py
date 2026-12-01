@@ -142,3 +142,24 @@ class GenerationBody(db.Model):
     byte_length = db.Column(db.Integer, nullable=False)
     data_tier = db.Column(db.String(16), nullable=False, default='restricted')
     created_at = db.Column(db.Float, nullable=False, default=lambda: time.time())
+
+
+class ExerciseVersion(db.Model):
+    """Everything one exercise copy shows and sets, at one moment: stored once
+    per distinct content, keyed by its sha256 (services/exercise_versions.py).
+    A conversation records the version it started with, and each participant
+    message the version its page showed."""
+    __tablename__ = 'exercise_versions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    sha256 = db.Column(db.String(64), unique=True, nullable=False)
+    # The Study Design exercise it's a version of, or the participant's copy
+    # when the copy isn't from one (a hand-made chat).
+    flow_chat_id = db.Column(db.Integer, db.ForeignKey('flow_chats.id', ondelete='SET NULL'),
+                             nullable=True, index=True)
+    template_id = db.Column(db.Integer, db.ForeignKey('chat_templates.id', ondelete='SET NULL'), nullable=True)
+    content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.Float, nullable=False, default=lambda: time.time())
+
+    def data(self):
+        return json.loads(self.content)

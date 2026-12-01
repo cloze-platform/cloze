@@ -52,6 +52,8 @@ class Conversation(db.Model):
     # New fields for clinician-controlled chats
     window_id = db.Column(db.Integer, db.ForeignKey('chat_windows.id'), nullable=True)
     template_id = db.Column(db.Integer, db.ForeignKey('chat_templates.id'), nullable=True)
+    # The exercise version it started with (services/exercise_versions.py).
+    version_id = db.Column(db.Integer, db.ForeignKey('exercise_versions.id'), nullable=True)
     visible = db.Column(db.Boolean, default=True)
     consent_provided = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.Float, default=lambda: time.time())
@@ -121,6 +123,9 @@ class Message(db.Model):
     token_count = db.Column(db.Integer)
     response_time = db.Column(db.Float)
     client_message_id = db.Column(db.String(64), nullable=True)
+    # A participant message: the exercise version its page showed, as the
+    # page reported it (checked). Null when the page didn't say.
+    version_id = db.Column(db.Integer, db.ForeignKey('exercise_versions.id'), nullable=True)
 
     def to_dict(self):
         return {

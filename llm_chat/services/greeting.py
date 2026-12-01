@@ -49,16 +49,18 @@ def resolve_greeting(conversation):
     return greeting_for(conversation.template_id, conversation.user)
 
 
-def greeting_for(template_id, participant):
+def greeting_for(template_id, participant, provider_id=None):
     """The greeting for a participant's chat template, before or after its
-    conversation exists. See resolve_greeting."""
+    conversation exists. See resolve_greeting. Pass provider_id when the
+    page already knows the participant's researcher."""
     template = db.session.get(ChatTemplate, template_id) if template_id else None
     chat = template.flow_chat if template else None
 
     # The participant's current researcher decides, the same rule as for
     # loading media (access.can_view), not whoever created the chat. A chat
     # from another researcher's study (a reassigned participant) is ignored.
-    provider_id = get_provider_id_for_patient(participant.id)
+    if provider_id is None:
+        provider_id = get_provider_id_for_patient(participant.id)
     flags = ProviderFeatureFlags.query.filter_by(provider_id=provider_id).first() if provider_id else None
     if chat is not None and chat.phase.flow.provider_id != provider_id:
         chat = None

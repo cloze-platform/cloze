@@ -180,7 +180,8 @@ def test_what_is_sent_to_each_provider(wire, chat):
                      {"role": "user", "content": "I had a thought.\n\nIt was about work."}]}
     row = run(chat, "anthropic").generation
     assert wire.body()["system"] == [{"type": "text", "text": "Be kind. Follow the safety plan."}]
-    assert "store" not in wire.body() and wire.body()["max_tokens"] == 1000
+    # Thinking counts toward max_tokens on current Claude models: 8192, not 1000.
+    assert "store" not in wire.body() and wire.body()["max_tokens"] == 8192
     # Anthropic's current API version takes no temperature.
     assert "temperature" not in wire.body() and row.temperature is None
     assert wire.body()["cache_control"] == {"type": "ephemeral"}

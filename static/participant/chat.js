@@ -230,8 +230,10 @@
 
     var data, failed = null;
     try {
-      data = await Cloze.api("POST", "/api/conversation/" + conversationId + "/message",
-                             { message: text, client_message_id: clientId });
+      // The exercise version this page shows (services/exercise_versions.py).
+      var body = { message: text, client_message_id: clientId };
+      if (form.dataset.versionId) body.version_id = Number(form.dataset.versionId);
+      data = await Cloze.api("POST", "/api/conversation/" + conversationId + "/message", body);
     } catch (e) {
       failed = e;
       data = e.data;

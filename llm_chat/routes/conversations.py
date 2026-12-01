@@ -10,7 +10,7 @@ from ..models import (
     User, ProviderPatient, ProviderSettings, SystemPrompt,
     Conversation, Model, Message, SavedSelection, ChatWindow, ChatTemplate
 )
-from ..services import generation
+from ..services import exercise_versions, generation
 from ..models import ProviderFeatureFlags
 from ..utils.settings_resolution import Settings, get_effective_setting, get_provider_id_for_patient
 from ..services.greeting import resolve_greeting
@@ -459,8 +459,11 @@ def send_message(conversation_id):
     # Save the participant's message. For the new page it's committed before
     # the model is called, so it's kept whatever happens to the reply.
     if pending is None:
+        # The exercise version the page showed, if it says and it's this
+        # exercise's (services/exercise_versions.py).
         user_message = Message(conversation_id=conversation_id, role='user', content=message_text,
-                               timestamp=time.time(), client_message_id=client_id)
+                               timestamp=time.time(), client_message_id=client_id,
+                               version_id=exercise_versions.checked(data.get('version_id'), template))
         db.session.add(user_message)
         if client_id is not None:
             try:
@@ -480,7 +483,7 @@ def send_message(conversation_id):
     result = generation.generate(conversation.model, system_prompt, earlier_ids + [user_message.id],
                                  conversation_id=conversation.id, user_id=conversation.user_id,
                                  prompt_message_id=user_message.id, notice=turn_notice,
-                                 dimensions=_dimensions(window, template))
+                                 dimensions=_dimensions(window, template, conversation))
     if result.ok:
         response_text, response_time = result.text, result.seconds
     elif client_id is not None and result.retryable:
@@ -526,12 +529,14 @@ def _guard_scan(conversation, text, client_id):
         current_app.logger.critical("CLOZE-Guard scan failed", exc_info=True)
 
 
-def _dimensions(window, template):
-    """The study condition of a call, as ids only (no text)."""
+def _dimensions(window, template, conversation):
+    """The study condition of a call, as ids only (no text): where it is in
+    the study, and the exercise version its conversation started with."""
     values = {'study': window.provider_id if window else None, 'flow': window.flow_id if window else None,
               'group': window.phase_id if window else None, 'window': window.id if window else None,
               'exercise': template.flow_chat_id if template else None,
-              'exercise_copy': template.id if template else None}
+              'exercise_copy': template.id if template else None,
+              'exercise_version': conversation.version_id}
     return {k: v for k, v in values.items() if v is not None} or None
 
 
@@ -613,15 +618,18 @@ def start_over(conversation_id):
         db.session.commit()
         return jsonify({'error': "This exercise isn't ready to start. Study Design says why."}), 409
     end_conversation(conversation, Conversation.RESTARTED)
+    from prompts.composer import SEPARATOR
+    sections = template.get_system_prompt_sections()
     fresh = Conversation(
         user_id=current_user.id,
         title=template.title,
         model_id=template.model_id,
         system_prompt_id=template.system_prompt_id,
-        system_prompt_content=template.get_system_prompt_content(),
+        system_prompt_content=SEPARATOR.join(section.text for section in sections),
         window_id=window.id,
         template_id=template.id,
         consent_provided=bool(conversation.consent_provided),
+        version_id=exercise_versions.at_start(template, current_user, sections, window.provider_id).id,
     )
     db.session.add(fresh)
     db.session.flush()
