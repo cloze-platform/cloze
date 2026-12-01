@@ -10,7 +10,7 @@ from ..models import (
     User, ProviderPatient, ProviderSettings, SystemPrompt,
     Conversation, Model, Message, SavedSelection, ChatWindow, ChatTemplate
 )
-from ..services.llm_interface import LLMCallError, LLMInterface
+from ..services import generation
 from ..models import ProviderFeatureFlags
 from ..utils.settings_resolution import Settings, get_effective_setting, get_provider_id_for_patient
 from ..services.greeting import resolve_greeting
@@ -415,8 +415,7 @@ def send_message(conversation_id):
     earlier = conversation.messages.order_by(None).order_by(Message.timestamp.desc(), Message.id.desc())
     if pending is not None:
         earlier = earlier.filter(Message.id != pending.id)
-    history = _join_runs([{'role': m.role, 'content': m.content} for m in reversed(earlier.limit(20).all())]
-                         + [{'role': 'user', 'content': message_text}])
+    earlier_ids = [m.id for m in reversed(earlier.limit(20).all())]
 
     system_prompt = conversation.system_prompt_content
     # A chat's guide goes into the prompt a conversation starts with
@@ -470,23 +469,38 @@ def send_message(conversation_id):
                 db.session.rollback()
                 return jsonify({'error': 'This message is already being sent.', 'in_progress': True,
                                 'retry': True}), 409
+        else:
+            db.session.flush()
     else:
         user_message = pending
 
-    try:
-        response_text, response_time = LLMInterface.call_llm(
-            conversation.model, history, system_prompt, raise_on_error=client_id is not None)
-    except LLMCallError as e:
-        if e.retryable:
-            return jsonify({'error': e.user_message, 'reply_failed': True, 'retry': True, 'saved': True,
-                            'user_message_id': user_message.id}), 502
-        # Blocked by the provider's safety filter: trying again won't help.
-        # Answer with a fixed reply that points to crisis help.
+    # Every attempt is recorded (services/generation): what was sent, by
+    # reference to these messages, and what came back.
+    result = generation.generate(conversation.model, system_prompt, earlier_ids + [user_message.id],
+                                 conversation_id=conversation.id, user_id=conversation.user_id,
+                                 prompt_message_id=user_message.id,
+                                 dimensions=_dimensions(window, template))
+    if result.ok:
+        response_text, response_time = result.text, result.seconds
+    elif client_id is not None and result.retryable:
+        db.session.commit()   # the attempts stay on the record
+        return jsonify({'error': _friendly(result), 'reply_failed': True, 'retry': True, 'saved': True,
+                        'user_message_id': user_message.id}), 502
+    elif client_id is not None:
+        # Refused by the model or blocked by the provider's filter: trying
+        # again won't help. A fixed reply points to crisis help.
         response_text, response_time = BLOCKED_REPLY, None
+    else:
+        # Today's page: a failure comes back as a friendly reply.
+        response_text, response_time = _friendly(result), result.seconds
 
     assistant_message = Message(conversation_id=conversation_id, role='assistant', content=response_text,
                                 timestamp=time.time(), response_time=response_time)
     db.session.add(assistant_message)
+    db.session.flush()
+    # The message shown in reply to this attempt (the model's text, or the
+    # fixed reply when it refused); the row's status says which.
+    result.generation.response_message_id = assistant_message.id
     conversation.updated_at = time.time()
     if max_turns and turns_remaining <= 0:
         end_conversation(conversation, Conversation.TURN_LIMIT)
@@ -511,16 +525,29 @@ def _guard_scan(conversation, text, client_id):
         current_app.logger.critical("CLOZE-Guard scan failed", exc_info=True)
 
 
-def _join_runs(history):
-    """Messages for the model, with consecutive messages from the same side
-    joined: a participant message whose reply failed can sit before the next."""
-    joined = []
-    for entry in history:
-        if joined and joined[-1]['role'] == entry['role']:
-            joined[-1] = {'role': entry['role'], 'content': joined[-1]['content'] + '\n\n' + entry['content']}
-        else:
-            joined.append(entry)
-    return joined
+def _dimensions(window, template):
+    """The study condition of a call, as ids only (no text)."""
+    values = {'study': window.provider_id if window else None, 'flow': window.flow_id if window else None,
+              'group': window.phase_id if window else None, 'window': window.id if window else None,
+              'exercise': template.flow_chat_id if template else None,
+              'exercise_copy': template.id if template else None}
+    return {k: v for k, v in values.items() if v is not None} or None
+
+
+UNAVAILABLE = (502, 503, 504, 529)
+
+
+def _friendly(result):
+    """What a participant is told when there's no reply."""
+    if result.status == 'refusal':
+        return "I wasn't able to generate a response to that. Could you try rephrasing?"
+    if result.http_status in UNAVAILABLE:
+        return ("I'm temporarily unavailable due to high demand. "
+                "Please try sending your message again in a moment.")
+    if result.http_status == 429:
+        return "I'm receiving too many requests right now. Please wait a moment and try again."
+    return ("Something went wrong on my end. Please try again, and if the problem persists, "
+            "let your provider know.")
 
 
 def _reply_to(user_message):

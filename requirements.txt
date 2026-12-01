@@ -33,7 +33,6 @@ matplotlib==3.7.5
 # LLM Provider SDKs (install only what you need)
 openai>=1.54.0
 anthropic>=0.39.0
-google-genai>=1.0.0
 
 # AWS: SES (CLOZE-Guard email notifications) and S3 (researcher media). On AWS
 # the instance or task role provides credentials; locally set

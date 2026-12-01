@@ -14,7 +14,6 @@ from llm_chat.models import ProviderFeatureFlags
 from llm_chat.models.chat import Conversation, Message, Model
 from llm_chat.models.chat_window import ChatWindow, ChatTemplate
 from llm_chat.models.core import ProviderPatient
-from llm_chat.services.llm_interface import LLMInterface
 from prompts.registry import PromptRegistry
 
 DAY = 86400
@@ -47,11 +46,10 @@ def patient(make_user, provider):
 
 
 @pytest.fixture
-def no_llm(monkeypatch):
+def no_llm(ai):
     """Any model call in these tests is a failure, not a network request."""
-    def _fail(*args, **kwargs):
-        raise AssertionError("the model was called")
-    monkeypatch.setattr(LLMInterface, "call_llm", staticmethod(_fail))
+    yield
+    assert ai.requests == [], "the model was called"
 
 
 def test_window_conversation_stores_universal_layers(app, login_as, provider, patient, model):

@@ -8,7 +8,6 @@ import pytest
 from llm_chat.extensions import db
 from llm_chat.models import ChatTemplate, Conversation, Guide, Model, ProviderFeatureFlags, Speaker
 from llm_chat.services import participant_nav, readiness
-from llm_chat.services.llm_interface import LLMInterface
 
 
 @pytest.fixture
@@ -58,10 +57,9 @@ def test_an_exercise_that_isnt_ready_is_hidden_and_cant_be_started(enrolled, log
 
 
 @pytest.mark.parametrize("v2_on", [False, True])
-def test_a_conversation_under_way_carries_on(enrolled, login_as, monkeypatch, request, v2_on):
+def test_a_conversation_under_way_carries_on(enrolled, login_as, ai, request, v2_on):
     if v2_on:
         request.getfixturevalue("v2")
-    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(lambda cls, *a, **k: ("A reply.", 0.01)))
     client = login_as(enrolled.patient)
     started = client.post("/api/windows/start_conversation", json={"template_id": enrolled.template.id})
     conv = db.session.get(Conversation, started.get_json()["id"])

@@ -244,11 +244,10 @@ def test_the_cast_read_for_a_participant_skips_removed_and_foreign_speakers(peop
 # ── What the participant sees ─────────────────────────────────
 
 from llm_chat.models import ChatTemplate, Conversation, Message, SavedSelection  # noqa: E402
-from llm_chat.services.llm_interface import LLMInterface  # noqa: E402
 
 
 @pytest.fixture
-def enrolled(people, login_as, chat, v2, monkeypatch):
+def enrolled(people, login_as, chat, v2, ai):
     """The participant enrolled in a flow whose chat has Star (main) and Sky,
     with a started conversation. The model always answers as both."""
     face = image(people["provider"], label="Star's face")
@@ -265,13 +264,8 @@ def enrolled(people, login_as, chat, v2, monkeypatch):
     _db.session.add(conv)
     _db.session.commit()
 
-    histories = []
-
-    def call(cls, model, history, system_prompt=None, config_override=None, raise_on_error=False):
-        histories.append(history)
-        return "Star: Welcome back.\n**Sky:** Hi! I'm practising too.", 0.01
-
-    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(call))
+    ai.respond = lambda n, body: "Star: Welcome back.\n**Sky:** Hi! I'm practising too."
+    histories = ai.sent_histories
     return {"conv": conv, "template": template, "star": star, "sky": sky, "face": face, "histories": histories,
             **people}
 

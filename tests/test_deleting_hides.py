@@ -9,13 +9,11 @@ import pytest
 from llm_chat.extensions import db
 from llm_chat.models import AuditLog, ChatTemplate, ChatWindow, Conversation, ProviderFeatureFlags
 from llm_chat.services import participant_nav
-from llm_chat.services.llm_interface import LLMInterface
 
 
 @pytest.fixture
-def under_way(design, login_as, monkeypatch):
+def under_way(design, login_as, ai):
     """The participant's started conversation with Meet Sky, one exchange in."""
-    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(lambda cls, *a, **k: ("A reply.", 0.01)))
     db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False))
     db.session.commit()
     design.enroll()

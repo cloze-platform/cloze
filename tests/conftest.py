@@ -57,6 +57,90 @@ def client(app):
     return app.test_client()
 
 
+class _Live:
+    """A list worked out afresh each time it's read."""
+    def __init__(self, items):
+        self._items = items
+
+    def __getitem__(self, i):
+        return self._items()[i]
+
+    def __len__(self):
+        return len(self._items())
+
+    def __iter__(self):
+        return iter(self._items())
+
+    def __eq__(self, other):
+        return list(self._items()) == other
+
+
+def chat_completion(text, finish_reason="stop", model="test-served", **message):
+    """An OpenAI-compatible reply body (what a local model answers)."""
+    return {"id": "chatcmpl-test", "object": "chat.completion", "created": 1, "model": model,
+            "choices": [{"index": 0, "finish_reason": finish_reason,
+                         "message": {"role": "assistant", "content": text, **message}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+
+@pytest.fixture(autouse=True)
+def _no_real_model_calls():
+    """No test reaches a real model: a call that isn't answered by the `ai`
+    fixture fails as a connection error, and is recorded like one."""
+    from llm_chat.services.generation import capture
+    httpx = capture.http_lib
+
+    def refuse(request):
+        raise httpx.ConnectError("No model in tests: use the ai fixture.", request=request)
+    capture.reset(httpx.MockTransport(refuse))
+    yield
+    capture.reset()
+
+
+@pytest.fixture
+def ai(monkeypatch):
+    """The model, answered at the HTTP layer, so every call goes through
+    services/generation and leaves its record. Test models are local
+    (OpenAI-compatible). ai.requests: each request body, parsed.
+    ai.respond(n, body): the nth reply, as text, an httpx.Response, or an
+    exception to raise; by default "reply n". Retries don't wait."""
+    import json
+
+    from llm_chat.services.generation import call, capture
+    httpx = capture.http_lib
+
+    class AI:
+        def __init__(self):
+            self.requests = []
+            self.respond = lambda n, body: f"reply {n}"
+            # The instructions sent with each call, kept up to date.
+            self.prompts = _Live(self.systems)
+            self.sent_histories = _Live(self.histories)
+
+        def histories(self):
+            return [[m for m in body["messages"] if m["role"] != "system"] for body in self.requests]
+
+        def systems(self):
+            return [next((m["content"] for m in body["messages"] if m["role"] == "system"), None)
+                    for body in self.requests]
+
+    state = AI()
+
+    def handler(request):
+        body = json.loads(request.content)
+        state.requests.append(body)
+        out = state.respond(len(state.requests), body)
+        if isinstance(out, Exception):
+            raise out
+        if isinstance(out, httpx.Response):
+            return out
+        return httpx.Response(200, json=chat_completion(out))
+
+    capture.reset(httpx.MockTransport(handler))
+    monkeypatch.setattr(call, "_wait", lambda seconds: None)
+    return state
+
+
 @pytest.fixture(autouse=True)
 def _reset_login_rate_limit():
     """Clear the module-global IP rate-limit state between tests so login

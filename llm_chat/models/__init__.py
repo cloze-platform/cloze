@@ -9,8 +9,10 @@ from .study_flow import StudyFlow, FlowPhase, FlowChat, FlowEnrollment
 from .media import MediaAsset, MediaRendition
 from .speaker import Speaker
 from .guide import Guide
+from .generation import Generation, GenerationBody
 
 __all__ = [
+    'Generation', 'GenerationBody',
     "User", "ProviderPatient",
     "ProviderSettings", "AdminSettings", "UserSettings", "SystemPrompt", "ProviderFeatureFlags",
     "Model", "Conversation", "Message", "SavedSelection",

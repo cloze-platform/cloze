@@ -13,7 +13,6 @@ from llm_chat.models import (AdminSettings, ChatTemplate, Conversation, Guide, M
                              ProviderPatient)
 from llm_chat.models.study_flow import FlowChat, FlowPhase, StudyFlow
 from llm_chat.services.guides import MODEL_HEADING
-from llm_chat.services.llm_interface import LLMInterface
 
 
 @pytest.fixture
@@ -175,7 +174,7 @@ def test_a_chats_guide_is_checked(people, login_as, chat, make_body):
 # ── What the participant sees, and what the model is given ─────
 
 @pytest.fixture
-def enrolled(people, login_as, chat, v2, monkeypatch):
+def enrolled(people, login_as, chat, v2, ai):
     """The participant enrolled in a flow whose chat has a guide, with a
     started conversation. The model's calls are recorded."""
     guide = make_guide(people["provider"], body="# Thoughts\n\nThey affect <b>feelings</b>.")
@@ -190,13 +189,8 @@ def enrolled(people, login_as, chat, v2, monkeypatch):
     _db.session.add(conv)
     _db.session.commit()
 
-    prompts = []
-
-    def call(cls, model, history, system_prompt=None, config_override=None, raise_on_error=False):
-        prompts.append(system_prompt)
-        return "A reply.", 0.01
-
-    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(call))
+    ai.respond = lambda n, body: "A reply."
+    prompts = ai.prompts
     return {"conv": conv, "chat": chat, "guide": guide, "prompts": prompts, **people}
 
 
@@ -308,7 +302,7 @@ def test_the_model_gets_no_guide_on_the_older_participant_page(enrolled, login_a
 # ── The guide in the prompt a conversation starts with ─────────
 
 @pytest.fixture
-def started(people, login_as, chat, v2, monkeypatch):
+def started(people, login_as, chat, v2, ai):
     """start(to_model): the participant, enrolled in a flow whose chat has a
     guide, starts its conversation through the API. The model's calls are
     recorded in prompts."""
@@ -320,13 +314,8 @@ def started(people, login_as, chat, v2, monkeypatch):
     login_as(people["provider"]).post(f"/api/provider/flows/{chat.phase.flow.id}/enroll",
                                       json={"patient_ids": [people["patient"].id]})
     template = ChatTemplate.query.filter_by(flow_chat_id=chat.id).one()
-    prompts = []
-
-    def call(cls, model, history, system_prompt=None, config_override=None, raise_on_error=False):
-        prompts.append(system_prompt)
-        return "A reply.", 0.01
-
-    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(call))
+    ai.respond = lambda n, body: "A reply."
+    prompts = ai.prompts
     client = login_as(people["patient"])
 
     def start(to_model):
