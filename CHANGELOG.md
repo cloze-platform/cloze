@@ -6,6 +6,10 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-01
+
+Hiding groups and exercises from participants while a research team tries them out, a choice of what participants see while a reply is written, and polish to the participant chat. Unlike earlier patch releases, it adds three database columns: see Upgrade.
+
 ### Upgrade
 1. **Back up the database.**
 2. **Run `python migrate_schema.py --apply` before starting this version.** It adds three columns: `provider_feature_flags.writing_indicator`, `flow_phases.hidden` and `flow_chats.hidden`. Groups and exercises that already exist stay shown. The code reads the new columns, so it can't run on the old schema. Run it without `--apply` first to see what it will do.
@@ -282,7 +286,8 @@ The first release from cloze-platform:
 
 The cloze.uk production baseline.
 
-[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/cloze-platform/cloze/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/cloze-platform/cloze/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/cloze-platform/cloze/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cloze-platform/cloze/compare/v0.6.1...v0.7.0
