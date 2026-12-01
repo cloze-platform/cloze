@@ -24,6 +24,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - Every call checks that the rebuild would match what went out. If it ever doesn't, the request is stored whole.
 
 ### Changed
+- **Claude's default `max_tokens` is 8192,** like Gemini's, instead of 1000. Current Claude models always think, and thinking counts toward `max_tokens`, so 1000 could leave a reply cut short or empty. It's a cap, not a length.
 - **The AI is sent the whole conversation,** not only the latest 20 messages, so it no longer loses what was said early in a long chat. This changes what the AI sees in every exercise, including those already under way.
   - Past the model's context limit, the oldest messages are left out, and the record says which were sent. The context limit is 128,000 tokens unless a model's config sets `context_tokens` (8,192 for a local model).
   - The start of each request is the same as the last one's, so each provider can cache it: automatic caching on Claude, a `prompt_cache_key` per conversation on OpenAI, and Gemini's implicit caching. Cached tokens are recorded on each row.
