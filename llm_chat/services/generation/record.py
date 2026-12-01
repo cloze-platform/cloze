@@ -77,12 +77,40 @@ def load_history(described):
     return _in_order(described["conversation_id"], described["from_id"], described["to_id"])
 
 
+def estimate_tokens(text):
+    """A cautious token count without a tokenizer: about 3 characters a
+    token (English runs nearer 4), plus a little for the message around it."""
+    return len(text) // 3 + 4 if text else 0
+
+
+def fit(messages, room):
+    """(the newest messages that fit in room tokens, how many older ones were
+    left out). The newest is always kept. After leaving any out, the history
+    starts at a participant's turn."""
+    total = sum(estimate_tokens(m.content) for m in messages)
+    start = 0
+    while total > room and start < len(messages) - 1:
+        total -= estimate_tokens(messages[start].content)
+        start += 1
+    if start:
+        while start < len(messages) - 1 and messages[start].role != "user":
+            start += 1
+    return messages[start:], start
+
+
+def cache_key(conversation_id):
+    """The key a provider is given to keep one conversation's requests where
+    its cache is (OpenAI's prompt_cache_key). An id, no text."""
+    return f"cloze-conversation-{conversation_id}" if conversation_id is not None else None
+
+
 def entries(messages):
     return [{"role": m.role, "content": m.content} for m in messages]
 
 
 def settings_of(generation):
-    return {"temperature": generation.temperature, "max_tokens": generation.max_tokens}
+    return {"temperature": generation.temperature, "max_tokens": generation.max_tokens,
+            "cache_key": cache_key(generation.conversation_id)}
 
 
 def rebuild(generation):
@@ -98,7 +126,8 @@ def rebuild(generation):
     if history is None:
         raise RebuildMismatch("No history record.")
     body = adapter.build(generation.requested_api_model_id, settings_of(generation),
-                         body_text(generation.system_prompt_sha256), join_runs(entries(load_history(history))))
+                         body_text(generation.system_prompt_sha256), join_runs(entries(load_history(history))),
+                         body_text(generation.notice_sha256))
     if capture.sha256(capture.canonical(body)) != generation.request_sha256:
         raise RebuildMismatch("The rebuilt request doesn't match request_sha256.")
     return body

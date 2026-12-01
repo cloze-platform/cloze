@@ -44,10 +44,10 @@ class Result:
         return self.status in ("success", "truncated")
 
 
-def settings_for(model, config_override=None):
-    """(settings sent, timeout) from the model row's config. A temperature
-    set to null in the config isn't sent; nor is one to a provider whose
-    adapter never sends it (Anthropic)."""
+def settings_for(model, config_override=None, conversation_id=None):
+    """(settings sent, timeout, context tokens) from the model row's config.
+    A temperature set to null in the config isn't sent; nor is one to a
+    provider whose adapter never sends it (Anthropic)."""
     config = json.loads(model.config or "{}")
     if config_override:
         config.update(config_override)
@@ -57,7 +57,10 @@ def settings_for(model, config_override=None):
         temperature = None
     max_tokens = config.get("max_tokens") or adapters.DEFAULT_MAX_TOKENS.get(model.provider, DEFAULT_MAX_TOKENS)
     timeout = config.get("timeout") or adapters.DEFAULT_TIMEOUT.get(model.provider, DEFAULT_TIMEOUT)
-    return {"temperature": temperature, "max_tokens": max_tokens}, timeout
+    context = config.get("context_tokens") or adapters.DEFAULT_CONTEXT_TOKENS.get(model.provider,
+                                                                                 adapters.CONTEXT_TOKENS)
+    return ({"temperature": temperature, "max_tokens": max_tokens, "cache_key": record.cache_key(conversation_id)},
+            timeout, context)
 
 
 def _wait(seconds):
@@ -83,16 +86,24 @@ def _is_connection(error):
 
 
 def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id=None, prompt_message_id=None,
-             purpose="target", dimensions=None, config_override=None):
+             notice=None, purpose="target", dimensions=None, config_override=None):
     """Call model with the instructions and the messages history_ids names
-    (in order, the last being the one to answer). Returns a Result."""
+    (in order, the last being the one to answer), then any notice (the
+    turn-limit notice). The oldest messages are left out when they don't fit
+    the model's context. Returns a Result."""
     from ..llm_interface import LLMInterface
 
     adapter = adapters.BY_PROVIDER.get(model.provider)
-    settings, timeout = settings_for(model, config_override)
-    history = record.describe_history(conversation_id, history_ids)
-    messages = record.join_runs(record.entries(record.load_history(history)))
-    body = adapter.build(model.model_identifier, settings, system_prompt, messages) if adapter else None
+    settings, timeout, context = settings_for(model, config_override, conversation_id)
+    room = (context - settings["max_tokens"] - record.estimate_tokens(system_prompt)
+            - record.estimate_tokens(notice))
+    kept, left_out = record.fit(record.load_history({"ids": list(history_ids)}), room)
+    history = record.describe_history(conversation_id, [m.id for m in kept])
+    messages = record.join_runs(record.entries(kept))
+    body = adapter.build(model.model_identifier, settings, system_prompt, messages, notice) if adapter else None
+    meta = {"context_tokens": context}
+    if left_out:
+        meta["history_left_out"] = left_out
     shared = {
         "purpose": purpose, "data_tier": "restricted", "conversation_id": conversation_id, "user_id": user_id,
         "prompt_message_id": prompt_message_id,
@@ -104,6 +115,7 @@ def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id
         "request_format": adapter.REQUEST_FORMAT if adapter else None,
         "history_message_ids": json.dumps(history),
         "system_prompt_sha256": record.store_body(system_prompt),
+        "notice_sha256": record.store_body(notice),
         "prompt_sha256": capture.sha256(messages[-1]["content"]) if messages and messages[-1]["role"] == "user" else None,
         "time_precision": "call",
     }
@@ -120,7 +132,7 @@ def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id
     began = time.time()
     client = LLMInterface._provider_clients.get(model.provider) if adapter else None
     for n in range(MAX_ATTEMPTS):
-        row, reading = _attempt(adapter, client, model, body, timeout, shared, attempt, retry_of, reason)
+        row, reading = _attempt(adapter, client, model, body, timeout, shared, meta, attempt, retry_of, reason)
         if n == MAX_ATTEMPTS - 1 or not _auto_retry(row.status, row.http_status, row.error_type):
             break
         row.is_selected = False
@@ -132,8 +144,8 @@ def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id
                   retryable=row.status in ("error", "timeout", "empty"), http_status=row.http_status)
 
 
-def _attempt(adapter, client, model, body, timeout, shared, attempt, retry_of, reason):
-    meta = {"sdk_max_retries": 0, "timeout_s": timeout}
+def _attempt(adapter, client, model, body, timeout, shared, base_meta, attempt, retry_of, reason):
+    meta = {**base_meta, "sdk_max_retries": 0, "timeout_s": timeout}
     if reason:
         meta["retry_reason"] = reason
     if adapter is not None:

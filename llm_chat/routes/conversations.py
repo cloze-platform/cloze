@@ -411,11 +411,13 @@ def send_message(conversation_id):
                     if today_messages >= settings.max_messages_per_day:
                         return jsonify({'error': 'Daily message limit reached'}), 403
 
-    # The model sees the latest 20 messages before this one, then this one.
-    earlier = conversation.messages.order_by(None).order_by(Message.timestamp.desc(), Message.id.desc())
+    # The model sees the whole conversation, then this message. Past the
+    # model's context limit, services/generation leaves out the oldest and
+    # records which were sent.
+    earlier = conversation.messages.order_by(None).order_by(Message.timestamp, Message.id)
     if pending is not None:
         earlier = earlier.filter(Message.id != pending.id)
-    earlier_ids = [m.id for m in reversed(earlier.limit(20).all())]
+    earlier_ids = [m.id for m in earlier.with_entities(Message.id)]
 
     system_prompt = conversation.system_prompt_content
     # A chat's guide goes into the prompt a conversation starts with
@@ -427,13 +429,16 @@ def send_message(conversation_id):
         system_prompt = with_guide(system_prompt, db.session.get(ChatTemplate, conversation.template_id),
                                    conversation.user, conversation)
 
-    # Inject turn-count awareness when approaching the limit
+    # Near the limit, the model is told how many turns are left. The notice
+    # is sent after the history, not added to the instructions, so the start
+    # of the request stays the same and the provider's cache keeps working.
     turns_remaining = None
+    turn_notice = None
     if max_turns:
         turns_remaining = max_turns - (turns_used + 1)  # +1 for the message being sent now
         if turns_remaining <= 5:
             turn_notice = (
-                f"\n\n---\n\n## Turn Limit Notice\n"
+                f"## Turn Limit Notice\n"
                 f"This conversation has {turns_remaining} exchange{'s' if turns_remaining != 1 else ''} remaining "
                 f"(out of {max_turns} total). "
             )
@@ -450,10 +455,6 @@ def send_message(conversation_id):
                 )
             else:
                 turn_notice += "Continue the conversation naturally but be aware of the remaining time."
-            if system_prompt:
-                system_prompt = system_prompt + turn_notice
-            else:
-                system_prompt = turn_notice
 
     # Save the participant's message. For the new page it's committed before
     # the model is called, so it's kept whatever happens to the reply.
@@ -478,7 +479,7 @@ def send_message(conversation_id):
     # reference to these messages, and what came back.
     result = generation.generate(conversation.model, system_prompt, earlier_ids + [user_message.id],
                                  conversation_id=conversation.id, user_id=conversation.user_id,
-                                 prompt_message_id=user_message.id,
+                                 prompt_message_id=user_message.id, notice=turn_notice,
                                  dimensions=_dimensions(window, template))
     if result.ok:
         response_text, response_time = result.text, result.seconds

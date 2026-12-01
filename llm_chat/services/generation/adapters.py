@@ -26,6 +26,12 @@ GEMINI_SAFETY_OFF = [{"category": c, "threshold": "OFF"} for c in (
 GEMINI_REFUSALS = ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION")
 
 
+def in_user_turn(notice):
+    """A notice placed in the participant's turn (where the provider has no
+    system message after the history), marked as Cloze's, not theirs."""
+    return f"<turn_limit_notice>\n(From Cloze, not from the participant.)\n{notice}\n</turn_limit_notice>"
+
+
 @dataclass
 class Reading:
     """What a successful HTTP response says."""
@@ -89,9 +95,12 @@ class ChatCompletions:
     """OpenAI's Chat Completions shape, also spoken by Ollama."""
 
     @staticmethod
-    def messages(system, messages):
-        return ([{"role": "system", "content": system}] if system else []) + [
-            {"role": m["role"], "content": m["content"]} for m in messages]
+    def messages(system, messages, notice=None):
+        """The instructions, the history, then any notice as a system message
+        after it, where it leaves the cached start of the request alone."""
+        return (([{"role": "system", "content": system}] if system else [])
+                + [{"role": m["role"], "content": m["content"]} for m in messages]
+                + ([{"role": "system", "content": notice}] if notice else []))
 
     @staticmethod
     def read(exchange):
@@ -133,19 +142,23 @@ class OpenAIAdapter:
     base_url = "https://api.openai.com/v1"
 
     @staticmethod
-    def build(model_id, settings, system, messages):
-        body = {"model": model_id, "messages": ChatCompletions.messages(system, messages)}
+    def build(model_id, settings, system, messages, notice=None):
+        body = {"model": model_id, "messages": ChatCompletions.messages(system, messages, notice)}
         if settings.get("temperature") is not None:
             body["temperature"] = settings["temperature"]
         if settings.get("max_tokens") is not None:
             body["max_tokens"] = settings["max_tokens"]
         # Participant text isn't kept by OpenAI for its own uses.
         body["store"] = False
+        # OpenAI caches the start of a request by itself; a key per
+        # conversation keeps its requests where its cache is.
+        if settings.get("cache_key"):
+            body["prompt_cache_key"] = settings["cache_key"]
         return body
 
     @staticmethod
     def extras(body):
-        return {"store": body.get("store")}
+        return {k: body[k] for k in ("store", "prompt_cache_key") if k in body}
 
     @staticmethod
     def send(client, model, body, timeout):
@@ -166,16 +179,24 @@ class AnthropicAdapter:
     sends_temperature = False
 
     @staticmethod
-    def build(model_id, settings, system, messages):
-        body = {"model": model_id, "max_tokens": settings.get("max_tokens"),
-                "messages": [{"role": m["role"], "content": m["content"]} for m in messages]}
+    def build(model_id, settings, system, messages, notice=None):
+        turns = [{"role": m["role"], "content": m["content"]} for m in messages]
+        if notice and turns and turns[-1]["role"] == "user":
+            # In the participant's turn, as its own block: a system message
+            # after the history works only on some Claude models.
+            turns[-1] = {"role": "user", "content": [{"type": "text", "text": turns[-1]["content"]},
+                                                     {"type": "text", "text": in_user_turn(notice)}]}
+        body = {"model": model_id, "max_tokens": settings.get("max_tokens"), "messages": turns}
         if system:
             body["system"] = [{"type": "text", "text": system}]
+        # Automatic caching: the breakpoint goes on the last block and moves
+        # forward as the conversation grows (5-minute entries).
+        body["cache_control"] = {"type": "ephemeral"}
         return body
 
     @staticmethod
     def extras(body):
-        return {}
+        return {"cache_control": body.get("cache_control")}
 
     @staticmethod
     def send(client, model, body, timeout):
@@ -233,9 +254,12 @@ class GeminiAdapter:
     base_url = GEMINI_BASE_URL
 
     @staticmethod
-    def build(model_id, settings, system, messages):
+    def build(model_id, settings, system, messages, notice=None):
+        # Gemini caches the start of a request by itself (implicit caching).
         body = {"contents": [{"role": "model" if m["role"] == "assistant" else "user",
                               "parts": [{"text": m["content"]}]} for m in messages]}
+        if notice and body["contents"] and body["contents"][-1]["role"] == "user":
+            body["contents"][-1]["parts"].append({"text": in_user_turn(notice)})
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
         config = {}
@@ -302,8 +326,8 @@ class OllamaAdapter:
     base_url = None   # the model row's api_endpoint
 
     @staticmethod
-    def build(model_id, settings, system, messages):
-        body = {"model": model_id, "messages": ChatCompletions.messages(system, messages)}
+    def build(model_id, settings, system, messages, notice=None):
+        body = {"model": model_id, "messages": ChatCompletions.messages(system, messages, notice)}
         if settings.get("temperature") is not None:
             body["temperature"] = settings["temperature"]
         if settings.get("max_tokens") is not None:
@@ -336,3 +360,8 @@ BY_FORMAT = {a.REQUEST_FORMAT: a for a in (OpenAIAdapter, AnthropicAdapter, Gemi
 # Defaults before 0.9.0, kept: Gemini's max_tokens was 8192, the others 1000.
 DEFAULT_MAX_TOKENS = {"google": 8192}
 DEFAULT_TIMEOUT = {"local": 250}
+# How much a model can be sent, in tokens, unless its config says
+# (context_tokens). Current cloud models take at least 128k; a local model
+# often far less.
+DEFAULT_CONTEXT_TOKENS = {"local": 8192}
+CONTEXT_TOKENS = 128_000
