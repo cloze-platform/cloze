@@ -51,8 +51,8 @@ def allowed_model_ids(provider_id):
 
 def problems(provider_id, model, flow_chat=None, allowed=False):
     """The reasons an exercise isn't ready, in a fixed order: [] when it is.
-    model is the one its conversations would use (a participant's copy keeps
-    the model it was enrolled with); flow_chat, when there is one, supplies
+    model is the one its conversations would use (a participant's copy holds
+    its own, services/exercise_copies.py); flow_chat, when there is one, supplies
     the settings read live (guide, cast). Pass allowed (from
     allowed_model_ids) when checking many exercises for one researcher."""
     found = []

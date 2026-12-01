@@ -129,9 +129,10 @@ class ChatTemplate(db.Model):
     order_index = db.Column(db.Integer, default=0)  # Display order
     visible = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.Float, default=lambda: time.time())
-    # The study-design chat this was generated from, if any. Settings are copied
-    # at enrollment; ones that should follow later edits are read through this
-    # link instead (services/flow_links.py).
+    # The study-design chat this was generated from, if any. Its title,
+    # instructions, model, length and order are copied here, and follow the
+    # chat until a conversation starts (services/exercise_copies.py). Settings
+    # read live go through this link instead (services/flow_links.py).
     flow_chat_id = db.Column(db.Integer, db.ForeignKey('flow_chats.id', ondelete='SET NULL'),
                              nullable=True, index=True)
 

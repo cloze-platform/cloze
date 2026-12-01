@@ -3,9 +3,12 @@ saving, for an exercise (FlowChat), a group (FlowPhase) or the whole study.
 
 Each rule is today's behaviour (study-design-phase-1.md, "Who a change
 reaches"):
-- an exercise's title, instructions, model, length and order, and a group's
-  days, are copied when a participant is enrolled, so a change reaches only
-  participants enrolled after it's saved;
+- an exercise's title, instructions, model, length and order are copied to
+  each participant; a change reaches the copies nobody has started, at once,
+  and conversations already started keep what they started with
+  (services/exercise_copies.py);
+- a group's days are worked out when a participant is enrolled, so a change
+  reaches only participants enrolled after it's saved;
 - greeting, characters, Need help? and which guide are read live, at the
   next page load;
 - a group's name, description and order are read live, at once;
@@ -22,15 +25,14 @@ from sqlalchemy import exists
 
 from ..extensions import db
 from ..models import ChatTemplate, ChatWindow, Conversation, Message
-from . import test_participants
+from . import exercise_copies, test_participants
 
-ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE = (
-    "enrolment", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide")
-ORDER = [DELETE, SHOW, HIDE, ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
+ENROLMENT, UNSTARTED, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE = (
+    "enrolment", "unstarted", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide")
+ORDER = [DELETE, SHOW, HIDE, UNSTARTED, ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
 
 CHAT_FIELDS = {
-    **dict.fromkeys(("title", "purpose", "model_id", "system_prompt_id", "custom_system_prompt",
-                     "max_messages", "order_index"), ENROLMENT),
+    **dict.fromkeys(exercise_copies.COPIED, UNSTARTED),
     **dict.fromkeys(("greeting_text", "greeting_asset_id", "speaker_ids", "main_speaker_id",
                      "need_help_mode", "need_help", "guide_id", "guide_opens_on_start"), PAGE_LOAD),
     # guide_text: the guide's own text, edited from this exercise.
@@ -58,10 +60,18 @@ def _verb(n, one, many):
     return one if n == 1 else many
 
 
-def _wording(rule, people, under_way):
-    """(reaches, detail or None) for one rule, with the counts."""
+def _wording(rule, people, under_way, copies=(0, 0)):
+    """(reaches, detail or None) for one rule, with the counts. copies:
+    (participants with a copy they haven't started, participants who've
+    started it), for UNSTARTED."""
     who = _count(people, "participant")
     going = _count(under_way, "conversation")
+    if rule == UNSTARTED:
+        waiting, begun = copies
+        return (f"Everyone who hasn't started it ({_count(waiting, 'participant')}), the next time a page loads, "
+                "and everyone you add later." if waiting else "Everyone you add later.",
+                f"The {_count(begun, 'participant')} who {_verb(begun, 'has', 'have')} started it "
+                f"{_verb(begun, 'keeps', 'keep')} what they started with." if begun else None)
     if rule == ENROLMENT:
         return ("Participants enrolled after you save.",
                 f"The {who} already enrolled {_verb(people, 'keeps', 'keep')} what they were enrolled with." if people else None)
@@ -113,7 +123,9 @@ def _counts(windows_query, template_ids=None, now=None):
     return people, under_way
 
 
-def _report(fields, rules, counts):
+def _report(fields, rules, counts, copies=None):
+    """copies: a function giving the counts for UNSTARTED, called only when
+    a field follows that rule."""
     unknown = [f for f in fields if f not in rules]
     if unknown:
         raise ValueError(f"Unknown field: {', '.join(unknown)}.")
@@ -122,7 +134,7 @@ def _report(fields, rules, counts):
     for rule in ORDER:
         mine = [f for f in fields if rules[f] == rule]
         if mine:
-            reaches, detail = _wording(rule, people, under_way)
+            reaches, detail = _wording(rule, people, under_way, copies() if rule == UNSTARTED else (0, 0))
             changes.append({"fields": mine, "rule": rule, "reaches": reaches, "detail": detail})
     return {"participants": people, "under_way": under_way, "changes": changes}
 
@@ -145,7 +157,9 @@ def phase_counts(phase):
 
 def for_chat(flow_chat, fields):
     """Who changing these fields of a study-design exercise reaches."""
-    return _report(fields, CHAT_FIELDS, _chats_counts([flow_chat.id]))
+    # Test participants are left out, as in _counts (there are only a few).
+    return _report(fields, CHAT_FIELDS, _chats_counts([flow_chat.id]),
+                   lambda: exercise_copies.counts(flow_chat, exclude=test_participants.test_ids()))
 
 
 def for_shared(kind, flow_chat_ids, fields):

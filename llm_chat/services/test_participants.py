@@ -28,9 +28,7 @@ DAY = 24 * 60 * 60
 OPEN_FOR = 365 * DAY        # a test participant's windows, from when they're made or reopened
 REOPEN_WITHIN = 30 * DAY    # a window closing sooner than this is pushed out again
 
-# What enrollment copies from a study design chat (provider._add_template_to_window).
-COPIED = ("title", "purpose", "model_id", "system_prompt_id", "custom_system_prompt",
-          "max_messages", "order_index")
+from .exercise_copies import COPIED   # what a participant's copy of an exercise holds
 
 
 def is_test(user):

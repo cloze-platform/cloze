@@ -45,18 +45,26 @@ def start(client, template, messages=1):
     return conv
 
 
-def test_copied_settings_reach_only_participants_enrolled_after_saving(two, login_as):
+def test_copied_settings_reach_everyone_who_hasnt_started_it(two, login_as, make_user):
     client = login_as(two.provider)
     two.enroll()
+    two.enroll(two.later)
+    start(login_as(two.patient), template_of(two.patient, two.chat), messages=0)
     report = chat_reach(client, two.chat, "title,max_messages")
     assert report["changes"] == [{
-        "fields": ["title", "max_messages"], "rule": "enrolment", "reaches": "Participants enrolled after you save.",
-        "detail": "The 1 participant already enrolled keeps what they were enrolled with."}]
+        "fields": ["title", "max_messages"], "rule": "unstarted",
+        "reaches": "Everyone who hasn't started it (1 participant), the next time a page loads, "
+                   "and everyone you add later.",
+        "detail": "The 1 participant who has started it keeps what they started with."}]
 
     assert client.put(f"/api/provider/chats/{two.chat.id}", json={"title": "Meet Sky again"}).status_code == 200
-    two.enroll(two.later)
+    newest = make_user("pt-newest")
+    db.session.add(ProviderPatient(provider_id=two.provider.id, patient_id=newest.id))
+    db.session.commit()
+    two.enroll(newest)
     assert template_of(two.patient, two.chat).title == "Meet Sky"
     assert template_of(two.later, two.chat).title == "Meet Sky again"
+    assert template_of(newest, two.chat).title == "Meet Sky again"
 
 
 def test_live_settings_reach_everyone_at_their_next_page_load(two, login_as):
