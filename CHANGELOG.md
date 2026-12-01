@@ -8,7 +8,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ### Upgrade
 1. **Back up the database.**
-2. **Run `python migrate_schema.py --apply` before starting this version.** It creates three tables, `generations`, `generation_bodies` and `exercise_versions`, and adds `version_id` to `conversations` and `messages`. (A database migrated by an earlier 0.9 build also gets `generations.notice_sha256`.)
+2. **Run `python migrate_schema.py --apply` before starting this version.** It creates three tables, `generations`, `generation_bodies` and `exercise_versions`. It adds `version_id` to `conversations` and `messages`, and four columns to `users` (`excluded_at`, `excluded_by`, `exclusion_reason`, `participant_uuid`, with a unique index on the last). (A database migrated by an earlier 0.9 build also gets `generations.notice_sha256`.)
 
 ### Added
 - **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). A row holds:
@@ -35,6 +35,18 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - **A conversation records the version it started with** (`conversations.version_id`), including on Start over. Its instructions exclude the participant's own safety plan, which is named but not copied, so participants given the same exercise share a version.
   - **Each participant message records the version its page showed** (`messages.version_id`). The greeting, characters, guide and Need help? can change during a conversation. The page sends its version, and the server keeps it only if it's a version of that exercise.
   - **Each model call's study condition** includes the version its conversation started with.
+
+- **Leaving an account out of the study's data.** On Study Design's Participants page, a research team can leave out an account that isn't a real participant (a demo account, say), with a reason, and include it again.
+  - Nothing changes for the account itself.
+  - Both are recorded in the audit log.
+  - Test participants are always left out.
+- **The study export.** "Export the study's data" on the Participants page downloads a ZIP for analysis. It's built on request, never stored, and each export is logged. It holds:
+  - **CSVs:** participants, enrolments, conversations, every message with its text, every model call, exercise versions, and the study's changes made in Study Design.
+  - **`generations.jsonl`:** MindBench generation.v1 rows for conversations that started on 0.9.0 or later, with each participant message as a `user` row and each model call as a `target` row.
+  - **`requests.jsonl`:** each request rebuilt from its record.
+  - **A README** describing every file.
+
+  Participants appear only by a random id, kept across exports. Test participants and accounts left out are listed with the reason, but nothing they wrote is in it. Conversations from before 0.9.0 have no exercise version, so pilot data can be told apart by that or by dates.
 
 ### Changed
 - **Claude's default `max_tokens` is 8192,** like Gemini's, instead of 1000. Current Claude models always think, and thinking counts toward `max_tokens`, so 1000 could leave a reply cut short or empty. It's a cap, not a length.
