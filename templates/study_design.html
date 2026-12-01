@@ -5,6 +5,9 @@
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/study-design.css') }}">
+{# The writing animations' preview: participants' colours, light, whatever this page's theme. #}
+<link rel="stylesheet" href="{{ url_for('static', filename='participant/writing.css') }}">
+<style>.sd-writing-screen { {{ participant_light_tokens|safe }} }</style>
 {% endblock %}
 
 {% block header_actions %}
@@ -28,5 +31,6 @@
 {% block scripts %}
 {% include "_markdown_scripts.html" %}
 <script src="{{ url_for('static', filename='js/need-help-editor.js') }}"></script>
+<script src="{{ url_for('static', filename='participant/writing.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='js/study-design/main.js') }}"></script>
 {% endblock %}

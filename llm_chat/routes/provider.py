@@ -12,6 +12,7 @@ from ..extensions import db
 from ..models import (User, Conversation, ProviderPatient, ProviderSettings,
                       ChatWindow, ChatTemplate, AuditLog, EscalationEvent, ProviderFeatureFlags, SystemPrompt,
                       StudyFlow, FlowPhase, FlowChat, FlowEnrollment, Model)
+from ..models.settings import WRITING_INDICATORS
 from ..utils.settings_resolution import get_effective_setting
 from ..services.greeting import apply_greeting_fields
 from ..services.speakers import apply_cast_fields
@@ -438,6 +439,7 @@ def get_my_flags():
         'greeting_text': flags.greeting_text if flags else None,
         'greeting_asset': flags.greeting_asset.to_dict() if (flags and flags.greeting_asset) else None,
         'need_help': need_help.load(flags.need_help) if flags else None,
+        'writing_indicator': (flags.writing_indicator if flags else None) or WRITING_INDICATORS[0],
     })
 
 
@@ -549,7 +551,8 @@ def update_my_flags():
     if not flags:
         flags = ProviderFeatureFlags(provider_id=current_user.id)
         db.session.add(flags)
-    before = audit_values(flags, ('system_context_override', 'persona_override', 'monitoring_disclosure'))
+    before = audit_values(flags, ('system_context_override', 'persona_override', 'monitoring_disclosure',
+                                  'writing_indicator'))
 
     editable = ['safety_disclaimer_text', 'system_context_override', 'monitoring_disclosure', 'persona_override',
                 'guard_notify_email', 'access_hours_start', 'access_hours_end', 'access_hours_timezone']
@@ -577,6 +580,12 @@ def update_my_flags():
             return jsonify({'error': "access_hours_mode must be 'lock' or 'read_only'"}), 400
         flags.access_hours_mode = data['access_hours_mode']
 
+    if 'writing_indicator' in data:
+        if data['writing_indicator'] not in WRITING_INDICATORS:
+            db.session.rollback()
+            return jsonify({'error': f"writing_indicator must be one of {', '.join(WRITING_INDICATORS)}"}), 400
+        flags.writing_indicator = data['writing_indicator']
+
     try:
         apply_greeting_fields(flags, data, current_user)
         need_help.apply_default(flags, data)
@@ -586,7 +595,8 @@ def update_my_flags():
 
     details = {k: data[k] for k in data if k in editable
                or k in ('guard_enabled', 'access_hours_enabled', 'guard_keywords', 'access_hours_days',
-                        'access_hours_mode', 'greeting_text', 'greeting_asset_id', 'need_help')}
+                        'access_hours_mode', 'greeting_text', 'greeting_asset_id', 'need_help',
+                        'writing_indicator')}
     # What the AI is told, before and after (the change log shows these).
     changes = audit_changes(before, flags)
     if changes:
@@ -993,7 +1003,17 @@ def named_by_flow(flow):
     return flow.flow_type == 'recurring' or (flow.flow_type == 'always' and len(flow.phases) <= 1)
 
 
-def add_phase(flow, name, description=None, start_day=0, end_day=None):
+def hidden_value(data, default=False):
+    """data['hidden'] (whether the research team hides a group or exercise
+    from participants), or default when it isn't given. ValueError unless
+    it's true or false."""
+    value = data.get('hidden', default)
+    if not isinstance(value, bool):
+        raise ValueError('hidden must be true or false.')
+    return value
+
+
+def add_phase(flow, name, description=None, start_day=0, end_day=None, hidden=False):
     """Add a group at the end of a flow. Logged; not committed."""
     # An always-available flow with one group shows it under the flow's name.
     # Adding a second makes each group show its own name, so give the first
@@ -1004,24 +1024,28 @@ def add_phase(flow, name, description=None, start_day=0, end_day=None):
         flow.phases[0].name = flow.name
     max_order = max([p.order_index or 0 for p in flow.phases], default=-1)
     phase = FlowPhase(flow_id=flow.id, name=name, description=description, start_day=start_day,
-                      end_day=end_day, order_index=max_order + 1)
+                      end_day=end_day, order_index=max_order + 1, hidden=hidden)
     db.session.add(phase)
     db.session.flush()
-    _log_provider_action('phase_created', 'flow_phase', phase.id, {'flow_id': flow.id, 'name': name})
+    _log_provider_action('phase_created', 'flow_phase', phase.id,
+                         {'flow_id': flow.id, 'name': name, 'hidden': hidden})
     return phase
 
 
 @provider_bp.route("/api/provider/phases/<int:phase_id>", methods=['PUT'])
 @role_required('provider')
 def update_phase(phase_id):
-    """Update a phase: its name, the line on its card, and its days."""
+    """Update a phase: its name, the line on its card, its days, and whether
+    it's hidden from participants."""
     phase = db.get_or_404(FlowPhase, phase_id)
     if phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
 
     data = request.json or {}
-    before = audit_values(phase, ('name', 'description', 'start_day', 'end_day'))
+    before = audit_values(phase, ('name', 'description', 'start_day', 'end_day', 'hidden'))
     try:
+        if 'hidden' in data:
+            phase.hidden = hidden_value(data)
         if 'name' in data:
             phase.name = _phase_text(data, 'name', FlowPhase.NAME_LIMIT, required=True)
             # Participants see this group under its flow's name: rename that too.
@@ -1098,7 +1122,7 @@ NO_MODEL = 'Choose a model for this chat.'
 # An exercise's settings the audit log records before and after a change.
 CHAT_AUDIT_FIELDS = ('title', 'purpose', 'model_id', 'system_prompt_id', 'custom_system_prompt', 'max_messages',
                      'order_index', 'greeting_text', 'greeting_asset_id', 'speaker_ids', 'main_speaker_id',
-                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help')
+                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help', 'hidden')
 
 
 def _existing_model_id(value):
@@ -1116,7 +1140,8 @@ def _existing_model_id(value):
 @provider_bp.route("/api/provider/phases/<int:phase_id>/chats", methods=['POST'])
 @role_required('provider')
 def create_flow_chat(phase_id):
-    """Add a chat to a phase."""
+    """Add a chat to a phase. hidden: true hides it from participants until
+    the team shows it (Study Design asks for this)."""
     phase = db.get_or_404(FlowPhase, phase_id)
     if phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
@@ -1129,6 +1154,7 @@ def create_flow_chat(phase_id):
     try:
         prompt_id = checked_prompt_id(current_user, data.get('system_prompt_id'))
         fields = _chat_fields({'title': 'New Chat', **{k: v for k, v in data.items() if k != 'order_index'}})
+        hidden = hidden_value(data)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     can_set_custom_prompts = get_effective_setting('allow_custom_prompts', current_user.id, True)
@@ -1142,6 +1168,7 @@ def create_flow_chat(phase_id):
         custom_system_prompt=fields.get('custom_system_prompt') if can_set_custom_prompts else None,
         max_messages=fields.get('max_messages'),
         order_index=max_order + 1,
+        hidden=hidden,
     )
     try:
         apply_greeting_fields(chat, data, current_user)
@@ -1194,6 +1221,8 @@ def update_flow_chat(chat_id):
         data = {k: v for k, v in data.items() if k != 'custom_system_prompt'}
     try:
         data = {**data, **_chat_fields(data)}
+        if 'hidden' in data:
+            chat.hidden = hidden_value(data)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     for key in ('title', 'purpose', 'model_id', 'system_prompt_id',

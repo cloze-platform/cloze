@@ -35,7 +35,7 @@ function drawTests(box, tests, reload) {
       h('button', { type: 'button', class: 'sd-btn', onclick: () => removeTest(t, reload) }, 'Remove')))));
   box.replaceChildren(
     h('div', {}, h('h3', { class: 'sd-tests-title', id: 'sd-tests-title' }, 'Test participants'),
-      h('p', { class: 'sd-sub' }, 'Sign in as a test participant in a private window or on a phone to try the study as participants get it. It always has the study as you last saved it, with every group open. It isn’t counted in your study or its reports, and it doesn’t need a safety plan.')),
+      h('p', { class: 'sd-sub' }, 'Sign in as a test participant in a private window or on a phone to try the study as participants get it. It always has the study as you last saved it, with every group open, and what’s hidden from participants marked Hidden. It isn’t counted in your study or its reports, and it doesn’t need a safety plan.')),
     tests.length
       ? h('table', { class: 'sd-table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Test participant'), h('th', {}, h('span', { class: 'sr-only' }, 'Actions')))),
@@ -101,8 +101,8 @@ async function removeTest(test, reload) {
 function draw(app, box, people) {
   const inStudy = people.filter((p) => p.in_study).length;
   const rows = people.map((p) => {
-    const groups = p.groups.length ? p.groups.map((g) => h('span', { class: 'sd-chip', 'data-status': g.status },
-      g.label && g.label !== g.name ? `${g.name} · ${g.label}` : g.name, ` · ${STATUS[g.status] || 'closed'}`)) : h('span', { class: 'sd-help' }, 'No groups');
+    const groups = p.groups.length ? p.groups.map((g) => h('span', { class: 'sd-chip', 'data-status': g.hidden ? 'hidden' : g.status },
+      g.label && g.label !== g.name ? `${g.name} · ${g.label}` : g.name, ` · ${g.hidden ? 'hidden' : (STATUS[g.status] || 'closed')}`)) : h('span', { class: 'sd-help' }, 'No groups');
     let action;
     if (!p.in_study) {
       action = h('button', { type: 'button', class: 'sd-btn', onclick: () => add(app, p) }, 'Add to study');
@@ -124,6 +124,7 @@ function draw(app, box, people) {
         h('thead', {}, h('tr', {}, h('th', {}, 'Participant'), h('th', {}, 'Groups'), h('th', {}, h('span', { class: 'sr-only' }, 'Actions')))),
         h('tbody', {}, rows))
       : h('p', { class: 'sd-empty' }, 'No participants yet.'),
+    help('Adding someone to the study gives them every group. Groups and exercises you’ve hidden stay hidden from them until you show them.'),
     help('To create participant accounts, use the Dashboard. Withdrawing hides the groups they haven’t finished; their conversations stay in your data.'));
 }
 

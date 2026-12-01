@@ -6,6 +6,34 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-01
+
+Hiding groups and exercises from participants while a research team tries them out, a choice of what participants see while a reply is written, and polish to the participant chat. Unlike earlier patch releases, it adds three database columns: see Upgrade.
+
+### Upgrade
+1. **Back up the database.**
+2. **Run `python migrate_schema.py --apply` before starting this version.** It adds three columns: `provider_feature_flags.writing_indicator`, `flow_phases.hidden` and `flow_chats.hidden`. Groups and exercises that already exist stay shown. The code reads the new columns, so it can't run on the old schema. Run it without `--apply` first to see what it will do.
+
+There are no new settings or dependencies.
+
+### Added
+- **Groups and exercises can be hidden from participants,** so a research team can try one with test participants before anyone else sees it. In Study Design:
+  - New groups and exercises start hidden. An exercise added to a hidden group goes out with the group when it's shown.
+  - A hidden group or exercise is grey in the outline and marked Hidden. Its panel says so, with Show to participants. The Participants row switches between Shown and Hidden, after showing who the change reaches.
+  - Test participants see what's hidden, marked Hidden. Other participants don't see it until it's shown, but an exercise they've already started stays with them.
+  - The Participants page marks a participant's hidden groups. The classic Study Design page marks hidden groups and chats; groups and chats added there start shown, as before.
+- **Researchers choose what participants see while a reply is written:** bouncing dots, a pencil drawing a line, a little robot writing, or handwriting with a pencil on the writer's picture. It's set in Study Design's study settings, where each one is shown as participants see it. They're drawn in the deployment's participant colours, light and dark, and show still for people who ask their device for less motion. Bouncing dots is the default.
+
+### Changed
+For participants:
+- **A character's picture sits in its own column,** with their name, what they said and the time lined up beside it, so a reply with several characters reads like a group chat. While a reply is written, the main character's picture is in the same place.
+- **The greeting in an empty chat is bigger:** its picture is 128 pixels across on phones and 176 on desktop, and its text is larger.
+- **Chat text is a little larger on desktop:** messages and the reply box are 17 pixels on wide screens. Phones are unchanged.
+
+### Fixed
+- Study Design's Add a group page showed the word "null" beside the choice of when the group is available.
+- Study Design could stop with an error if the address changed while the study was still loading.
+
 ## [0.8.1] - 2026-12-01
 
 A fix to saving an exercise's characters. No database changes and nothing to do on upgrade.
@@ -258,7 +286,8 @@ The first release from cloze-platform:
 
 The cloze.uk production baseline.
 
-[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/cloze-platform/cloze/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/cloze-platform/cloze/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/cloze-platform/cloze/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cloze-platform/cloze/compare/v0.6.1...v0.7.0

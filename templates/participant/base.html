@@ -32,7 +32,7 @@
   {# A researcher's test participant (services/test_participants.py) is told so on every page. #}
   {% if current_user.is_authenticated and current_user.is_test_participant %}
   <div data-test-bar class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-b border-p-line bg-p-raised px-3 py-1.5 text-center text-[13px] leading-snug text-p-ink-3">
-    <span><strong class="font-semibold text-p-ink">Test participant.</strong> You have the study as it was last saved, with every group open. Nothing here counts in the study.</span>
+    <span><strong class="font-semibold text-p-ink">Test participant.</strong> You have the study as it was last saved, with every group open, and what's hidden from participants marked Hidden. Nothing here counts in the study.</span>
   </div>
   {% endif %}
 

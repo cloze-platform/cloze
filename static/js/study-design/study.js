@@ -1,11 +1,47 @@
 // The study's settings (the top of the outline), a group, and a new group.
 import { api, confirmChanges, count, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
 import { Draft, greetingFields, needHelpEditor } from './form.js';
+import { hiddenNotice, visibilityRow } from './visibility.js';
 
 const STUDY_NAMES = {
   study_instructions: 'Study instructions', greeting_text: 'Greeting', greeting_asset_id: 'Greeting image',
-  need_help: 'Need help?',
+  need_help: 'Need help?', writing_indicator: 'While a reply is written',
 };
+
+// What participants see while a reply is written (static/participant/writing.js).
+const WRITING = [
+  ['dots', 'Bouncing dots'],
+  ['pencil', 'A pencil drawing a line'],
+  ['robot', 'A little robot writing'],
+  ['scribble', 'Handwriting, with a pencil on the picture'],
+];
+
+// The four, each as participants see it, in their colours. The sample writer
+// is the researcher's first character; without one, as in a chat with no
+// characters.
+function writingChooser(app, draft) {
+  const W = window.ClozeWriting;
+  const sample = app.speakers[0];
+  const writer = sample ? { name: sample.name, image: sample.picture ? sample.picture.thumb_url : null,
+    initial: sample.name.slice(0, 1).toUpperCase() } : null;
+  const current = draft.value('writing_indicator');
+  return h('div', { class: 'sd-writing', role: 'radiogroup', 'aria-label': 'While a reply is written' },
+    WRITING.map(([value, label]) => {
+      const screen = h('div', { class: 'sd-writing-screen' });
+      if (W) {
+        const picture = W.picture(value, writer);
+        const words = h('span', { class: 'sd-writing-words' }, writer ? [h('strong', {}, writer.name), ' is writing'] : 'Writing a reply');
+        screen.append(picture
+          ? h('div', { class: 'sd-writing-row' }, picture, h('div', { class: 'sd-writing-col' }, words, W.animation(value)))
+          : h('div', { class: 'sd-writing-row sd-writing-inline' }, W.animation(value), words));
+      }
+      return h('label', { class: 'sd-writing-option' },
+        h('input', { type: 'radio', name: 'writing_indicator', value, checked: value === current,
+          onchange: () => draft.set('writing_indicator', value) }),
+        screen,
+        h('span', { class: 'sd-writing-label' }, label));
+    }));
+}
 
 export function renderStudy(app) {
   const flags = app.flags;
@@ -14,6 +50,7 @@ export function renderStudy(app) {
     greeting_text: flags.greeting_text || '',
     greeting_asset_id: flags.greeting_asset ? flags.greeting_asset.id : null,
     need_help: flags.need_help || null,
+    writing_indicator: flags.writing_indicator || 'dots',
   });
 
   async function save() {
@@ -22,7 +59,7 @@ export function renderStudy(app) {
     if (!await confirmChanges('Save study settings?', null, reachItems(report, STUDY_NAMES))) return;
     const body = {};
     if ('study_instructions' in draft.edits) body.system_context_override = draft.value('study_instructions');
-    for (const f of ['greeting_text', 'greeting_asset_id', 'need_help']) if (f in draft.edits) body[f] = draft.value(f);
+    for (const f of ['greeting_text', 'greeting_asset_id', 'need_help', 'writing_indicator']) if (f in draft.edits) body[f] = draft.value(f);
     try {
       await api('PUT', '/api/provider/my-flags', body);
       draft.discard();
@@ -43,6 +80,8 @@ export function renderStudy(app) {
       row('Greeting', greetingFields(app, draft, 'Send a message to get started.', 'Cloze’s default icon')),
       row('Need help?', needHelpEditor(draft, 'need_help'),
         help('What each exercise shows unless it has its own.')),
+      row('While a reply is written', writingChooser(app, draft),
+        help('What participants see while a reply is being written, in every exercise. With characters, it’s next to the main character’s picture.')),
       row('Length', h('p', { style: 'margin: 0; padding-top: 9px' },
         turns ? `${count(turns, 'turn')} per conversation, unless an exercise sets its own.` : 'No limit, unless an exercise sets its own.'),
       help('Your account’s limit is set by your admin.'))),
@@ -106,7 +145,9 @@ export function renderGroup(app, group) {
     h('div', {}, h('p', { class: 'sd-kicker' }, `Group · ${group.when}`),
       h('h2', { class: 'sd-h' }, group.name),
       h('p', { class: 'sd-sub' }, `${count(group.participants, 'participant')} ${group.participants === 1 ? 'has' : 'have'} this group · ${count(group.under_way, 'conversation')} under way`)),
+    hiddenNotice(app, 'group', group),
     h('div', { class: 'sd-form' },
+      row('Participants', ...visibilityRow(app, 'group', group)),
       row('Name', draft.input('name', { maxlength: 200, 'aria-label': 'Name' }),
         help('Participants see this name on their home page and menu.')),
       row('Description', draft.textarea('description', { rows: 2, maxlength: 300, 'aria-label': 'Description' }),
@@ -172,11 +213,11 @@ export function renderAddGroup(app) {
     }
     timingBox.replaceChildren(
       seg([['start', 'From the start'], ['days', 'On certain days'], ['repeat', 'Repeating']], state.kind, choose, 'When it’s available'),
-      detail || null,
+      detail || '',
       help(state.kind === 'start' ? 'Available as soon as a participant joins, and stays available.'
         : state.kind === 'days' ? 'Counted from the day each participant joins.'
           : 'A new copy of the group’s exercises each time, open until the next one.'),
-      state.kind === 'start' ? note('Participants already in the study get it when its first exercise is added.')
+      state.kind === 'start' ? note('Participants already in the study get it once it has an exercise and you show it.')
         : note('Only participants who join the study after you add it get this group.'));
   }
   drawTiming();
@@ -186,9 +227,10 @@ export function renderAddGroup(app) {
     if (state.kind === 'days') Object.assign(timing, { start_day: state.start_day, end_day: state.end_day });
     if (state.kind === 'repeat') Object.assign(timing, { cadence_days: state.cadence_days, cycle_count: state.cycle_count });
     try {
-      const group = await api('POST', '/api/provider/study/groups', { name: state.name, timing });
+      // A new group starts hidden, so it can be tried with test participants first.
+      const group = await api('POST', '/api/provider/study/groups', { name: state.name, timing, hidden: true });
       await app.reload('study');
-      toast('Group added');
+      toast('Group added. It’s hidden from participants until you show it.');
       app.go(`#group/${group.id}`);
     } catch (e) {
       errorBox.replaceChildren(h('p', { class: 'sd-error', role: 'alert' }, e.message));
@@ -200,7 +242,8 @@ export function renderAddGroup(app) {
     h('div', { class: 'sd-form' },
       row('Name', h('input', { type: 'text', class: 'sd-input', maxlength: 200, 'aria-label': 'Name',
         placeholder: 'For example: Getting started', oninput: (e) => { state.name = e.target.value; } })),
-      row('When it’s available', timingBox)),
+      row('When it’s available', timingBox),
+      row('Participants', help('A new group starts hidden: only your test participants see it until you show it.'))),
     errorBox,
     h('div', { class: 'sd-savebar' },
       h('button', { type: 'button', class: 'sd-btn sd-btn-primary', onclick: create }, 'Add group'),

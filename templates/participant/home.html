@@ -2,7 +2,7 @@
 {# Home, the default version for a study with no pages of its own (stage 1).
    From the top: a required step (an unapproved safety plan), the closed-hours
    notice, the open groups with their exercises, what's coming up, and reports. #}
-{% from "participant/_exercises.html" import exercise_row, group_summary %}
+{% from "participant/_exercises.html" import exercise_row, group_summary, hidden_tag %}
 
 {% block title %}Home · Cloze{% endblock %}
 
@@ -90,7 +90,7 @@
       {% for group in open_groups %}
         <section aria-labelledby="group-{{ group.id }}" class="rounded-[18px] border border-p-line bg-p-surface">
           <div class="flex items-baseline justify-between gap-3 px-4 pb-1 pt-4">
-            <h3 id="group-{{ group.id }}" class="text-base font-semibold">{{ group.name }}</h3>
+            <h3 id="group-{{ group.id }}" class="flex items-center gap-2 text-base font-semibold">{{ group.name }}{{ hidden_tag(group) }}</h3>
             <span class="text-[13px] text-p-hint">{{ group_summary(nav, group) }}</span>
           </div>
           {% if group.blurb %}<p class="px-4 text-sm text-p-ink-3">{{ group.blurb }}</p>{% endif %}
@@ -114,7 +114,7 @@
           <li class="flex min-h-[60px] items-center gap-3.5 border-b border-p-line">
             <span class="text-p-hint">{{ icon("calendar", 18) }}</span>
             <span class="flex min-w-0 flex-1 flex-col">
-              <span class="text-base font-semibold">{{ group.name }}</span>
+              <span class="flex items-center gap-2 text-base font-semibold">{{ group.name }}{{ hidden_tag(group) }}</span>
               <span class="text-[13px] text-p-hint">{{ group.exercises|length }} exercise{{ "s" if group.exercises|length != 1 }}</span>
             </span>
             <time datetime="{{ group.opens_at|p_iso }}" class="text-sm text-p-ink-3">Opens {{ group.opens_at|p_day(nav.timezone) }}</time>

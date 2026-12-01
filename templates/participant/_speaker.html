@@ -1,21 +1,28 @@
-{# A speaker's picture, name and role above their part of a reply
-   (services/speakers.py). static/participant/chat.js builds the same markup
-   for replies that arrive while the page is open: keep the two in step. #}
-{% macro speaker_label(sp) -%}
-<div class="flex items-center gap-2" data-speaker-label>
+{# A speaker's part of a reply (services/speakers.py): their picture in a
+   column on the left, with their name and role, then what they said, lined
+   up beside it. A part without a speaker leaves the column empty, so every
+   part of the reply lines up. static/participant/chat.js builds the same
+   markup for replies that arrive while the page is open: keep the two in
+   step. #}
+{% macro speaker_avatar(sp) -%}
   {%- if sp.image_url %}
-  <img src="{{ sp.image_url }}" alt="" class="h-7 w-7 shrink-0 rounded-full object-cover">
+  <img src="{{ sp.image_url }}" alt="" class="h-8 w-8 rounded-full object-cover lg:h-9 lg:w-9">
   {%- else %}
-  <span aria-hidden="true" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-p-accent-soft text-xs font-semibold text-p-accent-ink">{{ sp.initial }}</span>
+  <span aria-hidden="true" class="flex h-8 w-8 items-center justify-center rounded-full bg-p-accent-soft text-xs font-semibold text-p-accent-ink lg:h-9 lg:w-9 lg:text-[13px]">{{ sp.initial }}</span>
   {%- endif %}
-  <span class="text-sm font-semibold text-p-ink">{{ sp.name }}</span>
-  {%- if sp.role %}<span class="text-[13px] text-p-hint">{{ sp.role }}</span>{% endif %}
-</div>
 {%- endmacro %}
 
 {% macro reply_part(part) -%}
-<div class="flex flex-col gap-1.5" data-part{% if part.speaker %} data-speaker="{{ part.speaker.name }}"{% endif %}>
-  {% if part.speaker %}{{ speaker_label(part.speaker) }}{% endif %}
-  <div class="p-prose text-base leading-[1.65]" data-md>{{ part.text }}</div>
+<div class="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 lg:grid-cols-[2.25rem_minmax(0,1fr)]" data-part{% if part.speaker %} data-speaker="{{ part.speaker.name }}"{% endif %}>
+  <div>{% if part.speaker %}{{ speaker_avatar(part.speaker) }}{% endif %}</div>
+  <div class="flex min-w-0 flex-col gap-0.5">
+    {%- if part.speaker %}
+    <div class="flex flex-wrap items-baseline gap-x-2" data-speaker-label>
+      <span class="text-[15px] font-semibold text-p-ink">{{ part.speaker.name }}</span>
+      {%- if part.speaker.role %}<span class="text-[13px] text-p-hint">{{ part.speaker.role }}</span>{% endif %}
+    </div>
+    {%- endif %}
+    <div class="p-prose text-base leading-[1.65] lg:text-[17px]" data-md>{{ part.text }}</div>
+  </div>
 </div>
 {%- endmacro %}

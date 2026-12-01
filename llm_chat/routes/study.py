@@ -21,7 +21,8 @@ from ..services import reach, readiness, test_participants
 from ..utils.decorators import role_required
 from ..utils.passwords import validate_password
 from .provider import (_enroll_in_flow, _log_provider_action, _phase_days, _phase_text, _whole_number,
-                       _withdraw_from_flow, add_phase, can_enroll, named_by_flow, MAX_CYCLES, MAX_DAYS)
+                       _withdraw_from_flow, add_phase, can_enroll, hidden_value, named_by_flow, MAX_CYCLES,
+                       MAX_DAYS)
 
 study_bp = Blueprint("study", __name__)
 
@@ -74,6 +75,7 @@ def _group(flow, phase, allowed):
         "name": flow.name if named_by_flow(flow) else phase.name,
         "description": phase.description, "order_index": phase.order_index,
         "timing": t, "when": when(t), "participants": people, "under_way": under_way,
+        "hidden": bool(phase.hidden),
         "can_move": flow.flow_type != "recurring" and len(flow.phases) > 1,
         "exercises": exercises,
     }
@@ -135,7 +137,8 @@ def _flow_for(kind, name, data):
 @role_required("provider")
 def create_group():
     """Add a group: {name, description?, timing: {kind: start|days|repeat,
-    start_day, end_day, cadence_days, cycle_count}}."""
+    start_day, end_day, cadence_days, cycle_count}, hidden?}. Study Design
+    sends hidden: true, so a new group is hidden until the team shows it."""
     data = request.json or {}
     t = data.get("timing") if isinstance(data.get("timing"), dict) else {}
     kind = t.get("kind")
@@ -144,6 +147,7 @@ def create_group():
     try:
         name = _phase_text(data, "name", FlowPhase.NAME_LIMIT, required=True)
         description = _phase_text(data, "description", FlowPhase.DESCRIPTION_LIMIT)
+        hidden = hidden_value(data)
         flow = _flow_for(kind, name, t)
         if kind == DAYS:
             start_day, end_day = _phase_days(flow, {"start_day": t.get("start_day", 0), "end_day": t.get("end_day")},
@@ -159,12 +163,13 @@ def create_group():
         # A new flow's own first group, or the account's untouched default
         # one: this group takes its place.
         only.name, only.description, only.start_day, only.end_day = name, description, start_day, end_day
+        only.hidden = hidden
         flow.name = name if named_by_flow(flow) else flow.name
         phase = only
     elif kind == REPEAT:
-        phase = add_phase(flow, name, description)
+        phase = add_phase(flow, name, description, hidden=hidden)
     else:
-        phase = add_phase(flow, name, description, start_day, end_day)
+        phase = add_phase(flow, name, description, start_day, end_day, hidden=hidden)
     db.session.commit()
     return jsonify(_group(flow, phase, readiness.allowed_model_ids(current_user.id))), 201
 
@@ -185,6 +190,7 @@ def study_participants():
     and the groups they have, with each one's status."""
     flows = _flows()
     names = {p.id: (f.name if named_by_flow(f) else p.name) for f in flows for p in f.phases}
+    hidden = {p.id for f in flows for p in f.phases if p.hidden}
     active = {(e.flow_id, e.patient_id) for e in FlowEnrollment.query.filter(
         FlowEnrollment.flow_id.in_([f.id for f in flows]), FlowEnrollment.active_filter())} if flows else set()
     result = []
@@ -193,7 +199,8 @@ def study_participants():
                                            ChatWindow.phase_id.in_(list(names)))
                    .order_by(ChatWindow.start_date).all() if names else [])
         groups = [{"group_id": w.phase_id, "name": names[w.phase_id], "label": w.phase_label,
-                   "status": w.compute_status(), "opens": w.start_date, "closes": w.end_date} for w in windows]
+                   "status": w.compute_status(), "opens": w.start_date, "closes": w.end_date,
+                   "hidden": w.phase_id in hidden} for w in windows]
         missing = [f.name for f in flows if (f.id, user.id) not in active and can_enroll(f)]
         result.append({"id": user.id, "username": user.username,
                        "in_study": any((f.id, user.id) in active for f in flows),

@@ -490,7 +490,7 @@
       html += '<div class="flex-1 min-w-0">';
 
       html += '<div class="flex items-baseline justify-between gap-3 group">';
-      html += '<h3 class="text-base font-semibold text-stone-900 cursor-pointer hover:text-cloze-indigo transition-colors" onclick="editPhase(' + phase.id + ')" title="Rename this ' + noun + '">' + escapeHtml(phase.name) + timing + '</h3>';
+      html += '<h3 class="text-base font-semibold text-stone-900 cursor-pointer hover:text-cloze-indigo transition-colors" onclick="editPhase(' + phase.id + ')" title="Rename this ' + noun + '">' + escapeHtml(phase.name) + timing + (phase.hidden ? '<span class="ml-2 rounded-full border border-stone-300 px-2 py-px align-middle text-xs font-medium text-stone-500" title="Only test participants see it. Show it in Study Design.">Hidden</span>' : '') + '</h3>';
       html += '<div class="flex shrink-0 items-center gap-1">';
       html += '<button onclick="movePhase(' + phase.id + ', -1)" data-move="' + phase.id + '-up" class="px-1.5 text-stone-300 hover:text-stone-700 disabled:invisible" aria-label="Move ' + escapeHtml(phase.name) + ' up"' + (pi === 0 ? ' disabled' : '') + '>↑</button>';
       html += '<button onclick="movePhase(' + phase.id + ', 1)" data-move="' + phase.id + '-down" class="px-1.5 text-stone-300 hover:text-stone-700 disabled:invisible" aria-label="Move ' + escapeHtml(phase.name) + ' down"' + (pi === f.phases.length - 1 ? ' disabled' : '') + '>↓</button>';
@@ -522,7 +522,7 @@
       '<div class="flex items-center justify-between">' +
         '<div class="flex items-center gap-2">' +
           '<svg class="h-3.5 w-3.5 text-stone-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>' +
-          '<span class="' + titleClass + '">' + escapeHtml(chat.title) + '</span>' +
+          '<span class="' + titleClass + '">' + escapeHtml(chat.title) + '</span>' + (chat.hidden ? '<span class="ml-2 rounded-full border border-stone-300 px-2 py-px align-middle text-xs font-medium text-stone-500" title="Only test participants see it. Show it in Study Design.">Hidden</span>' : '') +
         '</div>' +
         '<div class="flex items-center gap-3">' +
           '<span class="text-xs text-stone-300">' +

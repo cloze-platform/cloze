@@ -21,6 +21,7 @@ from flask_login import current_user, login_required
 
 from ..extensions import db
 from ..models import Message, SafetyPlan, SavedSelection
+from ..models.settings import WRITING_INDICATORS
 from ..services import participant_nav
 from ..services import notebook as notebook_layout
 from ..services.greeting import greeting_for
@@ -153,13 +154,17 @@ def _render_exercise(nav, ex, messages):
     views = speaker_views(cast, current_user) if cast else {}
     parts = {m.id: reply_parts(m.content, cast, main, current_user, views)
              for m in messages if m.role == "assistant"} if cast else {}
+    # While a reply is written: the study's chosen animation, beside the main
+    # speaker's picture when the chat has one (static/participant/writing.js).
+    writing = nav.settings.get("writing_indicator")
+    writing = writing if writing in WRITING_INDICATORS else WRITING_INDICATORS[0]
     guide, open_guide, _ = guide_for_template(ex.template, current_user, provider_id)
     help_box = (need_help_content.for_chat(ex.template, current_user, guide is not None, provider_id)
                 if state == "open" else None)
     return render_page(
         "participant/exercise.html", nav, current="exercise", current_exercise=ex.id,
         phone_bar=False, exercise=ex, group=ex.group, messages=messages, state=state, next_exercise=next_ex,
-        reply_parts=parts, writer=main.name if main else None, guide=guide,
+        reply_parts=parts, writer=views.get(main.id) if main else None, writing=writing, guide=guide,
         # "Open it when the chat starts" waits until the participant can reply:
         # never over "Before you start", whose safety information comes first.
         open_guide=open_guide and state == "open",

@@ -19,6 +19,10 @@ The main rules:
 - An exercise is Finished when its conversation has ended (ended_at; see
   services/conversation_end.py), Started when it has messages, otherwise Not
   started. Reading a conversation whose window has ended records it as ended.
+- An exercise that isn't ready, or that the research team has hidden (or
+  whose group they've hidden), isn't there until the participant starts it
+  (services/readiness.py). A hidden group with nothing started isn't there
+  at all. Test participants see what the team has hidden, marked.
 """
 
 import json
@@ -51,6 +55,9 @@ class Exercise:
     message_count: int = 0
     turns_used: int = 0
     max_turns: int | None = None
+    # Hidden from participants by the research team itself (not only through its
+    # group); only set for a test participant.
+    hidden_from_participants: bool = False
 
     @property
     def id(self):
@@ -105,6 +112,8 @@ class Group:
     exercises: list = field(default_factory=list)
     phase: object = field(default=None, repr=False)
     order: tuple = ()
+    # Hidden from participants by the research team; only set for a test participant.
+    hidden_from_participants: bool = False
 
     @property
     def id(self):
@@ -339,7 +348,21 @@ def build(user, now=None):
                  if (t.window_id, t.id) in by_exercise or not _not_ready(t, windows_by_id, allowed)]
 
     layout = _flow_layout(user.id, windows, provider_id)
-    groups = {w.id: Group(window=w, status=w.compute_status(now), **_group_placement(w, layout))
+    # What the research team has hidden: a test participant sees it, marked;
+    # anyone else only the exercises they've started, and a hidden group
+    # with none of those isn't there.
+    test = user.is_test_participant
+    hidden_groups = {w.id for w in windows if readiness.group_hidden(w, layout.phases)}
+    hidden = {t.id for t in templates if readiness.hidden_by_team(t, layout.phases)}
+    # Marked for a test participant: the group, and exercises hidden themselves.
+    marked = {t.id for t in templates if t.flow_chat is not None and t.flow_chat.hidden}
+    if not test:
+        templates = [t for t in templates if t.id not in hidden or (t.window_id, t.id) in by_exercise]
+        kept = {t.window_id for t in templates}
+        windows = [w for w in windows if w.id not in hidden_groups or w.id in kept]
+
+    groups = {w.id: Group(window=w, status=w.compute_status(now), hidden_from_participants=test and w.id in hidden_groups,
+                          **_group_placement(w, layout))
               for w in windows}
     for t in templates:
         group = groups[t.window_id]
@@ -347,7 +370,8 @@ def build(user, now=None):
         total, user_turns = counts.get(conv.id, (0, 0)) if conv else (0, 0)
         group.exercises.append(Exercise(template=t, group=group, conversation=conv, message_count=total,
                                         turns_used=user_turns,
-                                        max_turns=turn_limit(t, provider_id, max_turns) if user.is_patient() else None))
+                                        max_turns=turn_limit(t, provider_id, max_turns) if user.is_patient() else None,
+                                        hidden_from_participants=test and t.id in marked))
 
     return Nav(user=user, now=now, provider_id=provider_id, groups=list(groups.values()),
                chats=_visible_chats(conversations, windows_by_id, counts, now), max_turns=max_turns,

@@ -313,6 +313,28 @@ def test_the_exercise_page_shows_each_part_under_its_speaker(enrolled, login_as)
     assert 'data-writer="Star"' in page
 
 
+def test_the_reply_box_has_the_studys_writing_animation_and_the_main_speakers_picture(enrolled, login_as):
+    c = login_as(enrolled["patient"])
+    page = c.get(f"/exercise/{enrolled['conv'].id}").get_data(as_text=True)
+
+    # Bouncing dots until the researcher chooses, beside Star's picture.
+    assert 'data-writing="dots"' in page
+    assert f'data-writer-image="{enrolled["face"].url}"' in page
+    assert 'data-writer-initial="St"' in page            # Star and Sky share an S
+    assert "participant/writing.js" in page and "participant/writing.css" in page
+
+    login_as(enrolled["provider"]).put("/api/provider/my-flags", json={"writing_indicator": "robot"})
+    page = login_as(enrolled["patient"]).get(f"/exercise/{enrolled['conv'].id}").get_data(as_text=True)
+    assert 'data-writing="robot"' in page
+
+    # A value the page doesn't know (an admin default, say) shows as dots.
+    from llm_chat.models import ProviderFeatureFlags
+    ProviderFeatureFlags.query.filter_by(provider_id=enrolled["provider"].id).one().writing_indicator = "sparkles"
+    _db.session.commit()
+    page = login_as(enrolled["patient"]).get(f"/exercise/{enrolled['conv'].id}").get_data(as_text=True)
+    assert 'data-writing="dots"' in page
+
+
 def test_a_chat_without_a_cast_shows_replies_as_before(enrolled, login_as):
     chat = enrolled["template"].flow_chat
     chat.speaker_ids, chat.main_speaker_id = None, None
