@@ -47,6 +47,39 @@ export function charactersTab(ctx) {
     draft.set('speaker_ids', ids);
     if (!ids.includes(draft.value('main_speaker_id'))) draft.set('main_speaker_id', ids[0] ?? null);
   };
+  const setFresh = (list) => draft.set('_new', list.length ? list : undefined);
+
+  // Put `to` where `from` is in the cast (or just drop `from` when `to` is
+  // already there). A new character that's replaced or removed goes from
+  // this tab's unsaved changes too, so Save doesn't make it anyway.
+  function replace(from, to) {
+    const wasMain = draft.value('main_speaker_id') === from;
+    const ids = cast();
+    setFresh(fresh().filter((n) => n.key !== from));
+    setCast(to == null || ids.includes(to) ? ids.filter((x) => x !== from) : ids.map((x) => (x === from ? to : x)));
+    if (wasMain && to != null) draft.set('main_speaker_id', to);
+    open.delete(`${exercise.id}:${from}`);
+  }
+
+  // One of the researcher's characters, or another new one here, already
+  // called `name`, ignoring case: replies find their character by name, so
+  // names are unique.
+  function namesake(id, name) {
+    const wanted = (name || '').trim().toLowerCase();
+    if (!wanted) return null;
+    return app.speakers.find((s) => s.id !== id && s.name.toLowerCase() === wanted)
+      || fresh().find((n) => n.key !== id && (n.name || '').trim().toLowerCase() === wanted) || null;
+  }
+
+  function clashNote(id, name) {
+    const other = namesake(id, name);
+    if (!other) return null;
+    if (other.key) return note(`Another new character here is also called ${other.name.trim()}.`, true);
+    const c = character(id);
+    return note([`You already have a character called ${other.name}. `,
+      c && c.isNew ? h('button', { type: 'button', class: 'sd-link', onclick: () => { replace(id, other.id); draw(); } },
+        `Use the existing ${other.name}`) : 'Give this one another name.'], true);
+  }
 
   function card(id, index) {
     const c = character(id);
@@ -54,7 +87,7 @@ export function charactersTab(ctx) {
     const key = `${exercise.id}:${id}`;
     const others = (c.used_in || []).filter((u) => u.chat_id !== exercise.id);
     const where = c.isNew ? 'New: saved with this tab' : others.length ? `Also in ${others.map((u) => u.title).join(', ')}` : 'Only in this exercise';
-    const remove = () => { setCast(cast().filter((x) => x !== id)); open.delete(key); draw(); };
+    const remove = () => { replace(id, null); draw(); };
     const move = (by) => { const ids = cast().slice(); [ids[index], ids[index + by]] = [ids[index + by], ids[index]]; setCast(ids); draw(); };
 
     if (!open.has(key)) {
@@ -67,13 +100,15 @@ export function charactersTab(ctx) {
           h('button', { type: 'button', class: 'sd-btn', onclick: remove }, 'Remove')));
     }
     const currentPicture = c.isNew ? c.picture_id || null : ('picture_id' in (edits()[id] || {}) ? edits()[id].picture_id : (c.picture ? c.picture.id : null));
+    const clash = h('div', {}, clashNote(id, c.name));
     return h('li', { class: 'sd-card sd-editing' },
       h('div', { style: 'display: flex; align-items: center; gap: 14px; justify-content: space-between' },
         h('span', { style: 'display: flex; align-items: center; gap: 14px' }, avatar(c), h('strong', {}, c.name || 'New character')),
         h('button', { type: 'button', class: 'sd-btn', onclick: () => { open.delete(key); draw(); } }, 'Done')),
       h('label', { class: 'sd-field' }, h('span', {}, 'Name'),
         h('input', { type: 'text', class: 'sd-input', maxlength: 40, value: c.name || '', placeholder: 'As the instructions write it, for example Sky',
-          oninput: (e) => edit(id, 'name', e.target.value) })),
+          oninput: (e) => { edit(id, 'name', e.target.value); clash.replaceChildren(clashNote(id, e.target.value) || ''); } })),
+      clash,
       h('label', { class: 'sd-field' }, h('span', {}, 'Role'),
         h('input', { type: 'text', class: 'sd-input', maxlength: 60, value: c.role || '', placeholder: 'For example: Learning alongside you',
           oninput: (e) => edit(id, 'role', e.target.value) })),
@@ -135,6 +170,18 @@ export function charactersTab(ctx) {
   }
 
   async function save() {
+    // Names the server would refuse, said before anything is saved.
+    for (const made of fresh()) {
+      if (!(made.name || '').trim()) { toast('Give each new character a name.'); return; }
+      const other = namesake(made.key, made.name);
+      if (other) {
+        toast(other.key ? `Two new characters are called ${made.name.trim()}.`
+          : `You already have a character called ${other.name}. Use the existing one, or give this one another name.`);
+        open.add(`${exercise.id}:${made.key}`);
+        draw();
+        return;
+      }
+    }
     const extra = [];
     // Each edited character that other exercises have: who that reaches.
     for (const [id, changes] of Object.entries(edits())) {
@@ -144,21 +191,23 @@ export function charactersTab(ctx) {
       extra.push(...reachItems(report, SPEAKER_NAMES).map((item) => ({ ...item, what: `${byId[id].name}: ${item.what} (in ${names || 'no exercise yet'})` })));
     }
     for (const made of fresh()) extra.push({ what: `New character: ${made.name || '(no name)'}`, reaches: 'Saved to your characters, so other exercises can use it too.' });
-    await saveChat(extra, async () => {
-      const ids = {};
-      for (const made of fresh()) {
-        const created = await api('POST', '/api/provider/speakers', { name: made.name, role: made.role || null, picture_id: made.picture_id || null });
-        ids[made.key] = created.id;
+    const saved = await saveChat(extra, async () => {
+      const made = fresh();
+      for (const n of made) {
+        const created = await api('POST', '/api/provider/speakers', { name: n.name, role: n.role || null, picture_id: n.picture_id || null });
+        // It's one of the researcher's characters now: if the rest of the
+        // save fails, the next Save uses it instead of making it again.
+        app.speakers.push(created);
+        byId[created.id] = created;
+        replace(n.key, created.id);
       }
       for (const [id, changes] of Object.entries(edits())) await api('PUT', `/api/provider/speakers/${id}`, changes);
       const body = {};
-      if ('speaker_ids' in draft.edits || fresh().length) body.speaker_ids = cast().map((x) => ids[x] ?? x);
-      if ('main_speaker_id' in draft.edits || fresh().length) {
-        const main = draft.value('main_speaker_id');
-        body.main_speaker_id = ids[main] ?? main;
-      }
+      if (made.length || 'speaker_ids' in draft.edits) body.speaker_ids = cast();
+      if (made.length || 'main_speaker_id' in draft.edits) body.main_speaker_id = draft.value('main_speaker_id');
       return body;
     });
+    if (!saved) draw();
   }
 
   draw();
