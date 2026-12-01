@@ -106,6 +106,10 @@ COLUMN_ADDITIONS = [
     # 0.9.0 (generations is new in 0.9.0; this covers a database that ran
     # an earlier 0.9 build's migration).
     ('generations', 'notice_sha256', 'VARCHAR(64)'),
+    # Exercise versions: what a conversation started with, what each
+    # participant message's page showed.
+    ('conversations', 'version_id', 'INTEGER'),
+    ('messages', 'version_id', 'INTEGER'),
 ]
 
 # ── Indexes on existing tables ───────────────────────────────────
@@ -219,7 +223,7 @@ def run_migration(apply=False):
     new_tables = ['safety_plans', 'audit_log', 'escalation_events', 'provider_feature_flags',
                    'study_flows', 'flow_phases', 'flow_chats', 'flow_enrollments',
                    'media_assets', 'media_renditions', 'speakers', 'guides',
-                   'generations', 'generation_bodies']
+                   'generations', 'generation_bodies', 'exercise_versions']
     print()
     for t in new_tables:
         if table_exists(cursor, t, db_type):

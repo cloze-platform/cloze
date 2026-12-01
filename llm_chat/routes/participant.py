@@ -22,7 +22,7 @@ from flask_login import current_user, login_required
 from ..extensions import db
 from ..models import Message, SafetyPlan, SavedSelection
 from ..models.settings import WRITING_INDICATORS
-from ..services import participant_nav
+from ..services import exercise_versions, participant_nav
 from ..services import notebook as notebook_layout
 from ..services.greeting import greeting_for
 from ..services.speakers import cast_for_template, reply_parts, speaker_views
@@ -159,12 +159,18 @@ def _render_exercise(nav, ex, messages):
     writing = nav.settings.get("writing_indicator")
     writing = writing if writing in WRITING_INDICATORS else WRITING_INDICATORS[0]
     guide, open_guide, _ = guide_for_template(ex.template, current_user, provider_id)
+    # What this page shows, recorded; the page sends it with each message.
+    version = None
+    if ex.conversation is not None:
+        version = exercise_versions.for_page(ex.template, current_user, ex.conversation, provider_id)
+        db.session.commit()   # a new version is kept, though this is a GET
     help_box = (need_help_content.for_chat(ex.template, current_user, guide is not None, provider_id)
                 if state == "open" else None)
     return render_page(
         "participant/exercise.html", nav, current="exercise", current_exercise=ex.id,
         phone_bar=False, exercise=ex, group=ex.group, messages=messages, state=state, next_exercise=next_ex,
         reply_parts=parts, writer=views.get(main.id) if main else None, writing=writing, guide=guide,
+        version_id=version.id if version is not None else None,
         # "Open it when the chat starts" waits until the participant can reply:
         # never over "Before you start", whose safety information comes first.
         open_guide=open_guide and state == "open",
