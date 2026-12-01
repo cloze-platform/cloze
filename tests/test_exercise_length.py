@@ -6,11 +6,10 @@ import pytest
 from llm_chat.extensions import db
 from llm_chat.models import ChatTemplate, Conversation, ProviderFeatureFlags
 from llm_chat.services import participant_nav
-from llm_chat.services.llm_interface import LLMInterface
 
 
 @pytest.fixture
-def chatting(design, login_as, monkeypatch):
+def chatting(design, login_as, ai):
     """The participant's started conversation with Meet Sky, an account limit
     of 10 turns, and the model's prompts recorded."""
     db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False,
@@ -18,13 +17,8 @@ def chatting(design, login_as, monkeypatch):
     db.session.commit()
     design.enroll()
     design.template = ChatTemplate.query.filter_by(flow_chat_id=design.chat.id).one()
-    prompts = []
-
-    def call(cls, model, history, system_prompt=None, config_override=None, raise_on_error=False):
-        prompts.append(system_prompt)
-        return "A reply.", 0.01
-
-    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(call))
+    ai.respond = lambda n, body: "A reply."
+    prompts = ai.prompts
     client = login_as(design.patient)
 
     def start():

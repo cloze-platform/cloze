@@ -6,6 +6,23 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+### Upgrade
+1. **Back up the database.**
+2. **Run `python migrate_schema.py --apply` before starting this version.** It creates two tables, `generations` and `generation_bodies`, and changes no existing ones.
+
+### Added
+- **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). A row holds:
+  - the model's name and identifier as sent, and the model the provider says served it;
+  - the settings sent;
+  - the outcome (success, refusal, error, timeout, empty or cut off), with the provider's own finish reason and any refusal category;
+  - tokens, including cached and reasoning tokens;
+  - the provider's ids, the HTTP status, and when it started and finished.
+
+  Each participant reply is linked to the row it came from, with the study, group and exercise as ids.
+- **The request is recorded compactly.** The instructions as sent and the reply are stored once each in `generation_bodies`, as is the raw response, with status and headers. The history is recorded by message ids, and a fingerprint of the request body.
+  - The request can be rebuilt from these, checked against the fingerprint.
+  - Every call checks that the rebuild would match what went out. If it ever doesn't, the request is stored whole.
+
 ### Changed
 - **Saving an exercise updates the copies participants haven't started.** That covers its title, purpose, model, instructions, length and order. Before, a change reached only participants enrolled after it.
   - Conversations already started keep what they started with, even if nothing has been sent yet.
@@ -13,6 +30,20 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - A copy made before this version that has fallen behind is caught up the next time its exercise is saved.
   - Before saving, Study Design says who the change reaches: everyone who hasn't started it, and everyone added later.
   - The audit log records how many copies were updated.
+- **Retries are Cloze's own, and each one is recorded.** The providers' SDKs no longer retry silently. A busy or unavailable provider (429, 5xx or a dropped connection) is tried up to three times, waiting 1 s and then 3 s. A participant's Try again on the same message continues the count.
+- **Gemini is called over its REST API** instead of Google's SDK, which reshaped requests and dropped fields of the response. Its safety settings are unchanged (off).
+- **OpenAI and Gemini are told not to keep participants' text** (`store: false`).
+- **A model call now times out after 100 seconds,** within the load balancer's 120 seconds. A model's config can set its own `timeout`.
+- **On the participant page, a reply the model refuses gets the fixed reply pointing to crisis help,** for every provider. Before, this applied only to Gemini's filter. That includes OpenAI's refusals and content filter, Claude's refusals, and a Gemini reply stopped for safety partway through.
+- **Claude's reply is all of its text,** with any thinking left out.
+- **A model's config can set `temperature` to null** to send none.
+
+### Fixed
+- **Replies from Claude models failed** in images built since 0.5.0. The pinned Anthropic SDK (2.x) uses an API version that takes no temperature, and Cloze sent one. Cloze now sends no temperature to Anthropic.
+
+### Removed
+- **The debug files in `instance/llm_errors/`,** which held participants' messages. The record replaces them.
+- **The `google-genai` dependency.** Nothing uses it now.
 
 ## [0.8.2] - 2026-12-01
 

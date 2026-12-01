@@ -9,40 +9,32 @@ id (today's page), nothing changes.
 import json
 
 import pytest
+from conftest import chat_completion
 from sqlalchemy.exc import IntegrityError
 
 from llm_chat.models import Conversation, EscalationEvent, Message, ProviderFeatureFlags
-from llm_chat.services.llm_interface import LLMCallError, LLMInterface
+from llm_chat.services.generation import capture
+
+httpx = capture.http_lib
 
 ID = "0b6f1c2e-5a1d-4c55-9a43-7a1e1f0c9d21"
 
 
 @pytest.fixture
-def ai(monkeypatch):
-    """The model: answers by default; set ai.fail = True to make every call fail
-    the way a real provider error does (inside call_llm's own handling)."""
-    class AI:
-        fail = False
-        block = False
-        calls = 0
-        histories = []
+def ai(ai):
+    """The model (conftest's, at the HTTP layer): answers by default; set
+    ai.fail = True to make every attempt a 503, or ai.block = True to make it
+    refuse."""
+    ai.fail = ai.block = False
 
-    real = LLMInterface.call_llm.__func__
-
-    def call(cls, model, history, system_prompt=None, config_override=None, raise_on_error=False):
-        AI.calls += 1
-        AI.histories.append(history)
-        if AI.block and raise_on_error:
-            raise LLMCallError("I wasn't able to generate a response to that.", retryable=False)
-        if AI.fail:
-            monkeypatch.setattr(LLMInterface, "_provider_clients", {})
-            model.provider, model.api_endpoint = "openai", None
-            return real(cls, model, history, system_prompt, config_override, raise_on_error)
-        return f"reply {AI.calls}", 0.01
-
-    monkeypatch.setattr(LLMInterface, "call_llm", classmethod(call))
-    monkeypatch.setattr(LLMInterface, "_dump_error_debug", classmethod(lambda *a, **k: None))
-    return AI
+    def respond(n, body):
+        if ai.fail:
+            return httpx.Response(503, json={"error": {"message": "The model is overloaded."}})
+        if ai.block:
+            return httpx.Response(200, json=chat_completion(None, finish_reason="content_filter"))
+        return f"reply {n}"
+    ai.respond = respond
+    return ai
 
 
 def _send(client, conv, text="hello", client_id=ID):
@@ -78,8 +70,8 @@ def test_try_again_completes_the_saved_message_without_using_another_turn(study,
     assert _send(client, conv).status_code == 502
     ai.fail = False
     body = _send(client, conv).get_json()
-    assert body["turns_remaining"] == 1 and ai.histories[-1][-1]["content"] == "hello"
-    assert [m["content"] for m in ai.histories[-1]].count("hello") == 1
+    assert body["turns_remaining"] == 1 and ai.histories()[-1][-1]["content"] == "hello"
+    assert [m["content"] for m in ai.histories()[-1]].count("hello") == 1
 
 
 def test_a_blocked_reply_points_to_crisis_help(study, login_as, ai):
@@ -95,12 +87,12 @@ def test_a_message_left_without_a_reply_is_joined_to_the_next(study, login_as, a
     _send(client, conv, "first thought", "first-message-id")
     ai.fail = False
     _send(client, conv, "second thought", "second-message-id")
-    assert ai.histories[-1][-1] == {"role": "user", "content": "first thought\n\nsecond thought"}
+    assert ai.histories()[-1][-1] == {"role": "user", "content": "first thought\n\nsecond thought"}
 
 
 def test_too_long_is_refused(study, login_as, ai):
     resp = _send(login_as(study["patient"]), study["thoughts_conv"], "x" * 10_001)
-    assert resp.status_code == 400 and ai.calls == 0
+    assert resp.status_code == 400 and len(ai.requests) == 0
 
 
 def test_two_sends_of_one_message_at_once(study, login_as, ai, db, monkeypatch):
@@ -114,13 +106,13 @@ def test_two_sends_of_one_message_at_once(study, login_as, ai, db, monkeypatch):
         db.session.commit()
     monkeypatch.setattr(guard, "scan_and_escalate", other_request_saves_it)
     resp = _send(login_as(study["patient"]), conv)
-    assert resp.status_code == 409 and resp.get_json()["in_progress"] is True and ai.calls == 0
+    assert resp.status_code == 409 and resp.get_json()["in_progress"] is True and len(ai.requests) == 0
 
 
 def test_todays_page_still_gets_the_failure_as_a_reply(study, login_as, ai):
     ai.fail = True
     resp = _send(login_as(study["patient"]), study["thoughts_conv"], client_id=None)
-    assert resp.status_code == 200 and resp.get_json()["response"].startswith("Something went wrong")
+    assert resp.status_code == 200 and resp.get_json()["response"].startswith("I'm temporarily unavailable")
 
 
 def test_try_again_after_a_failure_sends_once(study, login_as, ai):
@@ -143,7 +135,7 @@ def test_a_repeat_returns_the_saved_reply_without_asking_the_model_again(study, 
     body = again.get_json()
     assert body["repeat"] is True and body["message_id"] == first["message_id"]
     assert body["response"] == first["response"] and body["user_message_id"] == first["user_message_id"]
-    assert ai.calls == 1
+    assert len(ai.requests) == 1
 
 
 def test_a_repeat_of_the_last_turn_returns_its_reply_not_a_refusal(study, login_as, ai, db):
@@ -161,7 +153,7 @@ def test_different_messages_are_different(study, login_as, ai):
     conv, client = study["thoughts_conv"], login_as(study["patient"])
     _send(client, conv, "one", "first-message-id")
     _send(client, conv, "two", "second-message-id")
-    assert ai.calls == 2
+    assert len(ai.requests) == 2
 
 
 @pytest.mark.parametrize("body", [
@@ -173,7 +165,7 @@ def test_different_messages_are_different(study, login_as, ai):
 ])
 def test_bad_requests_are_400(study, login_as, ai, body):
     resp = login_as(study["patient"]).post(f"/api/conversation/{study['thoughts_conv'].id}/message", json=body)
-    assert resp.status_code == 400 and ai.calls == 0
+    assert resp.status_code == 400 and len(ai.requests) == 0
 
 
 def test_the_database_refuses_a_duplicate_id(study, db):
@@ -263,7 +255,7 @@ def test_nobody_else_can_send_as_the_participant(study, login_as, ai, make_user,
     before = _count(conv)
     resp = login_as(sender).post(f"/api/conversation/{conv.id}/message",
                                  json={"message": "words in their name"})
-    assert resp.status_code == 403 and _count(conv) == before and ai.calls == 0
+    assert resp.status_code == 403 and _count(conv) == before and len(ai.requests) == 0
 
 
 def test_researchers_can_still_send_in_their_own_conversations(study, login_as, ai, db):

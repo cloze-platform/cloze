@@ -1,0 +1,215 @@
+"""Calling a model, with every attempt on the record.
+
+generate() builds the request from its record (adapters.build), sends it
+through the capturing client, reads the response, and writes a generations
+row for each attempt, texts in generation_bodies. It never raises for a
+provider's failure: the Result says what happened.
+
+Retries live here, not in the SDKs (which are made with max_retries=0): up to
+MAX_ATTEMPTS per call on a connection error, 408, 429 or a 5xx, each one a
+row linked to the one before. A participant's Try again on the same message
+continues the count.
+"""
+import json
+import time
+from dataclasses import dataclass
+from typing import Optional
+
+from ...extensions import db
+from ...models import Generation
+from . import adapters, capture, record
+
+httpx = capture.http_lib
+
+MAX_ATTEMPTS = 3
+BACKOFF_SECONDS = (1, 3)
+DEFAULT_TEMPERATURE = 0.7
+DEFAULT_MAX_TOKENS = 1000
+# Under the load balancer's 120 s idle timeout (infra/terraform alb.tf), so a
+# reply that comes reaches the page. A model row's config can set its own.
+DEFAULT_TIMEOUT = 100
+
+
+@dataclass
+class Result:
+    status: str                     # the last attempt's outcome
+    text: Optional[str]             # the reply, when there is one to show
+    seconds: float                  # every attempt, waits included
+    generation: Generation          # the last attempt's row
+    retryable: bool                 # whether trying again could help
+    http_status: Optional[int] = None
+
+    @property
+    def ok(self):
+        return self.status in ("success", "truncated")
+
+
+def settings_for(model, config_override=None):
+    """(settings sent, timeout) from the model row's config. A temperature
+    set to null in the config isn't sent; nor is one to a provider whose
+    adapter never sends it (Anthropic)."""
+    config = json.loads(model.config or "{}")
+    if config_override:
+        config.update(config_override)
+    temperature = config["temperature"] if "temperature" in config else DEFAULT_TEMPERATURE
+    adapter = adapters.BY_PROVIDER.get(model.provider)
+    if adapter is not None and not getattr(adapter, "sends_temperature", True):
+        temperature = None
+    max_tokens = config.get("max_tokens") or adapters.DEFAULT_MAX_TOKENS.get(model.provider, DEFAULT_MAX_TOKENS)
+    timeout = config.get("timeout") or adapters.DEFAULT_TIMEOUT.get(model.provider, DEFAULT_TIMEOUT)
+    return {"temperature": temperature, "max_tokens": max_tokens}, timeout
+
+
+def _wait(seconds):
+    time.sleep(seconds)
+
+
+def _auto_retry(status, http_status, error_type):
+    if status != "error":
+        return False
+    if http_status is not None:
+        return http_status in (408, 429) or http_status >= 500
+    return error_type == "connection_error"
+
+
+def _is_timeout(error):
+    if isinstance(error, httpx.TimeoutException) or type(error).__name__ == "APITimeoutError":
+        return True
+    return isinstance(getattr(error, "__cause__", None), httpx.TimeoutException)
+
+
+def _is_connection(error):
+    return isinstance(error, httpx.TransportError) or type(error).__name__ == "APIConnectionError"
+
+
+def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id=None, prompt_message_id=None,
+             purpose="target", dimensions=None, config_override=None):
+    """Call model with the instructions and the messages history_ids names
+    (in order, the last being the one to answer). Returns a Result."""
+    from ..llm_interface import LLMInterface
+
+    adapter = adapters.BY_PROVIDER.get(model.provider)
+    settings, timeout = settings_for(model, config_override)
+    history = record.describe_history(conversation_id, history_ids)
+    messages = record.join_runs(record.entries(record.load_history(history)))
+    body = adapter.build(model.model_identifier, settings, system_prompt, messages) if adapter else None
+    shared = {
+        "purpose": purpose, "data_tier": "restricted", "conversation_id": conversation_id, "user_id": user_id,
+        "prompt_message_id": prompt_message_id,
+        "dimensions": json.dumps(dimensions, sort_keys=True) if dimensions else None,
+        "model_id": model.id, "model_label": model.name, "provider_slug": model.provider,
+        "requested_api_model_id": model.model_identifier,
+        "temperature": settings["temperature"], "max_tokens": settings["max_tokens"],
+        "sampling_requested": json.dumps(adapter.extras(body), sort_keys=True) if adapter else None,
+        "request_format": adapter.REQUEST_FORMAT if adapter else None,
+        "history_message_ids": json.dumps(history),
+        "system_prompt_sha256": record.store_body(system_prompt),
+        "prompt_sha256": capture.sha256(messages[-1]["content"]) if messages and messages[-1]["role"] == "user" else None,
+        "time_precision": "call",
+    }
+
+    previous = None
+    if prompt_message_id is not None:
+        previous = (Generation.query.filter_by(prompt_message_id=prompt_message_id, purpose=purpose)
+                    .order_by(Generation.id.desc()).first())
+    attempt, retry_of, reason = 1, None, None
+    if previous is not None:
+        previous.is_selected = False
+        attempt, retry_of, reason = previous.attempt + 1, previous, "try_again"
+
+    began = time.time()
+    client = LLMInterface._provider_clients.get(model.provider) if adapter else None
+    for n in range(MAX_ATTEMPTS):
+        row, reading = _attempt(adapter, client, model, body, timeout, shared, attempt, retry_of, reason)
+        if n == MAX_ATTEMPTS - 1 or not _auto_retry(row.status, row.http_status, row.error_type):
+            break
+        row.is_selected = False
+        _wait(BACKOFF_SECONDS[n])
+        attempt, retry_of, reason = attempt + 1, row, row.error_type
+
+    return Result(status=row.status, text=reading.text if reading is not None else None,
+                  seconds=time.time() - began, generation=row,
+                  retryable=row.status in ("error", "timeout", "empty"), http_status=row.http_status)
+
+
+def _attempt(adapter, client, model, body, timeout, shared, attempt, retry_of, reason):
+    meta = {"sdk_max_retries": 0, "timeout_s": timeout}
+    if reason:
+        meta["retry_reason"] = reason
+    if adapter is not None:
+        meta["endpoint"] = {"surface": adapter.surface, "base_url": adapter.base_url}
+        meta["sdk"] = adapter.sdk()
+
+    failure = None
+    with capture.capturing() as exchange:
+        started = time.time()
+        try:
+            if adapter is None:
+                raise LookupError(f"Unknown provider: {model.provider}")
+            if client is None and model.provider != "local":
+                raise LookupError(f"The {model.provider} client isn't set up (no API key).")
+            adapter.send(client, model, body, timeout)
+        except Exception as e:   # the outcome is recorded, never raised
+            failure = e
+        completed = time.time()
+
+    row = Generation(**shared, attempt=attempt, retry_of_id=retry_of.id if retry_of else None, is_selected=True)
+    row.started_at = exchange.sent_at or started
+    row.completed_at = exchange.received_at or completed
+    row.generated_at = row.completed_at
+    row.latency_ms = int(round((row.completed_at - row.started_at) * 1000))
+    row.http_status = exchange.status
+
+    if exchange.request_body is not None:
+        sent = json.loads(exchange.request_body)
+        row.request_sha256 = capture.sha256(capture.canonical(sent))
+        rebuilds = row.request_sha256 == capture.sha256(capture.canonical(body))
+        meta["request_rebuilds"] = rebuilds
+        if not rebuilds:   # keep what went out, whole
+            row.raw_request_sha256 = record.store_body(capture.canonical(sent).decode("utf-8"))
+    else:   # nothing was sent: no request to describe
+        row.request_format = row.history_message_ids = None
+    api_version = exchange.request_headers.get("anthropic-version") or (exchange.headers or {}).get("openai-version")
+    if api_version:
+        meta["api_version"] = api_version
+
+    reading = None
+    if exchange.status is not None and exchange.status < 400:
+        reading = adapter.read(exchange)
+        row.status = reading.status
+        row.finish_reason = reading.finish_reason
+        row.served_model = reading.served_model
+        row.provider_response_id = reading.provider_response_id
+        row.system_fingerprint = reading.system_fingerprint
+        row.service_tier_served = reading.service_tier_served
+        row.request_id = reading.request_id
+        for name, value in reading.usage.items():
+            setattr(row, name, value)
+        row.sampling_reported = json.dumps(reading.reported, sort_keys=True) if reading.reported else None
+        row.response_sha256 = record.store_body(reading.text or None)
+        row.reasoning_sha256 = record.store_body(reading.reasoning_text)
+        meta.update({k: v for k, v in (("refusal_category", reading.refusal_category),
+                                       ("reasoning_form", reading.reasoning_form),
+                                       ("usage_raw", reading.usage_raw)) if v is not None})
+    elif exchange.status is not None:
+        row.status, row.error_type = "error", f"http_{exchange.status}"
+        row.error_message = adapters.provider_error_message(exchange)
+    elif failure is not None and _is_timeout(failure):
+        row.status, row.error_type = "timeout", "timeout"
+        meta["error_class"] = type(failure).__name__
+    elif failure is not None:
+        row.status = "error"
+        row.error_type = "connection_error" if _is_connection(failure) else (
+            "provider_unavailable" if isinstance(failure, LookupError) else "exception")
+        row.error_message = str(failure)[:2000]
+        meta["error_class"] = type(failure).__name__
+    else:
+        row.status, row.error_type = "error", "no_response"
+
+    envelope = exchange.envelope()
+    if envelope is not None:
+        row.raw_response_sha256 = record.store_body(json.dumps(envelope, ensure_ascii=False, sort_keys=True))
+    row.call_meta = json.dumps(meta, sort_keys=True)
+    db.session.add(row)
+    db.session.flush()
+    return row, reading
