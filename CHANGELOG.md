@@ -8,7 +8,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ### Upgrade
 1. **Back up the database.**
-2. **Run `python migrate_schema.py --apply` before starting this version.** It creates two tables, `generations` and `generation_bodies`, and changes no existing ones.
+2. **Run `python migrate_schema.py --apply` before starting this version.** It creates two tables, `generations` and `generation_bodies`, and changes no existing ones. (A database migrated by an earlier 0.9 build gets `generations.notice_sha256` added.)
 
 ### Added
 - **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). A row holds:
@@ -24,6 +24,12 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - Every call checks that the rebuild would match what went out. If it ever doesn't, the request is stored whole.
 
 ### Changed
+- **The AI is sent the whole conversation,** not only the latest 20 messages, so it no longer loses what was said early in a long chat. This changes what the AI sees in every exercise, including those already under way.
+  - Past the model's context limit, the oldest messages are left out, and the record says which were sent. The context limit is 128,000 tokens unless a model's config sets `context_tokens` (8,192 for a local model).
+  - The start of each request is the same as the last one's, so each provider can cache it: automatic caching on Claude, a `prompt_cache_key` per conversation on OpenAI, and Gemini's implicit caching. Cached tokens are recorded on each row.
+- **The turn-limit notice is sent after the history,** not added to the instructions, so it doesn't change the start of the request.
+  - For OpenAI and local models, it's a system message after the history.
+  - For Claude and Gemini, it's a separate part of the participant's last turn, marked as coming from Cloze, not the participant. A system message after the history works only on some Claude models.
 - **Saving an exercise updates the copies participants haven't started.** That covers its title, purpose, model, instructions, length and order. Before, a change reached only participants enrolled after it.
   - Conversations already started keep what they started with, even if nothing has been sent yet.
   - Copies in a group that has closed, and copies of withdrawn participants, stay as they were.

@@ -174,6 +174,7 @@ def test_what_is_sent_to_each_provider(wire, chat):
     run(chat, "openai")
     assert wire.body() == {
         "model": "gpt-test", "temperature": 0.7, "max_tokens": 1000, "store": False,
+        "prompt_cache_key": f"cloze-conversation-{chat['conv'].id}",
         "messages": [{"role": "system", "content": "Be kind. Follow the safety plan."},
                      {"role": "user", "content": "Hi."}, {"role": "assistant", "content": "Hello."},
                      {"role": "user", "content": "I had a thought.\n\nIt was about work."}]}
@@ -182,6 +183,7 @@ def test_what_is_sent_to_each_provider(wire, chat):
     assert "store" not in wire.body() and wire.body()["max_tokens"] == 1000
     # Anthropic's current API version takes no temperature.
     assert "temperature" not in wire.body() and row.temperature is None
+    assert wire.body()["cache_control"] == {"type": "ephemeral"}
     row = run(chat, "google").generation
     request, body = wire.sent[-1], wire.body()
     assert request.url.path == "/v1beta/models/gpt-test:generateContent" and "key" not in str(request.url)
@@ -403,3 +405,50 @@ def test_no_debug_files_are_written(study, login_as, ai, app):
     assert not (pathlib.Path(app.root_path).parent / "instance" / "llm_errors").exists() or not any(
         p.stat().st_mtime > Generation.query.first().started_at - 1
         for p in (pathlib.Path(app.root_path).parent / "instance" / "llm_errors").iterdir())
+
+
+# ── The turn-limit notice and caching ──
+
+NOTICE = "## Turn Limit Notice\nThis conversation has 2 exchanges remaining (out of 10 total)."
+
+
+@pytest.mark.parametrize("provider", ["openai", "anthropic", "google", "local"])
+def test_the_notice_goes_after_the_history_and_rebuilds(wire, chat, provider):
+    row = run(chat, provider, notice=NOTICE).generation
+    body = wire.body()
+    if provider in ("openai", "local"):
+        assert body["messages"][-1] == {"role": "system", "content": NOTICE}
+        assert NOTICE not in body["messages"][0]["content"]
+    elif provider == "anthropic":
+        last = body["messages"][-1]["content"]
+        assert last[0] == {"type": "text", "text": "I had a thought.\n\nIt was about work."}
+        assert NOTICE in last[1]["text"] and "not from the participant" in last[1]["text"]
+        assert NOTICE not in body["system"][0]["text"]
+    else:
+        parts = body["contents"][-1]["parts"]
+        assert len(parts) == 2 and NOTICE in parts[1]["text"]
+        assert NOTICE not in body["systemInstruction"]["parts"][0]["text"]
+    assert db.session.get(GenerationBody, row.notice_sha256).text == NOTICE
+    assert record.rebuild(row) == body
+
+
+def test_the_start_of_each_request_stays_the_same_as_the_conversation_grows(wire, chat):
+    """What caching needs: each request begins with the whole of the last one,
+    the notice aside."""
+    first = run(chat, "anthropic", notice=NOTICE)
+    reply = Message(conversation_id=chat["conv"].id, role="assistant", content=first.text, timestamp=1_800_000_010)
+    then = Message(conversation_id=chat["conv"].id, role="user", content="And then?", timestamp=1_800_000_011)
+    db.session.add_all([reply, then])
+    db.session.commit()
+    chat["messages"] += [reply, then]
+    run(chat, "anthropic")
+    before, after = wire.body(0)["messages"], wire.body(1)["messages"]
+    assert after[:len(before) - 1] == before[:-1]
+    assert after[len(before) - 1]["content"] == "I had a thought.\n\nIt was about work."
+    assert wire.body(0)["system"] == wire.body(1)["system"]
+
+
+def test_cached_tokens_are_recorded(wire, chat):
+    row = run(chat, "anthropic").generation
+    assert (row.cached_tokens, row.cache_write_tokens) == (100, 5)
+    assert json.loads(row.sampling_requested) == {"cache_control": {"type": "ephemeral"}}

@@ -28,7 +28,7 @@ def chatting(design, login_as, ai):
         db.session.commit()
         return conv
 
-    design.client, design.prompts, design.start = client, prompts, start
+    design.client, design.prompts, design.start, design.ai = client, prompts, start, ai
     return design
 
 
@@ -61,7 +61,10 @@ def test_the_ai_is_told_when_few_turns_are_left(chatting):
     db.session.commit()
     conv = chatting.start()
     send(chatting, conv, 1)
-    assert "Turn Limit Notice" in chatting.prompts[-1] and "(out of 6 total)" in chatting.prompts[-1]
+    # After the history, so the start of the request (and the cache) stays the same.
+    last = chatting.ai.requests[-1]["messages"][-1]
+    assert last["role"] == "system" and last["content"].startswith("## Turn Limit Notice")
+    assert "(out of 6 total)" in last["content"] and "Turn Limit Notice" not in chatting.prompts[-1]
 
 
 def test_the_participants_pages_count_the_exercises_turns(chatting, v2):

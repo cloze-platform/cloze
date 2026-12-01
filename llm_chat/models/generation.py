@@ -6,7 +6,7 @@ Cloze export maps onto `generation.v1` field by field
 (.docs/roadmap/study-records.md, section 2). Null means not sent, not
 reported or not known, never a guess.
 
-Texts (the instructions as sent, the reply, any reasoning, the raw response,
+Texts (the instructions as sent, any notice after the history, the reply, any reasoning, the raw response,
 and a raw request when it can't be rebuilt) live in generation_bodies, stored
 once per distinct text and referenced here by sha256. Participant messages
 aren't copied: they are `messages` rows, referenced by id in the request
@@ -78,6 +78,8 @@ class Generation(db.Model):
     request_format = db.Column(db.String(64), nullable=True)
     request_sha256 = db.Column(db.String(64), nullable=True)
     system_prompt_sha256 = db.Column(db.String(64), nullable=True)
+    # A note sent after the history (the turn-limit notice), by sha256.
+    notice_sha256 = db.Column(db.String(64), nullable=True)
     prompt_sha256 = db.Column(db.String(64), nullable=True)
     history_message_ids = db.Column(db.Text, nullable=True)
 

@@ -103,6 +103,9 @@ COLUMN_ADDITIONS = [
     # Groups and exercises the research team has hidden from participants.
     ('flow_phases', 'hidden', 'BOOLEAN'),
     ('flow_chats', 'hidden', 'BOOLEAN'),
+    # 0.9.0 (generations is new in 0.9.0; this covers a database that ran
+    # an earlier 0.9 build's migration).
+    ('generations', 'notice_sha256', 'VARCHAR(64)'),
 ]
 
 # ── Indexes on existing tables ───────────────────────────────────
