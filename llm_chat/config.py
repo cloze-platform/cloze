@@ -7,6 +7,7 @@ boot instead of half-working.
 """
 
 import os
+from urllib.parse import urlparse
 import secrets
 
 from .theme import load_theme
@@ -107,6 +108,8 @@ def load_config():
         "CLOZE_THEME": theme,
         # Base URL of this instance, used in links inside outgoing email.
         "CLOZE_PUBLIC_URL": (public_url or "http://localhost:5051").rstrip("/"),
+        # This instance's name in the keys of a study export (cloze:<name>:...).
+        "CLOZE_INSTANCE": _env("CLOZE_INSTANCE") or urlparse(public_url or "http://localhost").hostname or "cloze",
         # LLM providers: each is enabled only if its key is set.
         "OPENAI_API_KEY": _env("OPENAI_API_KEY"),
         "ANTHROPIC_API_KEY": _env("ANTHROPIC_API_KEY"),

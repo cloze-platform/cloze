@@ -9,7 +9,9 @@ the account's always-available flow, a "days N to M" group in its dated
 Participants join the study as a whole: they're enrolled in each of the
 account's flows that can take them.
 """
+import io
 import secrets
+import time
 
 from flask import Blueprint, abort, jsonify, request
 from flask_login import current_user
@@ -204,8 +206,74 @@ def study_participants():
         missing = [f.name for f in flows if (f.id, user.id) not in active and can_enroll(f)]
         result.append({"id": user.id, "username": user.username,
                        "in_study": any((f.id, user.id) in active for f in flows),
-                       "groups": groups, "not_in": missing})
+                       "groups": groups, "not_in": missing,
+                       "left_out": ({"reason": user.exclusion_reason, "at": user.excluded_at}
+                                    if user.excluded_at is not None else None)})
     return jsonify({"participants": result})
+
+
+# ── The study export (services/study_export.py) ────────────────
+
+@study_bp.route("/api/provider/study/export", methods=["GET"])
+@role_required("provider")
+def export_study():
+    """A ZIP of the study's data, built now and not kept. Logged."""
+    from flask import send_file
+    from ..services import study_export
+    data, summary = study_export.build(current_user)
+    _log_provider_action("study_exported", "user", current_user.id, summary)
+    db.session.commit()   # the log, and any participant's new export id
+    stamp = time.strftime("%Y-%m-%d", time.gmtime())
+    return send_file(io.BytesIO(data), mimetype="application/zip", as_attachment=True,
+                     download_name=f"cloze-study-{stamp}.zip", max_age=0)
+
+
+# ── Leaving an account out of the study's data ─────────────────
+# A demo account, say. It changes nothing the account sees; the study export
+# lists it, with the reason, and leaves out what it wrote. Test participants
+# are always left out (services/test_participants.py).
+
+REASON_LIMIT = 300
+
+
+def _own_participant(patient_id):
+    user = db.session.get(User, patient_id)
+    if (user is None or user.role != "user" or user.is_test_participant
+            or not current_user.can_access_patient(patient_id)):
+        abort(404)
+    return user
+
+
+@study_bp.route("/api/provider/study/participants/<int:patient_id>/leave-out", methods=["PUT"])
+@role_required("provider")
+def leave_out(patient_id):
+    """{reason}: leave the participant out of the study's data."""
+    user = _own_participant(patient_id)
+    reason = (request.json or {}).get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        return jsonify({"error": "Say why they're left out."}), 400
+    reason = reason.strip()
+    if len(reason) > REASON_LIMIT:
+        return jsonify({"error": f"The reason can be up to {REASON_LIMIT} characters."}), 400
+    before = user.exclusion_reason if user.excluded_at is not None else None
+    user.excluded_at, user.excluded_by, user.exclusion_reason = time.time(), current_user.id, reason
+    _log_provider_action("participant_left_out", "user", user.id, {"changes": {"reason": [before, reason]}})
+    db.session.commit()
+    return jsonify({"left_out": {"reason": reason, "at": user.excluded_at}})
+
+
+@study_bp.route("/api/provider/study/participants/<int:patient_id>/leave-out", methods=["DELETE"])
+@role_required("provider")
+def include_again(patient_id):
+    """Put a participant left out back in the study's data."""
+    user = _own_participant(patient_id)
+    if user.excluded_at is None:
+        return jsonify({"error": "They're already in the study's data."}), 409
+    _log_provider_action("participant_included", "user", user.id,
+                         {"changes": {"reason": [user.exclusion_reason, None]}})
+    user.excluded_at = user.excluded_by = user.exclusion_reason = None
+    db.session.commit()
+    return jsonify({"left_out": None})
 
 
 @study_bp.route("/api/provider/study/enroll", methods=["POST"])

@@ -6,6 +6,10 @@ from ..extensions import db
 class User(UserMixin, db.Model):
     """User model with role-based access control"""
     __tablename__ = 'users'
+    __table_args__ = (
+        # migrate_schema.py makes the same index on older databases.
+        db.Index('uq_users_participant_uuid', 'participant_uuid', unique=True),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False, index=True)
@@ -20,6 +24,14 @@ class User(UserMixin, db.Model):
     # A researcher's test participant (services/test_participants.py): always
     # in the whole study as it's saved now, and kept out of its data.
     is_test = db.Column(db.Boolean, nullable=True, default=False)
+    # Left out of the study's data by the research team (a demo account, say),
+    # with when, by whom and why. It doesn't change what the account sees.
+    excluded_at = db.Column(db.Float, nullable=True)
+    excluded_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    exclusion_reason = db.Column(db.Text, nullable=True)
+    # The participant's id in a study export: random, made at the first export
+    # and kept, so their rows can be joined across exports without a username.
+    participant_uuid = db.Column(db.String(36), nullable=True)
 
     # Relationships
     conversations = db.relationship('Conversation', backref='user', foreign_keys='Conversation.user_id', lazy='dynamic')

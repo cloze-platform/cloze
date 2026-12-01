@@ -110,12 +110,19 @@ COLUMN_ADDITIONS = [
     # participant message's page showed.
     ('conversations', 'version_id', 'INTEGER'),
     ('messages', 'version_id', 'INTEGER'),
+    # Leaving an account out of the study's data, and its export id.
+    ('users', 'excluded_at', 'DOUBLE PRECISION'),
+    ('users', 'excluded_by', 'INTEGER'),
+    ('users', 'exclusion_reason', 'TEXT'),
+    ('users', 'participant_uuid', 'VARCHAR(36)'),
 ]
 
 # ── Indexes on existing tables ───────────────────────────────────
 # Format: (index_name, table_name, columns, unique). Created after the columns.
 INDEX_ADDITIONS = [
     ('uq_messages_conversation_client', 'messages', 'conversation_id, client_message_id', True),
+    # A participant's export id is theirs alone.
+    ('uq_users_participant_uuid', 'users', 'participant_uuid', True),
 ]
 
 
