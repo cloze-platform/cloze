@@ -10,6 +10,13 @@
   {%- else -%}not started{%- endif -%}
 {%- endmacro %}
 
+{# For a test participant: what the research team has hidden from participants. #}
+{% macro hidden_tag(item) -%}
+  {%- if item.hidden_from_participants -%}
+  <span class="shrink-0 rounded-full border border-p-line-strong px-2 text-xs font-medium leading-5 text-p-ink-3">Hidden</span>
+  {%- endif -%}
+{%- endmacro %}
+
 {% macro mark(nav, ex, size=16) -%}
   {%- if nav.locked(ex) -%}{{ icon("lock", size - 1, "text-p-hint", 2) }}
   {%- else -%}{{ status_icon(ex.state, size) }}{%- endif -%}
@@ -48,7 +55,7 @@
     <details class="group/g" {% if focus and group.id == focus.id %}open{% endif %}>
       <summary class="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-[10px] px-2.5 text-sm font-medium text-p-ink-2 hover:bg-p-raised [&::-webkit-details-marker]:hidden">
         <span class="text-p-hint transition-transform group-open/g:rotate-90">{{ icon("chevron-right", 14, "", 2) }}</span>
-        <span class="min-w-0 flex-1 truncate">{{ group.name }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ group.name }}</span>{{ hidden_tag(group) }}
         {% set total = group.exercises|length %}{% set finished = group.count("finished") %}
         {% if total and finished == total %}
           {{ status_icon("finished", 15) }}<span class="sr-only">, all finished</span>
@@ -65,13 +72,13 @@
           <li>
             {% if nav.locked(ex) %}
               <span class="flex min-h-[38px] items-center gap-2.5 rounded-[10px] py-1 pl-8 pr-2.5 text-sm text-p-ink-3">
-                {{ mark(nav, ex) }}<span class="min-w-0 flex-1 truncate">{{ ex.title }}</span>
+                {{ mark(nav, ex) }}<span class="min-w-0 flex-1 truncate">{{ ex.title }}</span>{{ hidden_tag(ex) }}
                 <span class="sr-only">, {{ state_label(nav, ex) }}</span>
               </span>
             {% else %}
               <a href="{{ exercise_url(ex) }}" {% if is_current %}aria-current="page"{% endif %}
                  class="flex min-h-[38px] items-center gap-2.5 rounded-[10px] py-1 pl-8 pr-2.5 text-sm no-underline {{ 'bg-p-surface font-semibold text-p-ink shadow-[0_0_0_1px_var(--p-line)]' if is_current else 'text-p-ink-2 hover:bg-p-raised' }}">
-                {{ mark(nav, ex) }}<span class="min-w-0 flex-1 truncate">{{ ex.title }}</span>
+                {{ mark(nav, ex) }}<span class="min-w-0 flex-1 truncate">{{ ex.title }}</span>{{ hidden_tag(ex) }}
                 <span class="sr-only">, {{ state_label(nav, ex) }}</span>
               </a>
             {% endif %}
@@ -91,12 +98,12 @@
   {% set why = nav.locked(ex) %}
   {% if why %}
     <span class="flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-[15px] text-p-ink-3">
-      {{ mark(nav, ex, 18) }}<span class="min-w-0 flex-1">{{ ex.title }}</span>
+      {{ mark(nav, ex, 18) }}<span class="min-w-0 flex-1">{{ ex.title }}</span>{{ hidden_tag(ex) }}
       <span class="text-[13px] text-p-hint">{{ "After your safety plan" if why == "safety_plan" else ("Closed" if ex.group.is_closed else "Not open yet") }}</span>
     </span>
   {% else %}
     <a href="{{ exercise_url(ex) }}" class="flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-[15px] text-p-ink no-underline hover:bg-p-raised">
-      {{ mark(nav, ex, 18) }}<span class="min-w-0 flex-1">{{ ex.title }}</span>
+      {{ mark(nav, ex, 18) }}<span class="min-w-0 flex-1">{{ ex.title }}</span>{{ hidden_tag(ex) }}
       <span class="text-[13px] font-semibold {{ 'text-p-done' if ex.state == 'finished' else 'text-p-accent-ink' }}">
         {{- {"finished": "Finished", "started": "Continue", "not_started": "Start"}[ex.state] -}}
       </span>
@@ -112,7 +119,7 @@
     <details class="group/g rounded-[18px] border border-p-line bg-p-surface" {% if focus and group.id == focus.id %}open{% endif %}>
       <summary class="flex min-h-[62px] cursor-pointer list-none items-center gap-2.5 px-4 [&::-webkit-details-marker]:hidden">
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="text-base font-semibold text-p-ink">{{ group.name }}</span>
+          <span class="flex items-center gap-2 text-base font-semibold text-p-ink">{{ group.name }}{{ hidden_tag(group) }}</span>
           {% if group.blurb %}<span class="text-sm text-p-ink-3">{{ group.blurb }}</span>{% endif %}
           <span class="text-[13px] text-p-hint">{{ group_summary(nav, group) }}</span>
         </span>

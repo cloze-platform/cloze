@@ -64,6 +64,11 @@ class FlowPhase(db.Model):
     # Relative timing (days from enrollment)
     start_day = db.Column(db.Integer, default=0)
     end_day = db.Column(db.Integer, nullable=True)  # NULL = no end (always available)
+    # Hidden from participants by the research team: only test participants
+    # see it, and participants who already started one of its exercises keep
+    # that exercise (services/readiness.py). Read live. Study Design makes
+    # new groups hidden; NULL (older groups) is shown.
+    hidden = db.Column(db.Boolean, nullable=True, default=False)
 
     # Relationships
     chats = db.relationship('FlowChat', backref='phase', cascade='all, delete-orphan',
@@ -77,6 +82,7 @@ class FlowPhase(db.Model):
             'order_index': self.order_index,
             'start_day': self.start_day,
             'end_day': self.end_day,
+            'hidden': bool(self.hidden),
             'chats': [c.to_dict() for c in self.chats],
         }
 
@@ -116,6 +122,9 @@ class FlowChat(db.Model):
     # Need help?: NULL (the researcher's default), 'custom' (need_help, JSON) or 'off'.
     need_help_mode = db.Column(db.String(10), nullable=True)
     need_help = db.Column(db.Text, nullable=True)
+    # Hidden from participants by the research team, like FlowPhase.hidden.
+    # A hidden group hides its exercises whatever this says.
+    hidden = db.Column(db.Boolean, nullable=True, default=False)
 
     # Relationships
     model = db.relationship('Model')
@@ -143,6 +152,7 @@ class FlowChat(db.Model):
             'guide_to_model': bool(self.guide_to_model),
             'need_help_mode': self.need_help_mode or 'default',
             'need_help': self._need_help_content(),
+            'hidden': bool(self.hidden),
         }
 
     def _need_help_content(self):

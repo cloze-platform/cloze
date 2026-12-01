@@ -69,6 +69,7 @@ COLUMN_ADDITIONS = [
     ('system_prompts', 'deleted_by', 'INTEGER'),
     # Chat greeting: researcher default and per-chat override.
     ('provider_feature_flags', 'greeting_text', 'TEXT'),
+    ('provider_feature_flags', 'writing_indicator', 'VARCHAR(16)'),
     ('provider_feature_flags', 'greeting_asset_id', 'INTEGER'),
     ('flow_chats', 'greeting_text', 'TEXT'),
     ('flow_chats', 'greeting_asset_id', 'INTEGER'),
@@ -99,6 +100,9 @@ COLUMN_ADDITIONS = [
     ('flow_chats', 'need_help', 'TEXT'),
     # Test participants: kept current with Study Design, kept out of the data.
     ('users', 'is_test', 'BOOLEAN'),
+    # Groups and exercises the research team has hidden from participants.
+    ('flow_phases', 'hidden', 'BOOLEAN'),
+    ('flow_chats', 'hidden', 'BOOLEAN'),
 ]
 
 # ── Indexes on existing tables ───────────────────────────────────

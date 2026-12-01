@@ -1,0 +1,60 @@
+/* While a reply is written: the four animations a study can choose
+   (static/participant/writing.js builds them). Colours are the site's
+   participant palette (the --p-* tokens from llm_chat/theme.py), so they
+   follow each deployment's theme and dark mode. Each element's resting style
+   is its finished look, so with reduced motion each one shows still. */
+
+.czw { display: inline-flex; align-items: center; flex: none; color: var(--p-accent); }
+.czw svg { display: block; overflow: visible; }
+
+/* Bouncing dots, in a bubble. */
+.czw-dots { gap: 5px; padding: 11px 14px; border-radius: 18px 18px 18px 6px; background: var(--p-raised); }
+.czw-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--p-accent); animation: czw-bounce 1.2s ease-in-out infinite; }
+.czw-dots span:nth-child(2) { animation-delay: .15s; }
+.czw-dots span:nth-child(3) { animation-delay: .3s; }
+@keyframes czw-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .55; } 30% { transform: translateY(-6px); opacity: 1; } }
+
+/* A pencil drawing a line. */
+.czw-pencil { position: relative; width: 134px; height: 28px; }
+.czw-pencil .czw-line { position: absolute; left: 2px; bottom: 5px; width: 110px; height: 2px; border-radius: 1px; background: var(--p-accent-line); animation: czw-grow 1.8s ease-in-out infinite; }
+.czw-pencil svg { position: absolute; left: 0; bottom: 3px; color: var(--p-accent-ink); transform: translateX(110px); animation: czw-move 1.8s ease-in-out infinite; }
+@keyframes czw-grow { 0% { width: 0; } 75%, 100% { width: 110px; } }
+@keyframes czw-move { 0% { transform: translateX(0); } 75%, 100% { transform: translateX(110px); } }
+
+/* A little robot writing. */
+.czw-robot .czw-body { fill: var(--p-accent-soft); stroke: var(--p-accent-ink); stroke-width: 1.4; }
+.czw-robot .czw-eye { fill: var(--p-accent-ink); }
+.czw-robot .czw-eyes { transform-box: fill-box; transform-origin: center; animation: czw-blink 3s infinite; }
+.czw-robot .czw-antenna, .czw-robot .czw-arm { stroke: var(--p-accent-ink); stroke-width: 1.6; stroke-linecap: round; }
+.czw-robot .czw-bulb { fill: var(--p-accent); }
+.czw-robot .czw-tip { stroke: var(--p-accent); stroke-width: 2.4; stroke-linecap: round; }
+.czw-robot .czw-hand { transform-box: view-box; transform-origin: 26px 32px; animation: czw-write .5s ease-in-out infinite; }
+@keyframes czw-blink { 0%, 90%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes czw-write {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25%, 75% { transform: translate(3px, -2px) rotate(-8deg); }
+  50% { transform: translate(6px, 0) rotate(0); }
+}
+
+/* A handwriting line (the robot's, and "scribble"). */
+.czw-ink { fill: none; stroke: var(--p-accent); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 170; stroke-dashoffset: 0; animation: czw-draw 2.2s ease-in-out infinite; }
+@keyframes czw-draw { 0% { stroke-dashoffset: 170; } 75%, 100% { stroke-dashoffset: 0; } }
+
+/* The pictures' column: the writer's picture, the same size as a speaker's
+   (templates/participant/_speaker.html), with a moving pencil for "scribble". */
+.czw-picture { position: relative; display: inline-flex; width: 2rem; height: 2rem; }
+.czw-face { width: 100%; height: 100%; border-radius: 9999px; object-fit: cover; }
+.czw-initial, .czw-pen { display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: var(--p-accent-soft); color: var(--p-accent-ink); }
+.czw-initial { font-size: 12px; font-weight: 600; }
+.czw-pen svg { width: 55%; height: 55%; animation: czw-wiggle .6s ease-in-out infinite; }
+.czw-badge { position: absolute; right: -4px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: var(--p-surface); border: 1px solid var(--p-line-strong); color: var(--p-accent-ink); }
+.czw-badge svg { animation: czw-wiggle .6s ease-in-out infinite; }
+@keyframes czw-wiggle { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+@media (min-width: 1024px) {
+  .czw-picture { width: 2.25rem; height: 2.25rem; }
+  .czw-initial { font-size: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .czw *, .czw-picture * { animation: none !important; }
+}

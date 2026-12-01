@@ -95,6 +95,12 @@ class UserSettings(db.Model):
     user = db.relationship('User', backref='settings')
 
 
+# The animations a researcher can choose for "while a reply is written",
+# the default first: bouncing dots, a pencil drawing a line, a little robot
+# writing, and a pencil on the writer's picture with a handwriting line.
+WRITING_INDICATORS = ('dots', 'pencil', 'robot', 'scribble')
+
+
 class ProviderFeatureFlags(db.Model):
     """Admin-controlled feature flags scoped to a specific provider.
 
@@ -157,6 +163,9 @@ class ProviderFeatureFlags(db.Model):
     need_help = db.Column(db.Text, nullable=True)
     greeting_asset_id = db.Column(db.Integer, db.ForeignKey('media_assets.id', ondelete='SET NULL'),
                                   nullable=True)
+    # What participants see while a reply is written: one of WRITING_INDICATORS
+    # (static/participant/writing.js). NULL is the first, bouncing dots.
+    writing_indicator = db.Column(db.String(16), nullable=True)
 
     created_at = db.Column(db.Float, default=lambda: time.time())
     updated_at = db.Column(db.Float, onupdate=lambda: time.time())

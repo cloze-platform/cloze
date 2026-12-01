@@ -11,7 +11,9 @@ reaches"):
 - a group's name, description and order are read live, at once;
 - what the AI is told (study instructions, persona, monitoring disclosure,
   the guide for the AI) is fixed when a conversation starts;
-- deleting hides the exercise or group from participants at once.
+- deleting hides the exercise or group from participants at once;
+- showing or hiding it reaches participants at the next page load, and
+  exercises they've already started stay with them.
 The wording comes from here only, never from the page.
 """
 import time
@@ -22,9 +24,9 @@ from ..extensions import db
 from ..models import ChatTemplate, ChatWindow, Conversation, Message
 from . import test_participants
 
-ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE = (
-    "enrolment", "page_load", "at_once", "guide_ai", "new_conversations", "delete")
-ORDER = [DELETE, ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
+ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE = (
+    "enrolment", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide")
+ORDER = [DELETE, SHOW, HIDE, ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
 
 CHAT_FIELDS = {
     **dict.fromkeys(("title", "purpose", "model_id", "system_prompt_id", "custom_system_prompt",
@@ -33,16 +35,16 @@ CHAT_FIELDS = {
                      "need_help_mode", "need_help", "guide_id", "guide_opens_on_start"), PAGE_LOAD),
     # guide_text: the guide's own text, edited from this exercise.
     **dict.fromkeys(("guide_to_model", "guide_text"), GUIDE_AI),
-    "delete": DELETE,
+    "delete": DELETE, "show": SHOW, "hide": HIDE,
 }
 PHASE_FIELDS = {
     **dict.fromkeys(("name", "description", "order_index"), AT_ONCE),
     **dict.fromkeys(("start_day", "end_day", "cadence_days", "cycle_count"), ENROLMENT),
-    "delete": DELETE,
+    "delete": DELETE, "show": SHOW, "hide": HIDE,
 }
 STUDY_FIELDS = {**dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS),
-                # The study's greeting and Need help? defaults are read live.
-                **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help"), PAGE_LOAD)}
+                # The study's greeting, Need help? defaults and writing animation are read live.
+                **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help", "writing_indicator"), PAGE_LOAD)}
 # A character and a guide are shared by every exercise that uses them.
 SPEAKER_FIELDS = dict.fromkeys(("name", "role", "picture_asset_id"), PAGE_LOAD)
 GUIDE_FIELDS = dict.fromkeys(("title", "body_md"), GUIDE_AI)
@@ -71,6 +73,11 @@ def _wording(rule, people, under_way):
         return (f"The guide panel: everyone who has it ({who}), at once. "
                 "The AI: conversations that start after you save.",
                 f"The {going} under way {_verb(under_way, 'keeps', 'keep')} the version {_verb(under_way, 'it', 'they')} started with." if under_way else None)
+    if rule == SHOW:
+        return f"Shown to everyone who has it ({who}), the next time a page loads.", None
+    if rule == HIDE:
+        return (f"Hidden from everyone who has it ({who}), the next time a page loads.",
+                "Exercises they've already started stay with them. Your test participants still see it.")
     if rule == NEW_CONVERSATIONS:
         return (f"Every participant ({who}), in conversations that start after you save.",
                 f"The {going} under way {_verb(under_way, 'keeps', 'keep')} the instructions {_verb(under_way, 'it', 'they')} started with." if under_way else None)

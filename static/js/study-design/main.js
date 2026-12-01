@@ -109,6 +109,7 @@ function parse(hash) {
 
 let lastPlace = '';
 window.addEventListener('hashchange', () => {
+  if (!app.study) return;   // still loading: the first render uses the new address
   app.render();
   // A different exercise, group or view starts at the top; a tab of the same exercise keeps its place.
   const place = `${app.route.view}:${app.route.id || ''}`;

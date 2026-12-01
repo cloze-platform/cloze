@@ -50,7 +50,7 @@
     if (greeting) greeting.remove();
     var wrap = el("div", "flex flex-col items-end gap-1");
     wrap.dataset.clientId = clientId;
-    var bubble = el("div", "max-w-[82%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-p-accent-soft px-4 py-2.5 text-base leading-relaxed", text);
+    var bubble = el("div", "max-w-[82%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-p-accent-soft px-4 py-2.5 text-base leading-relaxed lg:text-[17px]", text);
     bubble.setAttribute("data-bubble", "");
     wrap.appendChild(bubble);
     var status = el("div", "flex flex-wrap items-center justify-end gap-x-3 gap-y-1 pr-1 text-xs text-p-hint");
@@ -65,32 +65,40 @@
     if (window.ParticipantExercise) window.ParticipantExercise.renderReplies(root);
   }
 
-  // A speaker's part of a reply: the same markup as templates/participant/_speaker.html.
+  // A speaker's picture: the same markup as speaker_avatar in templates/participant/_speaker.html.
+  function avatarNode(sp) {
+    if (sp.image_url) {
+      var img = el("img", "h-8 w-8 rounded-full object-cover lg:h-9 lg:w-9");
+      img.src = sp.image_url;
+      img.alt = "";
+      return img;
+    }
+    var initial = el("span", "flex h-8 w-8 items-center justify-center rounded-full bg-p-accent-soft text-xs font-semibold text-p-accent-ink lg:h-9 lg:w-9 lg:text-[13px]", sp.initial);
+    initial.setAttribute("aria-hidden", "true");
+    return initial;
+  }
+
+  // A speaker's part of a reply: the same markup as reply_part in templates/participant/_speaker.html.
   function partNode(part) {
-    var node = el("div", "flex flex-col gap-1.5");
+    var node = el("div", "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 lg:grid-cols-[2.25rem_minmax(0,1fr)]");
     node.setAttribute("data-part", "");
     var sp = part.speaker;
+    var gutter = el("div", "");
+    var column = el("div", "flex min-w-0 flex-col gap-0.5");
     if (sp) {
       node.dataset.speaker = sp.name;
-      var label = el("div", "flex items-center gap-2");
+      gutter.appendChild(avatarNode(sp));
+      var label = el("div", "flex flex-wrap items-baseline gap-x-2");
       label.setAttribute("data-speaker-label", "");
-      if (sp.image_url) {
-        var img = el("img", "h-7 w-7 shrink-0 rounded-full object-cover");
-        img.src = sp.image_url;
-        img.alt = "";
-        label.appendChild(img);
-      } else {
-        var initial = el("span", "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-p-accent-soft text-xs font-semibold text-p-accent-ink", sp.initial);
-        initial.setAttribute("aria-hidden", "true");
-        label.appendChild(initial);
-      }
-      label.appendChild(el("span", "text-sm font-semibold text-p-ink", sp.name));
+      label.appendChild(el("span", "text-[15px] font-semibold text-p-ink", sp.name));
       if (sp.role) label.appendChild(el("span", "text-[13px] text-p-hint", sp.role));
-      node.appendChild(label);
+      column.appendChild(label);
     }
-    var body = el("div", "p-prose text-base leading-[1.65]", part.text);
+    var body = el("div", "p-prose text-base leading-[1.65] lg:text-[17px]", part.text);
     body.setAttribute("data-md", "");
-    node.appendChild(body);
+    column.appendChild(body);
+    node.appendChild(gutter);
+    node.appendChild(column);
     return node;
   }
 
@@ -102,9 +110,10 @@
     var parts = data.parts && data.parts.length ? data.parts : null;
     var wrap = el("div", parts ? "flex flex-col gap-4" : "flex flex-col gap-1");
     wrap.dataset.messageId = data.message_id;
-    var time = el("time", "text-xs text-p-hint", now());
+    // With a cast, the time lines up with the text, past the pictures' column.
+    var time = el("time", parts ? "pl-11 text-xs text-p-hint lg:pl-12" : "text-xs text-p-hint", now());
     if (!parts) {
-      var body = el("div", "p-prose text-base leading-[1.65]", data.response);
+      var body = el("div", "p-prose text-base leading-[1.65] lg:text-[17px]", data.response);
       body.setAttribute("data-md", "");
       wrap.appendChild(body);
       wrap.appendChild(time);
@@ -128,18 +137,34 @@
     return (parts.length - 1) * gap;
   }
 
+  // While the reply is written: the study's chosen animation
+  // (static/participant/writing.js). With a writer or a picture, it sits in
+  // the same columns as a speaker's part, so the reply appears where it was.
   function showWaiting() {
-    var wrap = el("div", "flex items-center gap-2.5 text-sm text-p-ink-3");
-    wrap.id = "waiting";
-    wrap.appendChild(el("span", "", form.dataset.writer ? form.dataset.writer + " is writing" : "Writing a reply"));
-    var dots = el("span", "flex gap-1");
-    dots.setAttribute("aria-hidden", "true");
-    for (var i = 0; i < 3; i++) {
-      var dot = el("span", "h-1.5 w-1.5 animate-pulse rounded-full bg-p-ring");
-      dot.style.animationDelay = (i * 150) + "ms";
-      dots.appendChild(dot);
+    var d = form.dataset;
+    var writer = d.writer ? { name: d.writer, image: d.writerImage, initial: d.writerInitial } : null;
+    var W = window.ClozeWriting;
+    var picture = W ? W.picture(d.writing, writer) : null;
+    var label = el("span", "text-sm text-p-ink-3", writer ? "is writing" : "Writing a reply");
+    var wrap;
+    if (picture) {
+      wrap = el("div", "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 lg:grid-cols-[2.25rem_minmax(0,1fr)]");
+      var gutter = el("div", "");
+      gutter.appendChild(picture);
+      var column = el("div", "flex min-w-0 flex-col items-start gap-1.5");
+      var line = el("div", "flex flex-wrap items-baseline gap-x-2");
+      if (writer) line.appendChild(el("span", "text-[15px] font-semibold text-p-ink", writer.name));
+      line.appendChild(label);
+      column.appendChild(line);
+      if (W) column.appendChild(W.animation(d.writing));
+      wrap.appendChild(gutter);
+      wrap.appendChild(column);
+    } else {
+      wrap = el("div", "flex items-center gap-3");
+      if (W) wrap.appendChild(W.animation(d.writing));
+      wrap.appendChild(label);
     }
-    wrap.appendChild(dots);
+    wrap.id = "waiting";
     list.appendChild(wrap);
   }
 

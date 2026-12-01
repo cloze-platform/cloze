@@ -7,6 +7,7 @@
 {% block title %}{{ exercise.title }} · Cloze{% endblock %}
 
 {% block head %}
+{% if state == "open" %}<link rel="stylesheet" href="{{ url_for('static', filename='participant/writing.css') }}">{% endif %}
 <style>
   /* Model replies, rendered from Markdown in the browser (static/js/shared.js renderMarkdown). */
   .p-prose > * + * { margin-top: 0.75em; }
@@ -39,7 +40,7 @@
       {{ icon("chevron-left", 22, "", 2) }}<span class="sr-only">Back to Home</span>
     </a>
     <div class="flex min-w-0 flex-1 flex-col">
-      <span class="truncate text-[13px] text-p-hint">{{ group.name }}</span>
+      <span class="truncate text-[13px] text-p-hint">{{ group.name }}{% if exercise.hidden_from_participants or group.hidden_from_participants %} · Hidden from participants{% endif %}</span>
       <h1 class="truncate text-[17px] font-semibold tracking-tight lg:text-[19px]">{{ exercise.title }}</h1>
     </div>
     <div class="flex shrink-0 items-center gap-3.5 text-[13px] text-p-hint">
@@ -89,7 +90,7 @@
           {% set unanswered = loop.last and m.client_message_id and state == "open" %}
           <div id="m-{{ m.id }}" class="flex scroll-mt-24 flex-col items-end gap-1 rounded-2xl" data-message-id="{{ m.id }}"
                {% if unanswered %}data-client-id="{{ m.client_message_id }}" data-pending-reply{% endif %}>
-            <div data-bubble class="max-w-[82%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-p-accent-soft px-4 py-2.5 text-base leading-relaxed">{{ m.content }}</div>
+            <div data-bubble class="max-w-[82%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-p-accent-soft px-4 py-2.5 text-base leading-relaxed lg:text-[17px]">{{ m.content }}</div>
             {% if unanswered %}
               <div data-status class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 pr-1 text-xs text-p-hint">
                 <span class="font-medium text-p-help">Saved. The reply didn't come through.</span>
@@ -105,20 +106,21 @@
             {% if parts %}
               {% for part in parts %}{{ reply_part(part) }}{% endfor %}
             {% else %}
-              <div class="p-prose text-base leading-[1.65]" data-md>{{ m.content }}</div>
+              <div class="p-prose text-base leading-[1.65] lg:text-[17px]" data-md>{{ m.content }}</div>
             {% endif %}
-            <time class="text-xs text-p-hint" datetime="{{ m.timestamp|p_iso }}">{{ m.timestamp|p_when(nav.timezone) }}</time>
+            {# With a cast, the time lines up with the text, past the pictures' column. #}
+            <time class="{{ 'pl-11 lg:pl-12 ' if parts }}text-xs text-p-hint" datetime="{{ m.timestamp|p_iso }}">{{ m.timestamp|p_when(nav.timezone) }}</time>
           </div>
         {% endif %}
       {% endfor %}
     {% elif state == "open" and greeting %}
-      <div id="greeting" class="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+      <div id="greeting" class="flex flex-1 flex-col items-center justify-center gap-5 py-10 text-center">
         {% if greeting.image_url %}
-          <img src="{{ greeting.image_url }}" alt="{{ greeting.alt }}" class="h-24 w-24 rounded-full object-cover">
+          <img src="{{ greeting.image_url }}" alt="{{ greeting.alt }}" class="h-32 w-32 rounded-full object-cover sm:h-40 sm:w-40 lg:h-44 lg:w-44">
         {% else %}
-          <span aria-hidden="true" class="flex h-14 w-14 items-center justify-center rounded-full bg-p-accent-soft text-p-accent-ink">{{ icon("chat", 26) }}</span>
+          <span aria-hidden="true" class="flex h-16 w-16 items-center justify-center rounded-full bg-p-accent-soft text-p-accent-ink lg:h-20 lg:w-20">{{ icon("chat", 30) }}</span>
         {% endif %}
-        <p class="max-w-md text-base text-p-ink-3">{{ greeting.text }}</p>
+        <p class="max-w-lg text-lg leading-relaxed text-p-ink-2 lg:text-xl">{{ greeting.text }}</p>
       </div>
     {% endif %}
   </div>
@@ -131,7 +133,8 @@
         <span><strong class="font-semibold" data-few-turns-count>{{ exercise.turns_left }} turn{{ "s" if exercise.turns_left != 1 }} left in this exercise.</strong> When they're used up, you can still read everything here.</span>
       </p>
       {# The reply box: one line that grows as you type (static/participant/chat.js). #}
-      <form id="composer" data-conversation-id="{{ exercise.conversation_id }}"{% if writer %} data-writer="{{ writer }}"{% endif %}
+      <form id="composer" data-conversation-id="{{ exercise.conversation_id }}" data-writing="{{ writing }}"
+            {%- if writer %} data-writer="{{ writer.name }}" data-writer-initial="{{ writer.initial }}"{% if writer.image_url %} data-writer-image="{{ writer.image_url }}"{% endif %}{% endif %}
             class="flex items-end gap-2 rounded-[28px] border border-p-line-strong bg-p-surface py-1.5 pl-5 pr-1.5 shadow-[0_1px_2px_rgba(24,24,31,0.04),0_8px_24px_rgba(24,24,31,0.05)] focus-within:border-p-accent focus-within:shadow-[0_0_0_1px_var(--p-accent)]">
         {% if need_help %}
           {# Need help?: the study team's help with this exercise (not a crisis; that's Get help now). #}
@@ -142,7 +145,7 @@
         {% endif %}
         <label for="reply" class="sr-only">Your reply</label>
         <textarea id="reply" name="message" rows="1" required autocomplete="off" maxlength="10000" placeholder="Write your reply…"
-                  class="max-h-48 min-w-0 flex-1 resize-none self-center border-0 bg-transparent py-2.5 text-base leading-normal text-p-ink outline-none placeholder:text-p-hint focus:outline-none focus-visible:outline-none"></textarea>
+                  class="max-h-48 min-w-0 flex-1 resize-none self-center border-0 bg-transparent py-2.5 text-base leading-normal text-p-ink lg:text-[17px] outline-none placeholder:text-p-hint focus:outline-none focus-visible:outline-none"></textarea>
         <button type="submit" id="send" aria-label="Send"
                 class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-p-accent text-p-on-accent hover:bg-p-accent-hover disabled:cursor-not-allowed disabled:opacity-50">
           {{ icon("send", 20, "", 2.2) }}
@@ -310,7 +313,10 @@
 {% include "_markdown_scripts.html" %}
 <script src="{{ url_for('static', filename='js/shared.js') }}"></script>
 <script src="{{ url_for('static', filename='participant/exercise.js') }}"></script>
-{% if state == "open" %}<script src="{{ url_for('static', filename='participant/chat.js') }}"></script>{% endif %}
+{% if state == "open" %}
+<script src="{{ url_for('static', filename='participant/writing.js') }}"></script>
+<script src="{{ url_for('static', filename='participant/chat.js') }}"></script>
+{% endif %}
 {% if need_help %}<script src="{{ url_for('static', filename='participant/need-help.js') }}"></script>{% endif %}
 {% if notebook is not none or guide %}<script src="{{ url_for('static', filename='participant/panel.js') }}"></script>{% endif %}
 {% if notebook is not none %}<script src="{{ url_for('static', filename='participant/select-save.js') }}"></script>{% endif %}

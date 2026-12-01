@@ -150,6 +150,20 @@
 .sd-item[aria-current="true"]::before { left: -26px; width: 20px; height: 20px; border-radius: 10px; border-width: 6px; }
 .sd-item.sd-not-ready::before { border: 3px dashed var(--sd-warn); }
 .sd-item .sd-why { font-size: 12px; font-weight: 400; color: var(--sd-warn-ink); text-align: right; }
+/* Hidden from participants: grey, marked Hidden. */
+.sd-tag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 9px; background: var(--sd-quiet);
+  box-shadow: inset 0 0 0 1px var(--sd-field); color: var(--sd-ink-2); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.sd-item .sd-marks { display: flex; align-items: center; gap: 6px; }
+.sd-item .sd-marks .sd-tag { margin-right: 0; }
+.sd-points.sd-not-shown::before { background: var(--sd-field); }
+.sd-points.sd-not-shown.sd-repeat::before { background: repeating-linear-gradient(180deg, var(--sd-field) 0 8px, transparent 8px 13px); }
+.sd-points.sd-not-shown .sd-item:not(.sd-not-ready):not(.sd-add)::before,
+.sd-item.sd-not-shown:not(.sd-not-ready)::before { border-color: var(--sd-field); }
+.sd-points.sd-not-shown .sd-item:not(.sd-add) > span:first-child, .sd-item.sd-not-shown > span:first-child { color: var(--sd-muted); }
+.sd-hidden-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+  padding: 10px 12px 10px 14px; border-radius: 10px; background: var(--sd-quiet); box-shadow: inset 3px 0 0 var(--sd-field);
+  font-size: 14px; line-height: 1.5; color: var(--sd-ink-2); }
+.sd-hidden-notice > span { flex: 1 1 280px; }
 .sd-item.sd-add { color: var(--sd-muted); }
 .sd-item.sd-add::before { border: 2px dashed var(--sd-field); }
 .sd-empty { padding: 18px; border: 1px dashed var(--sd-field); border-radius: 14px; color: var(--sd-muted); font-size: 14px; }
@@ -204,6 +218,24 @@
   gap: 14px; padding: 20px; border: 1px solid var(--sd-rule); border-radius: 18px; background: var(--sd-card); text-align: center; }
 .sd-phone-screen img { max-width: 160px; max-height: 160px; border-radius: 12px; }
 .sd-cast { display: flex; gap: 8px; justify-content: center; }
+/* While a reply is written: the four animations, each on a small piece of the
+   participant's screen (its colours come from the page's participant tokens). */
+.sd-writing { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.sd-writing-option { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; cursor: pointer;
+  border: 1px solid var(--sd-rule); border-radius: 14px; background: var(--sd-card); }
+.sd-writing-option:has(input:checked) { border: 2px solid var(--sd-accent); padding: 9px; }
+.sd-writing-option:has(input:focus-visible) { outline: 2px solid var(--sd-accent); outline-offset: 2px; }
+.sd-writing-option input { position: absolute; opacity: 0; pointer-events: none; }
+.sd-writing-screen { display: flex; align-items: center; min-height: 76px; padding: 12px 14px; border-radius: 10px;
+  background: var(--p-page); color: var(--p-ink); }
+.sd-writing-row { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); column-gap: 12px; align-items: start; }
+.sd-writing-inline { display: flex; align-items: center; gap: 12px; }
+.sd-writing-col { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.sd-writing-words { font-size: 14px; color: var(--p-ink-3); }
+.sd-writing-words strong { font-weight: 600; color: var(--p-ink); }
+.sd-writing-label { font-size: 14px; font-weight: 600; }
+.sd-writing-option:has(input:checked) .sd-writing-label::after { content: " · chosen"; font-weight: 400; color: var(--sd-muted); }
+.sd-writing .czw-picture { width: 2.25rem; height: 2.25rem; }
 /* A guide as participants read it (rendered by renderGuideMarkdown). */
 .sd-guide-preview { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .sd-guide-preview h1 { margin: 0 0 10px; font-family: var(--sd-heading); font-size: 20px; font-weight: 700; }

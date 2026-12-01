@@ -1,6 +1,7 @@
 // The outline: the study's settings at the top, then each group in order,
 // with when it's available and its exercises. An exercise that isn't ready
-// is marked, with the reason.
+// is marked, with the reason; a hidden group or exercise is grey, marked
+// Hidden.
 import { api, h, toast } from './ui.js';
 
 const SHORT_REASON = {
@@ -25,16 +26,18 @@ export function renderOutline(app) {
       h('button', {
         type: 'button', class: 'sd-group-head', 'aria-current': String(route.view === 'group' && route.id === group.id),
         onclick: () => app.go(`#group/${group.id}`),
-      }, h('strong', {}, group.name), h('span', {}, group.when)),
-      h('div', { class: 'sd-points' + (group.timing.kind === 'repeat' ? ' sd-repeat' : '') },
+      }, h('strong', {}, group.name), h('span', {}, group.hidden ? h('span', { class: 'sd-tag' }, 'Hidden') : null, group.when)),
+      h('div', { class: 'sd-points' + (group.timing.kind === 'repeat' ? ' sd-repeat' : '') + (group.hidden ? ' sd-not-shown' : '') },
         group.exercises.map((exercise) => {
           const problems = blocking(exercise);
           return h('a', {
-            class: 'sd-item' + (problems.length ? ' sd-not-ready' : ''),
+            class: 'sd-item' + (problems.length ? ' sd-not-ready' : '') + (exercise.hidden ? ' sd-not-shown' : ''),
             href: `#exercise/${exercise.id}/${route.view === 'exercise' ? route.tab : 'basics'}`,
             'aria-current': String(exercise.id === selectedExercise),
           }, h('span', {}, exercise.title),
-          problems.length ? h('span', { class: 'sd-why' }, 'not ready: ' + (SHORT_REASON[problems[0].code] || problems[0].code)) : null);
+          problems.length || exercise.hidden ? h('span', { class: 'sd-marks' },
+            exercise.hidden ? h('span', { class: 'sd-tag' }, 'Hidden') : null,
+            problems.length ? h('span', { class: 'sd-why' }, 'not ready: ' + (SHORT_REASON[problems[0].code] || problems[0].code)) : null) : null);
         }),
         h('button', { type: 'button', class: 'sd-item sd-add', onclick: () => addExercise(app, group) }, 'Add an exercise')));
   }) : [h('p', { class: 'sd-empty' }, 'No groups yet. Add one to start adding exercises.')];
@@ -55,12 +58,14 @@ async function addExercise(app, group) {
     return;
   }
   try {
+    // A new exercise starts hidden, so it can be tried first. In a hidden
+    // group it goes out with the group instead.
     const created = await api('POST', `/api/provider/phases/${group.id}/chats`,
-      { title: title.trim(), model_id: app.study.default_model_id });
+      { title: title.trim(), model_id: app.study.default_model_id, hidden: !group.hidden });
     await app.reload('study');
-    toast(created.backfilled_enrollments
-      ? `Added. ${created.backfilled_enrollments} participant${created.backfilled_enrollments === 1 ? '' : 's'} in this group have it now.`
-      : 'Added. Participants enrolled from now on will have it.');
+    toast(group.hidden
+      ? `Added. Participants see it when you show ${group.name}.`
+      : 'Added. It’s hidden from participants until you show it.');
     app.go(`#exercise/${created.id}/basics`);
   } catch (e) {
     toast(e.message);

@@ -5,6 +5,7 @@ import { api, confirmChanges, count, get, h, help, note, reachItems, row, seg, t
 import { Draft, greetingFields } from './form.js';
 import { charactersTab } from './characters.js';
 import { guideTab } from './guide.js';
+import { hiddenNotice, visibilityRow } from './visibility.js';
 
 export const TABS = [['basics', 'Basics'], ['characters', 'Characters'], ['guide', 'Guide and help'], ['ai', 'AI'],
   ['advanced', 'Advanced']];
@@ -80,6 +81,7 @@ export function renderExercise(app, found, tab) {
       h('p', { class: 'sd-kicker' }, `${group.name} · ${group.when}`),
       h('h2', { class: 'sd-h' }, exercise.title),
       h('p', { class: 'sd-sub' }, `${count(exercise.participants, 'participant')} ${exercise.participants === 1 ? 'has' : 'have'} this exercise · ${count(exercise.under_way, 'conversation')} under way`)),
+    hiddenNotice(app, 'exercise', exercise, group),
     blocking.length ? note(`Not ready, so participants who haven’t started it don’t see it. ${blocking.map((p) => p.message).join(' ')}`, true) : null,
     warnings.length ? note(warnings.map((p) => p.message).join(' '), true) : null,
     h('div', { class: 'sd-tabs', role: 'tablist', 'aria-label': 'Exercise settings', style: 'border-bottom: 1px solid var(--sd-rule); gap: 18px' },
@@ -101,6 +103,7 @@ function basicsTab({ app, exercise, group, draft, saveChat }) {
         help('Shown to participants under the title.')),
       row('Greeting', greetingFields(app, draft, app.flags.greeting_text || 'Your study’s greeting', 'The study’s greeting image'),
         help('Leave empty to use the study’s greeting.')),
+      row('Participants', ...visibilityRow(app, 'exercise', exercise, group)),
       row('Who has it', h('p', { style: 'margin: 0; padding-top: 9px' },
         `Everyone in ${group.name}: ${count(exercise.participants, 'participant')} now.`))),
     draft.saveBar(() => saveChat()));

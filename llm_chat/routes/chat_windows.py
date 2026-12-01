@@ -41,11 +41,16 @@ def get_chat_windows():
         window_data = window.to_dict()
         templates = window.templates.filter_by(visible=True).order_by(ChatTemplate.order_index).all()
         if current_user.is_patient():
-            # An exercise that isn't ready is hidden until it's started (services/readiness.py).
+            # An exercise that isn't ready, or that the research team has
+            # hidden, is hidden until it's started (services/readiness.py).
             started = {c.template_id for c in Conversation.query.filter_by(user_id=current_user.id,
                                                                            window_id=window.id)}
             templates = [t for t in templates
-                         if t.id in started or not readiness.hidden_from_participants(t, window.provider_id)]
+                         if t.id in started or not readiness.hidden_from(current_user, t, window.provider_id)]
+            # A hidden group with nothing started isn't there at all.
+            if (not templates and not current_user.is_test_participant
+                    and readiness.group_hidden(window)):
+                continue
         window_data['templates'] = [t.to_dict() for t in templates]
 
         # Add patient name for provider view
@@ -377,8 +382,8 @@ def start_conversation_from_template():
     # don't exist for the participant (services/participant_nav.py).
     if not template.visible or not window.visible:
         abort(404)
-    # Nor does an exercise that isn't ready, until it's started (services/readiness.py).
-    if (readiness.hidden_from_participants(template, window.provider_id)
+    # Nor does an exercise that isn't ready or is hidden, until it's started (services/readiness.py).
+    if (readiness.hidden_from(current_user, template, window.provider_id)
             and not Conversation.query.filter_by(user_id=current_user.id, window_id=window.id,
                                                  template_id=template.id).first()):
         abort(404)

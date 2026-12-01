@@ -14,11 +14,16 @@ still works, its replies just show without characters.
 
 A model's reachability (Model.is_available) isn't used: it changes with
 every outage.
+
+The research team can also hide an exercise, or a whole group, from
+participants while they try it out (FlowChat.hidden, FlowPhase.hidden). It's
+hidden the same way, except from test participants, who see everything so
+the team can try it as participants will get it.
 """
 import json
 
 from ..extensions import db
-from ..models import Guide, ProviderFeatureFlags, Speaker
+from ..models import FlowPhase, Guide, ProviderFeatureFlags, Speaker
 
 MODEL_HIDDEN = "model_hidden"
 MODEL_NOT_ALLOWED = "model_not_allowed"
@@ -79,3 +84,26 @@ def hidden_from_participants(template, provider_id, allowed=False):
     """Whether a participant's exercise that they haven't started is hidden:
     it has a problem that blocks it."""
     return bool(BLOCKING.intersection(problems(provider_id, template.model, template.flow_chat, allowed)))
+
+
+def group_hidden(window, phases=None):
+    """Whether the research team has hidden the group a participant's window
+    was made from. phases ({id: FlowPhase}) saves a query per window."""
+    if window is None or window.phase_id is None:
+        return False
+    phase = phases.get(window.phase_id) if phases is not None else db.session.get(FlowPhase, window.phase_id)
+    return bool(phase is not None and phase.hidden)
+
+
+def hidden_by_team(template, phases=None):
+    """Whether the research team has hidden this exercise, or its group."""
+    chat = template.flow_chat
+    return bool(chat is not None and chat.hidden) or group_hidden(template.window, phases)
+
+
+def hidden_from(user, template, provider_id, allowed=False):
+    """Whether this participant, if they haven't started the exercise, doesn't
+    see it: it isn't ready, or the team has hidden it and they aren't a test
+    participant."""
+    return (hidden_from_participants(template, provider_id, allowed)
+            or (not user.is_test_participant and hidden_by_team(template)))
