@@ -17,7 +17,7 @@ from ..utils.settings_resolution import get_effective_setting
 from ..services.greeting import apply_greeting_fields
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
-from ..services import need_help, reach, test_participants
+from ..services import exercise_copies, need_help, reach, test_participants
 from ..utils.prompt_access import checked_prompt_id
 
 provider_bp = Blueprint("provider", __name__, url_prefix="")
@@ -1225,8 +1225,7 @@ def update_flow_chat(chat_id):
             chat.hidden = hidden_value(data)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
-    for key in ('title', 'purpose', 'model_id', 'system_prompt_id',
-                'custom_system_prompt', 'max_messages', 'order_index'):
+    for key in exercise_copies.COPIED:
         if key in data:
             setattr(chat, key, data[key])
     try:
@@ -1238,9 +1237,13 @@ def update_flow_chat(chat_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
+    # Copies nobody has started follow the exercise (services/exercise_copies.py),
+    # including copies made before 0.9.0 that were left behind.
+    followed = exercise_copies.follow(chat) if set(data) & set(exercise_copies.COPIED) else 0
     changes = audit_changes(before, chat)
-    if changes:
-        _log_provider_action('flow_chat_updated', 'flow_chat', chat.id, {'changes': changes})
+    if changes or followed:
+        _log_provider_action('flow_chat_updated', 'flow_chat', chat.id,
+                             {'changes': changes, **({'copies_updated': followed} if followed else {})})
     db.session.commit()
     return jsonify(chat.to_dict())
 
@@ -1505,17 +1508,7 @@ def _create_window_from_phase(flow, phase, patient_id, start, end, title_suffix=
 
 def _add_template_to_window(window, chat):
     """Materialise a FlowChat as a ChatTemplate inside an existing window."""
-    template = ChatTemplate(
-        window_id=window.id,
-        title=chat.title,
-        purpose=chat.purpose,
-        model_id=chat.model_id,
-        system_prompt_id=chat.system_prompt_id,
-        custom_system_prompt=chat.custom_system_prompt,
-        max_messages=chat.max_messages,
-        order_index=chat.order_index,
-        flow_chat_id=chat.id,
-    )
+    template = ChatTemplate(window_id=window.id, flow_chat_id=chat.id, **exercise_copies.values(chat))
     db.session.add(template)
     return template
 

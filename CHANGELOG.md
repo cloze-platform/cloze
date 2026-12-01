@@ -6,6 +6,14 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+### Changed
+- **Saving an exercise updates the copies participants haven't started.** That covers its title, purpose, model, instructions, length and order. Before, a change reached only participants enrolled after it.
+  - Conversations already started keep what they started with, even if nothing has been sent yet.
+  - Copies in a group that has closed, and copies of withdrawn participants, stay as they were.
+  - A copy made before this version that has fallen behind is caught up the next time its exercise is saved.
+  - Before saving, Study Design says who the change reaches: everyone who hasn't started it, and everyone added later.
+  - The audit log records how many copies were updated.
+
 ## [0.8.2] - 2026-12-01
 
 Hiding groups and exercises from participants while a research team tries them out, a choice of what participants see while a reply is written, and polish to the participant chat. Unlike earlier patch releases, it adds three database columns: see Upgrade.
