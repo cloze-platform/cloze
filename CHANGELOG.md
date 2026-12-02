@@ -50,6 +50,9 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
   Participants appear only by a random id, kept across exports. Test participants and accounts left out are listed with the reason, but nothing they wrote is in it. Conversations from before 0.9.0 have no exercise version, so pilot data can be told apart by that or by dates.
 
+- **One participant's conversations, for their own request** (#12). "Their conversations" on the Participants page downloads a JSON file of what they and the AI wrote, conversation by conversation, in the format the transcript report builders read.
+  - The AI's instructions aren't included: they're study material.
+  - Each download is recorded in the audit log.
 
 ### Changed
 - **Switching a model off stops it in conversations under way too.** When an admin turns a model off, a conversation using it stops at the next message. The participant is told "This exercise's AI is switched off for now. Your study team can tell you more." Before, turning a model off only hid it from exercises not yet started.

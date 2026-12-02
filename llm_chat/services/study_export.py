@@ -410,6 +410,56 @@ def build(researcher, now=None):
     return buffer.getvalue(), summary
 
 
+def participant_transcripts(researcher, participant, now=None):
+    """One participant's conversations in the researcher's study, for their
+    own request (GitHub #12): user and assistant messages only, never the
+    instructions (study material). The shape is the per-participant JSON
+    the transcript report builders read
+    (.docs/guides/participant-transcript-reports/DEV_GUIDE.md)."""
+    now = time.time() if now is None else now
+    windows = {w.id: w for w in ChatWindow.query.filter_by(provider_id=researcher.id, patient_id=participant.id)}
+    conversations = (Conversation.query.filter(Conversation.user_id == participant.id,
+                                               Conversation.window_id.in_(list(windows)))
+                     .order_by(Conversation.created_at, Conversation.id).all() if windows else [])
+    templates = {t.id: t for t in ChatTemplate.query.filter(
+        ChatTemplate.id.in_({c.template_id for c in conversations if c.template_id}))} if conversations else {}
+    dropped = 0
+    out = []
+    for c in conversations:
+        messages = c.messages.order_by(None).order_by(Message.timestamp, Message.id).all()
+        kept = [m for m in messages if m.role in ("user", "assistant")]
+        dropped += len(messages) - len(kept)
+        window = windows.get(c.window_id)
+        template = templates.get(c.template_id)
+        out.append({
+            "conversation_id": c.id,
+            "title": c.title,
+            "flow_name": window.flow_name if window else None,
+            "window_title": window.title if window else None,
+            "template_title": template.title if template else None,
+            "model": c.model.name if c.model else None,
+            "created_at_epoch": c.created_at,
+            "created_at_utc": iso(c.created_at),
+            "message_count": len(kept),
+            "messages": [{"role": m.role, "content": m.content, "timestamp_epoch": m.timestamp,
+                          "timestamp_utc": iso(m.timestamp)} for m in kept],
+        })
+    instance = current_app.config.get("CLOZE_INSTANCE") or "cloze"
+    return {
+        "export": {
+            "participant_id": participant.username,
+            "generated_at_utc": iso(now),
+            "source_database": f"cloze ({instance})",
+            "scope": f"all conversations for participant {participant.username} in this study",
+            "content": "user and assistant messages only; instructions excluded",
+            "non_user_assistant_messages_excluded": dropped,
+            "conversation_count": len(out),
+            "total_messages": sum(c["message_count"] for c in out),
+        },
+        "conversations": out,
+    }
+
+
 README = """Cloze study export
 ==================
 Instance: {instance}. Exported {exported_at} by Cloze {version}. All times are UTC (ISO 8601).

@@ -10,6 +10,7 @@ Participants join the study as a whole: they're enrolled in each of the
 account's flows that can take them.
 """
 import io
+import json
 import secrets
 import time
 
@@ -226,6 +227,27 @@ def export_study():
     stamp = time.strftime("%Y-%m-%d", time.gmtime())
     return send_file(io.BytesIO(data), mimetype="application/zip", as_attachment=True,
                      download_name=f"cloze-study-{stamp}.zip", max_age=0)
+
+
+@study_bp.route("/api/provider/study/participants/<int:patient_id>/transcripts", methods=["GET"])
+@role_required("provider")
+def export_transcripts(patient_id):
+    """One participant's conversations, for their own request (#12): JSON,
+    without the instructions. Logged."""
+    from flask import send_file
+    from ..services import study_export
+    user = db.session.get(User, patient_id)
+    if user is None or user.role != "user" or not current_user.can_access_patient(patient_id):
+        abort(404)
+    data = study_export.participant_transcripts(current_user, user)
+    _log_provider_action("participant_transcripts_exported", "user", user.id,
+                         {"conversations": data["export"]["conversation_count"],
+                          "messages": data["export"]["total_messages"]})
+    db.session.commit()
+    stamp = time.strftime("%Y-%m-%d", time.gmtime())
+    body = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+    return send_file(io.BytesIO(body), mimetype="application/json", as_attachment=True,
+                     download_name=f"cloze-transcripts-{user.username}-{stamp}.json", max_age=0)
 
 
 # ── Leaving an account out of the study's data ─────────────────
