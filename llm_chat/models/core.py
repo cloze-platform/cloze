@@ -93,7 +93,7 @@ class User(UserMixin, db.Model):
     @property
     def active_safety_plan(self):
         from .safety_plan import SafetyPlan
-        return SafetyPlan.query.filter_by(patient_id=self.id, status='active').first()
+        return SafetyPlan.get_active_plan(self.id)   # one rule (#25)
 
     @property
     def has_safety_plan(self):

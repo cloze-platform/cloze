@@ -118,7 +118,9 @@ function draw(app, box, people) {
       h('td', {}, h('strong', {}, p.username), h('div', { class: 'sd-help', style: 'margin: 2px 0 0' }, p.in_study ? 'In the study' : 'Not in the study'),
         p.left_out ? h('div', { class: 'sd-help', style: 'margin: 2px 0 0' }, `Left out of the study's data: ${p.left_out.reason}`) : null),
       h('td', {}, groups, p.in_study && p.not_in.length ? h('p', { class: 'sd-help' }, `Not in: ${p.not_in.join(', ')}`) : null),
-      h('td', { style: 'text-align: right' }, h('span', { class: 'sd-card-actions', style: 'justify-content: flex-end' }, action, data)));
+      h('td', { style: 'text-align: right' }, h('span', { class: 'sd-card-actions', style: 'justify-content: flex-end' }, action, data,
+        h('a', { class: 'sd-btn', href: `/api/provider/study/participants/${p.id}/transcripts`, download: '',
+          title: 'Their conversations, without the AI’s instructions, for their own request' }, 'Their conversations'))));
   });
   box.replaceChildren(
     h('div', {}, h('h2', { class: 'sd-h' }, 'Participants'),
@@ -131,6 +133,7 @@ function draw(app, box, people) {
         h('tbody', {}, rows))
       : h('p', { class: 'sd-empty' }, 'No participants yet.'),
     help('Adding someone to the study gives them every group. Groups and exercises you’ve hidden stay hidden from them until you show them.'),
+    help('Their conversations downloads one participant’s conversations as a file, for their own request: what they and the AI wrote, without the AI’s instructions. Each download is logged.'),
     help('To create participant accounts, use the Dashboard. Withdrawing hides the groups they haven’t finished; their conversations stay in your data.'));
 }
 

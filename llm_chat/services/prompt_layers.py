@@ -31,7 +31,7 @@ def layers_for(provider_id, *, patient_id=None, system_prompt=None, custom_text=
 
     safety_plan = None
     if patient_id:
-        plan = SafetyPlan.query.filter_by(patient_id=patient_id, status='active').first()
+        plan = SafetyPlan.get_active_plan(patient_id)   # the same plan the participant's page shows
         if plan:
             safety_plan = plan.to_prompt_dict()
 

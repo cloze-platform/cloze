@@ -235,3 +235,29 @@ def test_another_researcher_exports_nothing_of_yours(study, login_as, make_user,
     z = export(login_as, other)
     assert table(z, "participants.csv") == [] and z.read("generations.jsonl") == b""
     assert login_as(study.patient).get("/api/provider/study/export").status_code in (302, 403)
+
+
+# ── One participant's conversations, for their own request (#12) ──
+
+def test_a_participants_conversations_come_without_the_instructions(study, login_as, make_user):
+    client, conv = start(login_as, study, study.patient)
+    send(client, conv, "My words.", "transcript-0001")
+    resp = login_as(study.provider).get(f"/api/provider/study/participants/{study.patient.id}/transcripts")
+    assert resp.status_code == 200 and resp.headers["Content-Type"].startswith("application/json")
+    assert "attachment" in resp.headers["Content-Disposition"]
+    data = json.loads(resp.data)
+    assert data["export"]["participant_id"] == study.patient.username
+    assert data["export"]["conversation_count"] == 1 and data["export"]["total_messages"] == 2
+    [one] = data["conversations"]
+    assert [m["role"] for m in one["messages"]] == ["user", "assistant"]
+    assert one["messages"][0]["content"] == "My words." and one["messages"][0]["timestamp_utc"].endswith("Z")
+    assert {"title", "flow_name", "created_at_epoch", "model"} <= set(one)
+    # The instructions are study material: never in it.
+    assert conv.system_prompt_content and conv.system_prompt_content[:200] not in resp.get_data(as_text=True)
+    log = AuditLog.query.filter_by(action="participant_transcripts_exported").one()
+    assert json.loads(log.details) == {"conversations": 1, "messages": 2}
+
+    other = make_user("prov-other", role="provider")
+    assert login_as(other).get(f"/api/provider/study/participants/{study.patient.id}/transcripts").status_code == 404
+    assert login_as(study.patient).get(
+        f"/api/provider/study/participants/{study.patient.id}/transcripts").status_code in (302, 403)

@@ -2,7 +2,9 @@
 
 An exercise that isn't ready is marked in the researcher's outline with the
 reason, and hidden from participants who haven't started it: it isn't
-listed, and it can't be started. Conversations already under way carry on.
+listed, and it can't be started. Conversations already under way stay with
+the participant and carry on, except that a model an admin has switched off
+(Model.visible) stops at the next message (routes/conversations.py).
 
 What makes an exercise not ready:
 - its model is hidden by the admin (Model.visible), or isn't one of the

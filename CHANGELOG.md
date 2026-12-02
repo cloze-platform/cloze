@@ -9,6 +9,8 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 ### Upgrade
 1. **Back up the database.**
 2. **Run `python migrate_schema.py --apply` before starting this version.** It creates three tables, `generations`, `generation_bodies` and `exercise_versions`. It adds `version_id` to `conversations` and `messages`, and four columns to `users` (`excluded_at`, `excluded_by`, `exclusion_reason`, `participant_uuid`, with a unique index on the last). (A database migrated by an earlier 0.9 build also gets `generations.notice_sha256`.)
+   - **On PostgreSQL it also changes three times stored as `REAL` to `DOUBLE PRECISION`:** `users.locked_until`, `flow_enrollments.withdrawn_at` and `conversations.ended_at`.
+   - **It gives way to a running app.** Each change runs on its own with a 5-second lock timeout, and is tried again when the app holds the lock. Indexes are built `CONCURRENTLY`. If it stops because it couldn't get a lock, run it again: the changes before that point are kept.
 
 ### Added
 - **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). A row holds:
@@ -48,7 +50,13 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
   Participants appear only by a random id, kept across exports. Test participants and accounts left out are listed with the reason, but nothing they wrote is in it. Conversations from before 0.9.0 have no exercise version, so pilot data can be told apart by that or by dates.
 
+- **One participant's conversations, for their own request** (#12). "Their conversations" on the Participants page downloads a JSON file of what they and the AI wrote, conversation by conversation, in the format the transcript report builders read.
+  - The AI's instructions aren't included: they're study material.
+  - Each download is recorded in the audit log.
+
 ### Changed
+- **Switching a model off stops it in conversations under way too.** When an admin turns a model off, a conversation using it stops at the next message. The participant is told "This exercise's AI is switched off for now. Your study team can tell you more." Before, turning a model off only hid it from exercises not yet started.
+- **The migration gives way to a running app** (#31): short transactions with a lock timeout, indexes built `CONCURRENTLY`, and no report scheduler started by `migrate_schema.py`.
 - **Claude's default `max_tokens` is 8192,** like Gemini's, instead of 1000. Current Claude models always think, and thinking counts toward `max_tokens`, so 1000 could leave a reply cut short or empty. It's a cap, not a length.
 - **The AI is sent the whole conversation,** not only the latest 20 messages, so it no longer loses what was said early in a long chat. This changes what the AI sees in every exercise, including those already under way.
   - Past the model's context limit, the oldest messages are left out, and the record says which were sent. The context limit is 128,000 tokens unless a model's config sets `context_tokens` (8,192 for a local model).
@@ -71,6 +79,8 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 - **A model's config can set `temperature` to null** to send none.
 
 ### Fixed
+- **Some times kept only about 7 digits on PostgreSQL,** about 100 seconds today, because they were added as `REAL`: when a conversation ended, when a participant was withdrawn, and an account's lock. They're now `DOUBLE PRECISION`, like every other time. Values stored before keep the precision they had.
+- **One rule for which safety plan counts** (#25). The participant's page, its progress counts, the API and the AI's instructions all use the newest plan of each status. Before, they could pick different plans when a participant had more than one. Approving a plan now retires every earlier approved plan, not just one.
 - **Replies from Claude models failed** in images built since 0.5.0. The pinned Anthropic SDK (2.x) uses an API version that takes no temperature, and Cloze sent one. Cloze now sends no temperature to Anthropic.
 
 ### Removed

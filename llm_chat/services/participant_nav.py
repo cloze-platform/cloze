@@ -473,11 +473,8 @@ def safety_plan_state(patient_id, provider_id, settings=None, test=False):
     settings = settings or Settings(provider_id)
     if not settings.get("require_safety_plan", True):
         return SafetyPlanState(required=False, state="off")
-    plans = SafetyPlan.query.filter(SafetyPlan.patient_id == patient_id,
-                                    SafetyPlan.status.in_(("active", "pending_review", "draft"))).all()
-    has = {p.status for p in plans}
-    active, pending, draft = "active" in has, "pending_review" in has, "draft" in has
-    draft_plan = next((p for p in plans if p.status == "draft"), None)
+    active_plan, pending_plan, draft_plan = SafetyPlan.current(patient_id)   # one rule (#25)
+    active, pending, draft = active_plan is not None, pending_plan is not None, draft_plan is not None
     sections_done = sum(1 for section in (draft_plan.get_warning_signs(), draft_plan.get_coping_strategies(),
                                           draft_plan.get_support_network(), draft_plan.get_reasons_for_living())
                         if section) if draft_plan else 0

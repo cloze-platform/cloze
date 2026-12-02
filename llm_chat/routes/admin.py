@@ -217,7 +217,7 @@ def get_all_patients():
         # Safety plan
         active_plan = SafetyPlan.get_active_plan(p.id)
         pending_plan = SafetyPlan.get_pending_plan(p.id)
-        draft_plan = SafetyPlan.query.filter_by(patient_id=p.id, status='draft').first()
+        draft_plan = SafetyPlan.get_draft_plan(p.id)
         plan_status = 'active' if active_plan else 'pending' if pending_plan else 'draft' if draft_plan else 'none'
 
         # Windows
@@ -257,7 +257,7 @@ def get_patient_details(patient_id):
     # Safety plans
     active_plan = SafetyPlan.get_active_plan(patient_id)
     pending_plan = SafetyPlan.get_pending_plan(patient_id)
-    draft_plan = SafetyPlan.query.filter_by(patient_id=patient_id, status='draft').first()
+    draft_plan = SafetyPlan.get_draft_plan(patient_id)
 
     # All safety plan versions
     all_plans = SafetyPlan.query.filter_by(patient_id=patient_id).order_by(SafetyPlan.version.desc()).all()

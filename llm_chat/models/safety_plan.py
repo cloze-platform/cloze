@@ -113,13 +113,37 @@ class SafetyPlan(db.Model):
 
     # --- Status helpers ---
 
+    # One rule for which plan counts (#25), used by every page, count and the
+    # AI's instructions: of each status, the newest. There's normally only one
+    # of each; when there's more, the newest is the latest written.
+    CURRENT_STATUSES = ('active', 'pending_review', 'draft')
+
+    @classmethod
+    def _newest(cls, patient_id, status):
+        return (cls.query.filter_by(patient_id=patient_id, status=status)
+                .order_by(cls.id.desc()).first())
+
     @classmethod
     def get_active_plan(cls, patient_id):
-        return cls.query.filter_by(patient_id=patient_id, status='active').first()
+        """The approved plan: the one the AI is given."""
+        return cls._newest(patient_id, 'active')
 
     @classmethod
     def get_pending_plan(cls, patient_id):
-        return cls.query.filter_by(patient_id=patient_id, status='pending_review').first()
+        """A changed plan waiting for the care team."""
+        return cls._newest(patient_id, 'pending_review')
+
+    @classmethod
+    def get_draft_plan(cls, patient_id):
+        """A plan the participant is still writing."""
+        return cls._newest(patient_id, 'draft')
+
+    @classmethod
+    def current(cls, patient_id):
+        """(active, pending, draft) in one query, by the same rule."""
+        plans = (cls.query.filter(cls.patient_id == patient_id, cls.status.in_(cls.CURRENT_STATUSES))
+                 .order_by(cls.id.desc()).all())
+        return tuple(next((p for p in plans if p.status == status), None) for status in cls.CURRENT_STATUSES)
 
     def is_complete(self):
         """True if patient sections are filled in."""

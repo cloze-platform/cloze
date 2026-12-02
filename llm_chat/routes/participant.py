@@ -231,11 +231,8 @@ def safety_plan(nav):
     """The participant's safety plan: their parts to add or change, and the
     care team's parts to read. Saving goes through today's
     /api/safety-plan/ endpoints (static/participant/safety-plan.js)."""
-    # One of each status; the oldest wins, as in /api/safety-plan/.
-    plans = {p.status: p for p in SafetyPlan.query.filter(
-        SafetyPlan.patient_id == current_user.id,
-        SafetyPlan.status.in_(("active", "pending_review", "draft"))).order_by(SafetyPlan.id.desc())}
-    active, pending, draft = plans.get("active"), plans.get("pending_review"), plans.get("draft")
+    # The plans that count, by the one rule (SafetyPlan.current).
+    active, pending, draft = SafetyPlan.current(current_user.id)
     state = nav.safety_plan.state
     # What the page shows read-only, and what the form starts from.
     shown = {"approved": active, "change_waiting": active, "waiting": pending}.get(state)
