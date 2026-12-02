@@ -77,6 +77,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ### Fixed
 - **Some times kept only about 7 digits on PostgreSQL,** about 100 seconds today, because they were added as `REAL`: when a conversation ended, when a participant was withdrawn, and an account's lock. They're now `DOUBLE PRECISION`, like every other time. Values stored before keep the precision they had.
+- **One rule for which safety plan counts** (#25). The participant's page, its progress counts, the API and the AI's instructions all use the newest plan of each status. Before, they could pick different plans when a participant had more than one. Approving a plan now retires every earlier approved plan, not just one.
 - **Replies from Claude models failed** in images built since 0.5.0. The pinned Anthropic SDK (2.x) uses an API version that takes no temperature, and Cloze sent one. Cloze now sends no temperature to Anthropic.
 
 ### Removed

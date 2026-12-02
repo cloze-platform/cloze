@@ -60,9 +60,7 @@ def get_my_plan():
 
     active = SafetyPlan.get_active_plan(current_user.id)
     pending = SafetyPlan.get_pending_plan(current_user.id)
-    draft = SafetyPlan.query.filter_by(
-        patient_id=current_user.id, status='draft'
-    ).first()
+    draft = SafetyPlan.get_draft_plan(current_user.id)
 
     result = {
         'active': active.to_dict(for_patient=True) if active else None,
@@ -86,9 +84,7 @@ def update_patient_sections():
         return jsonify({'error': str(e)}), 400
 
     # Find the plan to update: draft first, then create a new pending version from active
-    plan = SafetyPlan.query.filter_by(
-        patient_id=current_user.id, status='draft'
-    ).first()
+    plan = SafetyPlan.get_draft_plan(current_user.id)
 
     if not plan:
         # Check for existing pending
@@ -146,9 +142,7 @@ def add_patient_anti_pattern():
         return jsonify({'error': f'Pattern and reason must be text of up to {MAX_TEXT} characters'}), 400
 
     # Find the editable plan
-    plan = SafetyPlan.query.filter_by(
-        patient_id=current_user.id, status='draft'
-    ).first()
+    plan = SafetyPlan.get_draft_plan(current_user.id)
     if not plan:
         plan = SafetyPlan.get_pending_plan(current_user.id)
     if not plan:
@@ -199,7 +193,7 @@ def get_patient_plan(patient_id):
 
     active = SafetyPlan.get_active_plan(patient_id)
     pending = SafetyPlan.get_pending_plan(patient_id)
-    draft = SafetyPlan.query.filter_by(patient_id=patient_id, status='draft').first()
+    draft = SafetyPlan.get_draft_plan(patient_id)
 
     result = {
         'active': active.to_dict() if active else None,
@@ -296,9 +290,8 @@ def approve_plan(plan_id):
     if plan.status != 'pending_review':
         return jsonify({'error': 'Only pending_review plans can be approved.'}), 400
 
-    # Supersede old active plan
-    old_active = SafetyPlan.get_active_plan(plan.patient_id)
-    if old_active:
+    # Supersede every earlier approved plan, so exactly one stays active.
+    for old_active in SafetyPlan.query.filter_by(patient_id=plan.patient_id, status='active'):
         old_active.status = 'superseded'
 
     plan.status = 'active'
