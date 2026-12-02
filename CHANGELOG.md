@@ -86,6 +86,10 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 - **A model's config can set `temperature` to null** to send none.
 
 ### Fixed
+- **A refused request now says why.** When a page's request was turned down, Cloze answered with an error page the page couldn't read, so it showed only a vague failure.
+  - For example, with Settings left open after signing in as someone else in another tab, an image upload said only "Upload failed", which looked like a problem with the file.
+  - Now every `/api/` error comes back with a plain reason the page shows: refused, signed out, not found, not accepted, too large, or a server error.
+  - A signed-out API call gets a 401 instead of being sent to the sign-in page. Pages still go to the sign-in page as before.
 - **Some times kept only about 7 digits on PostgreSQL,** about 100 seconds today, because they were added as `REAL`: when a conversation ended, when a participant was withdrawn, and an account's lock. They're now `DOUBLE PRECISION`, like every other time. Values stored before keep the precision they had.
 - **One rule for which safety plan counts** (#25). The participant's page, its progress counts, the API and the AI's instructions all use the newest plan of each status. Before, they could pick different plans when a participant had more than one. Approving a plan now retires every earlier approved plan, not just one.
 - **Replies from Claude models failed** in images built since 0.5.0. The pinned Anthropic SDK (2.x) uses an API version that takes no temperature, and Cloze sent one. Cloze now sends no temperature to Anthropic.
