@@ -57,7 +57,10 @@ def test_an_exercise_that_isnt_ready_is_hidden_and_cant_be_started(enrolled, log
 
 
 @pytest.mark.parametrize("v2_on", [False, True])
-def test_a_conversation_under_way_carries_on(enrolled, login_as, ai, request, v2_on):
+@pytest.mark.parametrize("how, sends", [("model not allowed", 200), ("model turned off", 403)])
+def test_a_conversation_under_way_stays_listed(enrolled, login_as, ai, request, v2_on, how, sends):
+    """It stays with the participant and opens. It carries on, unless an admin
+    has switched its model off: that stops it at the next message."""
     if v2_on:
         request.getfixturevalue("v2")
     client = login_as(enrolled.patient)
@@ -66,12 +69,12 @@ def test_a_conversation_under_way_carries_on(enrolled, login_as, ai, request, v2
     conv.consent_provided = True
     db.session.commit()
 
-    break_it(enrolled, "model turned off")
+    break_it(enrolled, how)
     assert listed(enrolled.patient) == ["Meet Sky"]
     again = client.post("/api/windows/start_conversation", json={"template_id": enrolled.template.id})
     assert again.get_json()["conversation_id"] == conv.id
     resp = client.post(f"/api/conversation/{conv.id}/message", json={"message": "hi", "client_message_id": "message-0001"})
-    assert resp.status_code == 200, resp.get_json()
+    assert resp.status_code == sends, resp.get_json()
 
 
 def test_fixing_it_brings_the_exercise_back(enrolled):

@@ -52,6 +52,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 
 ### Changed
+- **Switching a model off stops it in conversations under way too.** When an admin turns a model off, a conversation using it stops at the next message. The participant is told "This exercise's AI is switched off for now. Your study team can tell you more." Before, turning a model off only hid it from exercises not yet started.
 - **The migration gives way to a running app** (#31): short transactions with a lock timeout, indexes built `CONCURRENTLY`, and no report scheduler started by `migrate_schema.py`.
 - **Claude's default `max_tokens` is 8192,** like Gemini's, instead of 1000. Current Claude models always think, and thinking counts toward `max_tokens`, so 1000 could leave a reply cut short or empty. It's a cap, not a length.
 - **The AI is sent the whole conversation,** not only the latest 20 messages, so it no longer loses what was said early in a long chat. This changes what the AI sees in every exercise, including those already under way.

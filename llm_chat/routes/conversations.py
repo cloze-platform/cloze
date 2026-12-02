@@ -357,6 +357,12 @@ def send_message(conversation_id):
     template = db.session.get(ChatTemplate, conversation.template_id) if conversation.template_id else None
     if template is not None and not template.visible:
         return jsonify({'error': 'The study team has removed this exercise.'}), 403
+    # Nor a model an admin has switched off (Model.visible): it stops at the
+    # next message, in conversations under way too, not only for new ones
+    # (services/readiness.py hides exercises not started).
+    if conversation.model is None or not conversation.model.visible:
+        return jsonify({'error': "This exercise's AI is switched off for now. Your study team can tell you more.",
+                        'model_off': True}), 403
 
     # Max turns per conversation enforcement. A saved message being completed
     # already counts.

@@ -453,3 +453,20 @@ def test_cached_tokens_are_recorded(wire, chat):
     row = run(chat, "anthropic").generation
     assert (row.cached_tokens, row.cache_write_tokens) == (100, 5)
     assert json.loads(row.sampling_requested) == {"cache_control": {"type": "ephemeral"}}
+
+
+# ── A model switched off ──
+
+def test_a_model_switched_off_stops_conversations_under_way(study, login_as, ai):
+    conv, client = study["thoughts_conv"], login_as(study["patient"])
+    conv.model.visible = False
+    db.session.commit()
+    resp = send(client, conv, "Still there?", client_id="model-off-0001")
+    assert resp.status_code == 403 and resp.get_json()["model_off"] is True
+    assert "switched off" in resp.get_json()["error"]
+    assert ai.requests == [] and Generation.query.count() == 0
+    assert Message.query.filter_by(conversation_id=conv.id, content="Still there?").count() == 0
+
+    conv.model.visible = True
+    db.session.commit()
+    assert send(client, conv, "Still there?", client_id="model-off-0002").status_code == 200
