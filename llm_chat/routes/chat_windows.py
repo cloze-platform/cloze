@@ -413,17 +413,16 @@ def start_conversation_from_template():
 
     # Create new conversation, with the exercise version it starts with
     # (services/exercise_versions.py).
-    from prompts.composer import SEPARATOR
-    sections = template.get_system_prompt_sections()
+    instructions, version = exercise_versions.opening(template, current_user)
     conversation = Conversation(
         user_id=current_user.id,
         title=template.title,
         model_id=template.model_id,
         system_prompt_id=template.system_prompt_id,
-        system_prompt_content=SEPARATOR.join(section.text for section in sections),
+        system_prompt_content=instructions,
         window_id=window.id,
         template_id=template_id,
-        version_id=exercise_versions.at_start(template, current_user, sections, window.provider_id).id,
+        version_id=version.id,
     )
     db.session.add(conversation)
     db.session.flush()

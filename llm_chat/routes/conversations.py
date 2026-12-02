@@ -469,7 +469,7 @@ def send_message(conversation_id):
         # exercise's (services/exercise_versions.py).
         user_message = Message(conversation_id=conversation_id, role='user', content=message_text,
                                timestamp=time.time(), client_message_id=client_id,
-                               version_id=exercise_versions.checked(data.get('version_id'), template))
+                               version_id=exercise_versions.checked(data.get('version_id'), template, conversation))
         db.session.add(user_message)
         if client_id is not None:
             try:
@@ -624,18 +624,17 @@ def start_over(conversation_id):
         db.session.commit()
         return jsonify({'error': "This exercise isn't ready to start. Study Design says why."}), 409
     end_conversation(conversation, Conversation.RESTARTED)
-    from prompts.composer import SEPARATOR
-    sections = template.get_system_prompt_sections()
+    instructions, version = exercise_versions.opening(template, current_user)
     fresh = Conversation(
         user_id=current_user.id,
         title=template.title,
         model_id=template.model_id,
         system_prompt_id=template.system_prompt_id,
-        system_prompt_content=SEPARATOR.join(section.text for section in sections),
+        system_prompt_content=instructions,
         window_id=window.id,
         template_id=template.id,
         consent_provided=bool(conversation.consent_provided),
-        version_id=exercise_versions.at_start(template, current_user, sections, window.provider_id).id,
+        version_id=version.id,
     )
     db.session.add(fresh)
     db.session.flush()
