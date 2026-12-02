@@ -26,10 +26,21 @@ GEMINI_SAFETY_OFF = [{"category": c, "threshold": "OFF"} for c in (
 GEMINI_REFUSALS = ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION")
 
 
+NOTICE_TAG = "turn_limit_notice"
+
+
 def in_user_turn(notice):
     """A notice placed in the participant's turn (where the provider has no
     system message after the history), marked as Cloze's, not theirs."""
-    return f"<turn_limit_notice>\n(From Cloze, not from the participant.)\n{notice}\n</turn_limit_notice>"
+    return f"<{NOTICE_TAG}>\n(From Cloze, not from the participant.)\n{notice}\n</{NOTICE_TAG}>"
+
+
+def participant_text(text):
+    """A participant's words as sent where a notice can share their turn: the
+    notice's tag, if they typed it, is changed so it can't pass for Cloze's."""
+    if NOTICE_TAG not in text:
+        return text
+    return text.replace(f"<{NOTICE_TAG}", f"\u2039{NOTICE_TAG}").replace(f"</{NOTICE_TAG}", f"\u2039/{NOTICE_TAG}")
 
 
 @dataclass
@@ -88,7 +99,20 @@ def provider_error_message(exchange):
             message = error
     if message is None and exchange.response_text:
         message = exchange.response_text
-    return message[:2000] if message else None
+    return capture.mask_secrets(message[:2000]) if message else None
+
+
+class Adapter:
+    """What every adapter has, and the defaults a model's config can change
+    (max_tokens, timeout, context_tokens)."""
+    sends_temperature = True
+    max_tokens = 1000          # before 0.9.0 too
+    # Under the load balancer's 120 s idle timeout (infra/terraform alb.tf),
+    # so a reply that comes reaches the page.
+    timeout = 100
+    # How much a model can be sent, in tokens. Current cloud models take at
+    # least 128k.
+    context_tokens = 128_000
 
 
 class ChatCompletions:
@@ -135,7 +159,7 @@ class ChatCompletions:
         )
 
 
-class OpenAIAdapter:
+class OpenAIAdapter(Adapter):
     provider = "openai"
     REQUEST_FORMAT = "openai.chat.completions.v1"
     surface = "openai.chat.completions"
@@ -168,19 +192,23 @@ class OpenAIAdapter:
     sdk = staticmethod(lambda: _sdk("openai"))
 
 
-class AnthropicAdapter:
+class AnthropicAdapter(Adapter):
     """No temperature: the pinned SDK (anthropic 2.x) sends API version
     2026-10-21, which rejects temperature, top_p and top_k on every model, and
-    its create() no longer takes them."""
+    its create() no longer takes them. max_tokens is 8192: current Claude
+    models always think, thinking counts toward max_tokens, and 1000 could
+    leave a reply cut short or empty. It's a cap, not a length."""
     provider = "anthropic"
     REQUEST_FORMAT = "anthropic.messages.v1"
     surface = "anthropic.messages"
     base_url = "https://api.anthropic.com/v1"
     sends_temperature = False
+    max_tokens = 8192
 
     @staticmethod
     def build(model_id, settings, system, messages, notice=None):
-        turns = [{"role": m["role"], "content": m["content"]} for m in messages]
+        turns = [{"role": m["role"], "content": participant_text(m["content"]) if m["role"] == "user" else m["content"]}
+                 for m in messages]
         if notice and turns and turns[-1]["role"] == "user":
             # In the participant's turn, as its own block: a system message
             # after the history works only on some Claude models.
@@ -244,11 +272,12 @@ class AnthropicAdapter:
     sdk = staticmethod(lambda: _sdk("anthropic"))
 
 
-class GeminiAdapter:
+class GeminiAdapter(Adapter):
     """Gemini's generateContent over plain REST, as MindBench calls it for
     research: one POST, no SDK reshaping the request or dropping fields of
     the response."""
     provider = "google"
+    max_tokens = 8192          # Gemini's default before 0.9.0
     REQUEST_FORMAT = "gemini.generateContent.rest.v1"
     surface = "gemini.generateContent.rest"
     base_url = GEMINI_BASE_URL
@@ -257,7 +286,8 @@ class GeminiAdapter:
     def build(model_id, settings, system, messages, notice=None):
         # Gemini caches the start of a request by itself (implicit caching).
         body = {"contents": [{"role": "model" if m["role"] == "assistant" else "user",
-                              "parts": [{"text": m["content"]}]} for m in messages]}
+                              "parts": [{"text": m["content"] if m["role"] == "assistant"
+                                         else participant_text(m["content"])}]} for m in messages]}
         if notice and body["contents"] and body["contents"][-1]["role"] == "user":
             body["contents"][-1]["parts"].append({"text": in_user_turn(notice)})
         if system:
@@ -318,9 +348,11 @@ class GeminiAdapter:
     sdk = staticmethod(lambda: _sdk("httpx"))
 
 
-class OllamaAdapter:
+class OllamaAdapter(Adapter):
     """A local model on Ollama's OpenAI-compatible endpoint."""
     provider = "local"
+    timeout = 250              # inference on a CPU is slow
+    context_tokens = 8192      # a local model often takes far less than a cloud one
     REQUEST_FORMAT = "ollama.chat.completions.v1"
     surface = "ollama.chat.completions"
     base_url = None   # the model row's api_endpoint
@@ -357,14 +389,3 @@ class OllamaAdapter:
 
 BY_PROVIDER = {a.provider: a for a in (OpenAIAdapter, AnthropicAdapter, GeminiAdapter, OllamaAdapter)}
 BY_FORMAT = {a.REQUEST_FORMAT: a for a in (OpenAIAdapter, AnthropicAdapter, GeminiAdapter, OllamaAdapter)}
-# Defaults before 0.9.0, kept: Gemini's max_tokens was 8192, the others 1000.
-# Claude's is 8192 too: current Claude models always think, thinking counts
-# toward max_tokens, and 1000 could leave a reply cut short or empty. It's a
-# cap, not a length: the instructions set how long a reply is.
-DEFAULT_MAX_TOKENS = {"google": 8192, "anthropic": 8192}
-DEFAULT_TIMEOUT = {"local": 250}
-# How much a model can be sent, in tokens, unless its config says
-# (context_tokens). Current cloud models take at least 128k; a local model
-# often far less.
-DEFAULT_CONTEXT_TOKENS = {"local": 8192}
-CONTEXT_TOKENS = 128_000

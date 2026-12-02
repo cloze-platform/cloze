@@ -28,7 +28,8 @@ class GeminiKey:
 
 
 class LLMInterface:
-    """Unified interface for different LLM providers"""
+    """The provider clients, set up once from the app's config; calls go
+    through services/generation."""
     _provider_clients: Dict[str, object] = {}
 
     @classmethod

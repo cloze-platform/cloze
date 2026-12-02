@@ -23,11 +23,10 @@ httpx = capture.http_lib
 
 MAX_ATTEMPTS = 3
 BACKOFF_SECONDS = (1, 3)
+# No new attempt after this long: a reply has to reach the page within the
+# load balancer's 120 s, and a slow failure already used most of it.
+RETRY_WITHIN_SECONDS = 20
 DEFAULT_TEMPERATURE = 0.7
-DEFAULT_MAX_TOKENS = 1000
-# Under the load balancer's 120 s idle timeout (infra/terraform alb.tf), so a
-# reply that comes reaches the page. A model row's config can set its own.
-DEFAULT_TIMEOUT = 100
 
 
 @dataclass
@@ -36,7 +35,7 @@ class Result:
     text: Optional[str]             # the reply, when there is one to show
     seconds: float                  # every attempt, waits included
     generation: Generation          # the last attempt's row
-    retryable: bool                 # whether trying again could help
+    retryable: bool                 # whether the participant gets Try again (all but a refusal)
     http_status: Optional[int] = None
 
     @property
@@ -45,22 +44,18 @@ class Result:
 
 
 def settings_for(model, config_override=None, conversation_id=None):
-    """(settings sent, timeout, context tokens) from the model row's config.
-    A temperature set to null in the config isn't sent; nor is one to a
-    provider whose adapter never sends it (Anthropic)."""
+    """(settings sent, timeout, context tokens) from the model row's config,
+    else the adapter's defaults. A temperature set to null in the config isn't
+    sent; nor is one to a provider whose adapter never sends it (Anthropic)."""
     config = json.loads(model.config or "{}")
     if config_override:
         config.update(config_override)
+    adapter = adapters.BY_PROVIDER.get(model.provider, adapters.Adapter)
     temperature = config["temperature"] if "temperature" in config else DEFAULT_TEMPERATURE
-    adapter = adapters.BY_PROVIDER.get(model.provider)
-    if adapter is not None and not getattr(adapter, "sends_temperature", True):
+    if not adapter.sends_temperature:
         temperature = None
-    max_tokens = config.get("max_tokens") or adapters.DEFAULT_MAX_TOKENS.get(model.provider, DEFAULT_MAX_TOKENS)
-    timeout = config.get("timeout") or adapters.DEFAULT_TIMEOUT.get(model.provider, DEFAULT_TIMEOUT)
-    context = config.get("context_tokens") or adapters.DEFAULT_CONTEXT_TOKENS.get(model.provider,
-                                                                                 adapters.CONTEXT_TOKENS)
-    return ({"temperature": temperature, "max_tokens": max_tokens, "cache_key": record.cache_key(conversation_id)},
-            timeout, context)
+    return (record.request_settings(temperature, config.get("max_tokens") or adapter.max_tokens, conversation_id),
+            config.get("timeout") or adapter.timeout, config.get("context_tokens") or adapter.context_tokens)
 
 
 def _wait(seconds):
@@ -91,8 +86,6 @@ def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id
     (in order, the last being the one to answer), then any notice (the
     turn-limit notice). The oldest messages are left out when they don't fit
     the model's context. Returns a Result."""
-    from ..llm_interface import LLMInterface
-
     adapter = adapters.BY_PROVIDER.get(model.provider)
     settings, timeout, context = settings_for(model, config_override, conversation_id)
     room = (context - settings["max_tokens"] - record.estimate_tokens(system_prompt)
@@ -104,21 +97,45 @@ def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id
     meta = {"context_tokens": context}
     if left_out:
         meta["history_left_out"] = left_out
-    shared = {
-        "purpose": purpose, "data_tier": "restricted", "conversation_id": conversation_id, "user_id": user_id,
-        "prompt_message_id": prompt_message_id,
-        "dimensions": json.dumps(dimensions, sort_keys=True) if dimensions else None,
+    shared = _shared(model, adapter, settings, body, purpose, messages, conversation_id=conversation_id,
+                     user_id=user_id, prompt_message_id=prompt_message_id, dimensions=dimensions,
+                     history_message_ids=json.dumps(history), system_prompt_sha256=record.store_body(system_prompt),
+                     notice_sha256=record.store_body(notice))
+    return _call(model, adapter, body, timeout, shared, meta, purpose, prompt_message_id)
+
+
+def generate_prompt(model, prompt, *, purpose="analyst", config_override=None):
+    """A call whose request isn't a conversation's messages: one turn of text,
+    such as a report's summary. Recorded like every call; its request is kept
+    whole, since no message ids describe it. Returns a Result."""
+    adapter = adapters.BY_PROVIDER.get(model.provider)
+    settings, timeout, _ = settings_for(model, config_override)
+    messages = [{"role": "user", "content": prompt}]
+    body = adapter.build(model.model_identifier, settings, None, messages) if adapter else None
+    shared = _shared(model, adapter, settings, body, purpose, messages)
+    return _call(model, adapter, body, timeout, shared, {}, purpose, None)
+
+
+def _shared(model, adapter, settings, body, purpose, messages, **fields):
+    """The fields every attempt of one call has."""
+    dimensions = fields.pop("dimensions", None)
+    return {
+        "purpose": purpose, "dimensions": json.dumps(dimensions, sort_keys=True) if dimensions else None,
+        # The condition as one string, as MindBench groups rows (cell_key).
+        "cell_key": ";".join(f"{k}={v}" for k, v in sorted(dimensions.items())) if dimensions else None,
         "model_id": model.id, "model_label": model.name, "provider_slug": model.provider,
         "requested_api_model_id": model.model_identifier,
         "temperature": settings["temperature"], "max_tokens": settings["max_tokens"],
         "sampling_requested": json.dumps(adapter.extras(body), sort_keys=True) if adapter else None,
         "request_format": adapter.REQUEST_FORMAT if adapter else None,
-        "history_message_ids": json.dumps(history),
-        "system_prompt_sha256": record.store_body(system_prompt),
-        "notice_sha256": record.store_body(notice),
         "prompt_sha256": capture.sha256(messages[-1]["content"]) if messages and messages[-1]["role"] == "user" else None,
-        "time_precision": "call",
+        **fields,
     }
+
+
+def _call(model, adapter, body, timeout, shared, meta, purpose, prompt_message_id):
+    """The attempts of one call, each a row; a Result for the last."""
+    from ..llm_interface import LLMInterface
 
     previous = None
     if prompt_message_id is not None:
@@ -129,11 +146,17 @@ def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id
         previous.is_selected = False
         attempt, retry_of, reason = previous.attempt + 1, previous, "try_again"
 
+    # The texts stored so far (instructions, notice) are committed before the
+    # call: they're shared by content, and an uncommitted insert would make
+    # another participant's request for the same text wait for this call.
+    db.session.commit()
     began = time.time()
     client = LLMInterface._provider_clients.get(model.provider) if adapter else None
     for n in range(MAX_ATTEMPTS):
         row, reading = _attempt(adapter, client, model, body, timeout, shared, meta, attempt, retry_of, reason)
-        if n == MAX_ATTEMPTS - 1 or not _auto_retry(row.status, row.http_status, row.error_type):
+        db.session.commit()   # each attempt is kept, whatever happens next
+        if (n == MAX_ATTEMPTS - 1 or not _auto_retry(row.status, row.http_status, row.error_type)
+                or time.time() - began + BACKOFF_SECONDS[n] > RETRY_WITHIN_SECONDS):
             break
         row.is_selected = False
         _wait(BACKOFF_SECONDS[n])
@@ -175,7 +198,8 @@ def _attempt(adapter, client, model, body, timeout, shared, base_meta, attempt, 
     if exchange.request_body is not None:
         sent = json.loads(exchange.request_body)
         row.request_sha256 = capture.sha256(capture.canonical(sent))
-        rebuilds = row.request_sha256 == capture.sha256(capture.canonical(body))
+        rebuilds = row.history_message_ids is not None and (
+            row.request_sha256 == capture.sha256(capture.canonical(body)))
         meta["request_rebuilds"] = rebuilds
         if not rebuilds:   # keep what went out, whole
             row.raw_request_sha256 = record.store_body(capture.canonical(sent).decode("utf-8"))
@@ -220,7 +244,8 @@ def _attempt(adapter, client, model, body, timeout, shared, base_meta, attempt, 
 
     envelope = exchange.envelope()
     if envelope is not None:
-        row.raw_response_sha256 = record.store_body(json.dumps(envelope, ensure_ascii=False, sort_keys=True))
+        row.raw_response_sha256 = record.store_body(
+            capture.mask_secrets(json.dumps(envelope, ensure_ascii=False, sort_keys=True)))
     row.call_meta = json.dumps(meta, sort_keys=True)
     db.session.add(row)
     db.session.flush()
