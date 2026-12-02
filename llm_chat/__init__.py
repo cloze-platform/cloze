@@ -119,20 +119,51 @@ def create_app():
     app.register_blueprint(guides_bp)
     app.register_blueprint(study_bp)
 
-    # Error pages
-    from flask import render_template as _rt
+    # Error pages. A page's fetch() can't read an error page, so an /api/
+    # request gets the reason as JSON ({"error": ...}) instead: a page then
+    # says what happened, not just that something failed.
+    from flask import jsonify as _json, redirect as _redirect, render_template as _rt, request as _request
+    from flask_login import login_url as _login_url
+
+    API_ERRORS = {
+        401: "You're signed out. Sign in again, then try once more.",
+        403: ("Your account can't do this. If you signed in as someone else in another tab, "
+              "sign in again here and reload the page."),
+        404: "That wasn't found.",
+        405: "That isn't something this address does.",
+        413: "That's too large to send.",
+        415: "This wasn't sent the way Cloze expects. Reload the page and try again.",
+        500: "Something went wrong on Cloze's side. Try again in a moment.",
+    }
+
+    def _api_error(status):
+        return _json({"error": API_ERRORS[status]}), status
+
+    def _is_api():
+        return _request.path.startswith('/api/')
 
     @app.errorhandler(403)
     def forbidden(e):
-        return _rt('403.html'), 403
+        return _api_error(403) if _is_api() else (_rt('403.html'), 403)
 
     @app.errorhandler(404)
     def not_found(e):
-        return _rt('404.html'), 404
+        return _api_error(404) if _is_api() else (_rt('404.html'), 404)
 
     @app.errorhandler(500)
     def server_error(e):
-        return _rt('500.html'), 500
+        return _api_error(500) if _is_api() else (_rt('500.html'), 500)
+
+    for status in (401, 405, 413, 415):
+        app.register_error_handler(status, lambda e, status=status: _api_error(status) if _is_api() else e)
+
+    # Signed out: an /api/ request gets a 401 it can read; a page goes to the
+    # sign-in page, coming back afterwards (Flask-Login's own behaviour).
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        if _is_api():
+            return _api_error(401)
+        return _redirect(_login_url(login_manager.login_view, next_url=_request.url))
 
     # Instance colours as CSS variables (templates/_theme_vars.html), plus the
     # participant pages' tokens built from them (templates/participant/_tokens.html).

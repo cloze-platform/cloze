@@ -742,15 +742,15 @@
     try {
       // The header marks this as our own page's request (see csrf_protect).
       var resp = await fetch('/api/provider/media', { method: 'POST', headers: { 'X-Requested-With': 'fetch' }, body: form });
-      var result = resp.status === 413 ? { error: 'That image is over 10 MB.' } : await resp.json();
-      if (!resp.ok) return flashStatus(statusEl, result.error || 'Upload failed', false);
+      var result = resp.status === 413 ? { error: 'That image is over 10 MB.' } : await resp.json().catch(function() { return {}; });
+      if (!resp.ok) return flashStatus(statusEl, result.error || ('The upload failed (' + resp.status + '). Reload the page and try again.'), false);
       fileInput.value = '';
       document.getElementById('mediaLabel').value = '';
       document.getElementById('mediaAlt').value = '';
       flashStatus(statusEl, 'Uploaded', true);
       await loadMedia();
     } catch (e) {
-      flashStatus(statusEl, 'Upload failed', false);
+      flashStatus(statusEl, "The upload didn't reach Cloze. Check your connection and try again.", false);
     } finally {
       btn.disabled = false;
     }
