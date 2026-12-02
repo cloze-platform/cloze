@@ -1502,15 +1502,10 @@ def _create_window_from_phase(flow, phase, patient_id, start, end, title_suffix=
     db.session.flush()
 
     for chat in phase.chats:
-        _add_template_to_window(window, chat)
+        exercise_copies.add(window, chat)
     return window
 
 
-def _add_template_to_window(window, chat):
-    """Materialise a FlowChat as a ChatTemplate inside an existing window."""
-    template = ChatTemplate(window_id=window.id, flow_chat_id=chat.id, **exercise_copies.values(chat))
-    db.session.add(template)
-    return template
 
 
 def _unlink_templates(flow_chat_ids):
@@ -1562,7 +1557,7 @@ def _backfill_chat_to_enrollments(flow, phase, chat):
                                       end=start + (365 * DAY_SECONDS),
                                       phase_label=None)
         else:
-            _add_template_to_window(window, chat)
+            exercise_copies.add(window, chat)
         touched += 1
 
     return touched

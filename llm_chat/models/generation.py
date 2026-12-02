@@ -22,12 +22,13 @@ from ..extensions import db
 class Generation(db.Model):
     __tablename__ = 'generations'
 
-    PURPOSES = ('target', 'classifier', 'moderation')
+    # target: the participant-facing model; analyst: a call about the data
+    # (a report's summary). classifier and moderation are for the output
+    # classifier and input moderation.
+    PURPOSES = ('target', 'analyst', 'classifier', 'moderation')
     STATUSES = ('success', 'refusal', 'error', 'timeout', 'empty', 'truncated')
 
     id = db.Column(db.Integer, primary_key=True)
-    # target: the participant-facing model. classifier and moderation are
-    # kept for the output classifier and input moderation.
     purpose = db.Column(db.String(16), nullable=False, default='target')
     status = db.Column(db.String(16), nullable=False)
     data_tier = db.Column(db.String(16), nullable=False, default='restricted')
@@ -47,8 +48,9 @@ class Generation(db.Model):
     attempt = db.Column(db.Integer, nullable=False, default=1)
     retry_of_id = db.Column(db.Integer, db.ForeignKey('generations.id', ondelete='SET NULL'), nullable=True)
     is_selected = db.Column(db.Boolean, nullable=False, default=True)
-    # The study condition, as ids only (JSON): study, group, exercise, and
-    # later the exercise version.
+    # The study condition, as ids only: a JSON object (study, flow, group,
+    # window, exercise, exercise copy, the version the conversation started
+    # with), and the same as one string ("exercise=7;group=3;...").
     cell_key = db.Column(db.String(200), nullable=True)
     dimensions = db.Column(db.Text, nullable=True)
 
@@ -74,7 +76,7 @@ class Generation(db.Model):
     service_tier_served = db.Column(db.String(32), nullable=True)
 
     # The compact request record (section 2a): the request is rebuilt from
-    # these by the adapter's build_request, and request_sha256 checks it.
+    # these by the adapter's build(), and request_sha256 checks it.
     request_format = db.Column(db.String(64), nullable=True)
     request_sha256 = db.Column(db.String(64), nullable=True)
     system_prompt_sha256 = db.Column(db.String(64), nullable=True)

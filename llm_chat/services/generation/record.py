@@ -15,15 +15,20 @@ class RebuildMismatch(Exception):
     as the original."""
 
 
-def store_body(text, data_tier="restricted"):
+def insert_once(model, values, key="sha256"):
+    """Insert a content-addressed row unless one with its key is there
+    (several requests can store the same text at once)."""
+    insert = pg_insert if db.session.get_bind().dialect.name == "postgresql" else sqlite_insert
+    db.session.execute(insert(model).values(**values).on_conflict_do_nothing(index_elements=[key]))
+
+
+def store_body(text):
     """Keep text once, by its sha256; returns the sha256. None for no text."""
     if text is None:
         return None
     sha = capture.sha256(text)
-    values = {"sha256": sha, "text": text, "byte_length": len(text.encode("utf-8")), "data_tier": data_tier}
-    dialect = db.session.get_bind().dialect.name
-    insert = pg_insert if dialect == "postgresql" else sqlite_insert
-    db.session.execute(insert(GenerationBody).values(**values).on_conflict_do_nothing(index_elements=["sha256"]))
+    insert_once(GenerationBody, {"sha256": sha, "text": text, "byte_length": len(text.encode("utf-8")),
+                                 "data_tier": "restricted"})
     return sha
 
 
@@ -60,7 +65,11 @@ def describe_history(conversation_id, ids):
     edits or deletes messages), else the ids."""
     ids = list(ids)
     if ids and conversation_id is not None:
-        if [m.id for m in _in_order(conversation_id, min(ids), max(ids))] == ids:
+        in_range = (db.session.query(Message.id)
+                    .filter(Message.conversation_id == conversation_id,
+                            Message.id >= min(ids), Message.id <= max(ids))
+                    .order_by(Message.timestamp, Message.id))
+        if [i for (i,) in in_range] == ids:
             return {"conversation_id": conversation_id, "from_id": ids[0], "to_id": ids[-1]}
     return {"ids": ids}
 
@@ -108,9 +117,14 @@ def entries(messages):
     return [{"role": m.role, "content": m.content} for m in messages]
 
 
+def request_settings(temperature, max_tokens, conversation_id):
+    """The settings a request is built with: the same at send time
+    (call.settings_for) and when it's rebuilt (settings_of)."""
+    return {"temperature": temperature, "max_tokens": max_tokens, "cache_key": cache_key(conversation_id)}
+
+
 def settings_of(generation):
-    return {"temperature": generation.temperature, "max_tokens": generation.max_tokens,
-            "cache_key": cache_key(generation.conversation_id)}
+    return request_settings(generation.temperature, generation.max_tokens, generation.conversation_id)
 
 
 def rebuild(generation):

@@ -10,7 +10,7 @@ from typing import Dict, Any, Optional
 
 from report.base import ReportComponent
 from llm_chat.models import Model
-from llm_chat.services.llm_interface import LLMInterface
+from llm_chat.services.generation.call import generate_prompt
 
 
 class AISummaryComponent(ReportComponent):
@@ -46,12 +46,13 @@ class AISummaryComponent(ReportComponent):
             conversation_text = self._prepare_conversation_text()
             prompt = self._build_prompt(conversation_text)
 
-            # Use LLMInterface to call the model with extended timeout for reports
-            messages = [{"role": "user", "content": prompt}]
-            config_override = {"timeout": 180}  # 3 minutes for report generation
-            response_text, _ = LLMInterface.call_llm(model, messages, config_override=config_override)
-
-            return self._parse_ai_response(response_text, model.name)
+            # Recorded like every model call (services/generation), with a
+            # longer timeout: reports are made in the background.
+            result = generate_prompt(model, prompt, config_override={"timeout": 180})  # 3 minutes
+            if not result.ok:
+                raise RuntimeError("The model timed out." if result.status == "timeout" else
+                                   (result.generation.error_message or f"The model didn't reply ({result.status})."))
+            return self._parse_ai_response(result.text, model.name)
 
         except Exception as e:
             error_msg = str(e)

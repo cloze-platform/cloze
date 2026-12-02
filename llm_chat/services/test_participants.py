@@ -9,7 +9,7 @@ apart:
 - It always has the whole study as it's saved now. sync() runs each time it
   loads a page: it's enrolled in every flow, every group has a window that's
   open now (whatever the group's days; a repeating group once), and each
-  exercise's copy matches Study Design. Real participants keep the copies
+  exercise's copy matches Study Design, started or not. Real participants keep the copies
   made when they enrolled.
 - It's kept out of the study's data: the participant list, the counts of who a
   change reaches, the admin's total, and scheduled reports.
@@ -23,12 +23,12 @@ from ..extensions import db
 from ..models import ChatTemplate, ChatWindow, ProviderPatient, User
 from ..models.study_flow import FlowEnrollment, StudyFlow
 from ..utils.settings_resolution import get_provider_id_for_patient
+from . import exercise_copies
 
 DAY = 24 * 60 * 60
 OPEN_FOR = 365 * DAY        # a test participant's windows, from when they're made or reopened
 REOPEN_WITHIN = 30 * DAY    # a window closing sooner than this is pushed out again
 
-from .exercise_copies import COPIED   # what a participant's copy of an exercise holds
 
 
 def is_test(user):
@@ -140,7 +140,6 @@ def _open_now(window, now):
 def _match_exercises(window, phase):
     """The window's exercises: one copy of each of the group's chats, with the
     chat's current settings. Copies of chats no longer in the group are hidden."""
-    from ..routes.provider import _add_template_to_window
     changed = False
     templates = ChatTemplate.query.filter_by(window_id=window.id, visible=True).order_by(ChatTemplate.id).all()
     by_chat = {}
@@ -151,15 +150,12 @@ def _match_exercises(window, phase):
     for chat in phase.chats:
         template = by_chat.get(chat.id)
         if template is None:
-            _add_template_to_window(window, chat)
+            exercise_copies.add(window, chat)
             changed = True
             continue
         kept.add(template.id)
-        for field in COPIED:
-            value = getattr(chat, field)
-            if getattr(template, field) != value:
-                setattr(template, field, value)
-                changed = True
+        # Started or not: a test participant always has the study as it's saved.
+        changed |= exercise_copies.update(template, chat)
     for template in templates:
         if template.id not in kept:
             template.visible = False

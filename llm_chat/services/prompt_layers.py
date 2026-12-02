@@ -4,9 +4,10 @@ instructions), the exercise's saved prompt and its own text, and the
 participant's approved safety plan, and the exercise's guide when the team
 lets the AI read it.
 
-Both the stored prompt (ChatTemplate.get_system_prompt_content, when a
-conversation starts) and the researcher's preview use this, so the preview
-shows exactly what a conversation would get.
+Both the stored prompt (ChatTemplate.get_system_prompt_sections, when a
+conversation starts: services/exercise_versions.opening) and the
+researcher's preview use this, so the preview shows exactly what a
+conversation would get.
 """
 from ..models import ProviderFeatureFlags, SafetyPlan
 

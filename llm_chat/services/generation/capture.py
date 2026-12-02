@@ -14,6 +14,7 @@ import contextlib
 import contextvars
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Optional
@@ -62,8 +63,21 @@ class Exchange:
 
 
 def _sensitive(name):
+    """Headers never kept: credentials, cookies, and which account made the call."""
     n = name.lower()
-    return n in ("cookie", "set-cookie", "set-cookie2", "authorization", "proxy-authorization") or n.endswith("api-key")
+    return (n in ("cookie", "set-cookie", "set-cookie2", "authorization", "proxy-authorization",
+                  "openai-organization", "openai-project", "anthropic-organization-id")
+            or n.endswith("api-key"))
+
+
+# Key-shaped strings a provider can echo back in an error ("Incorrect API key
+# provided: sk-proj-****abcd"): OpenAI and Anthropic keys, Google API keys.
+_SECRETS = re.compile(r"\b(?:sk-[A-Za-z0-9_*\-]{4,}|AIza[0-9A-Za-z_\-]{10,})")
+
+
+def mask_secrets(text):
+    """text with anything shaped like an API key replaced."""
+    return _SECRETS.sub("[key removed]", text) if text else text
 
 
 def safe_headers(headers):

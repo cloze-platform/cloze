@@ -270,10 +270,35 @@ def _format_safety_plan(safety_plan: dict) -> str:
     return '\n\n'.join(parts)
 
 
+# The safety plan section always opens with this heading (the guidance comes
+# first), so it can be found in a composed prompt (without_safety_plan).
+PLAN_OPENING = "## How to Use This Safety Plan"
+
+
+def without_safety_plan(text):
+    """(text with the participant's safety plan section replaced by a
+    placeholder carrying its sha256, whether one was replaced). The section
+    runs from its opening heading to the participant's support guide, which
+    is the only section after it, or to the end."""
+    import hashlib
+    if not text or PLAN_OPENING not in text:
+        return text, False
+    start = text.index(PLAN_OPENING)
+    end = text.find(GUIDE_HEADING, start)
+    end = len(text) if end == -1 else end
+    # Keep the separator before the guide where there is one.
+    while end > start and text[end - 1] in "\n-" and end < len(text):
+        end -= 1
+    removed = text[start:end]
+    sha = hashlib.sha256(removed.encode("utf-8")).hexdigest()
+    return (text[:start] + f"[The participant's safety plan, left out of this export. sha256: {sha}]"
+            + text[end:]), True
+
+
 def _build_integration_guidance() -> str:
     """Instructions for how to use the safety plan in conversation."""
     return (
-        "## How to Use This Safety Plan\n\n"
+        f"{PLAN_OPENING}\n\n"
         "You have access to a personalized safety plan built with this person "
         "and their provider. This plan should INFORM your approach, not be recited.\n\n"
         "CRITICAL RULES:\n"

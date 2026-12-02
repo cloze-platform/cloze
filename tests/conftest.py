@@ -97,6 +97,19 @@ def _no_real_model_calls():
     capture.reset()
 
 
+def start_exercise(login_as, design, patient):
+    """The participant starts the design's exercise and agrees to the safety
+    information: (their client, the Conversation)."""
+    from llm_chat.models import ChatTemplate, Conversation
+    template = (ChatTemplate.query.join(ChatTemplate.window).filter_by(patient_id=patient.id)
+                .filter(ChatTemplate.flow_chat_id == design.chat.id).one())
+    client = login_as(patient)
+    conv_id = client.post("/api/windows/start_conversation", json={"template_id": template.id}).get_json()[
+        "conversation_id"]
+    client.post(f"/api/conversation/{conv_id}/consent", json={})
+    return client, _db.session.get(Conversation, conv_id)
+
+
 @pytest.fixture
 def ai(monkeypatch):
     """The model, answered at the HTTP layer, so every call goes through

@@ -105,8 +105,13 @@ def exercise(conversation_id, nav):
     ex = nav.exercise_for_conversation(conversation_id)
     if ex is None:
         abort(404)
+    # What this page shows, recorded before the messages are loaded: saving a
+    # new version (rare) commits, which would make every loaded message reload.
+    version = (exercise_versions.for_page(ex.template, current_user, ex.conversation, nav.provider_id,
+                                          writing_indicator(nav))
+               if exercise_state(nav, ex) == "open" else None)
     messages = ex.conversation.messages.order_by(Message.timestamp).all()
-    return _render_exercise(nav, ex, messages)
+    return _render_exercise(nav, ex, messages, version)
 
 
 @participant_bp.route("/exercise/template/<int:template_id>")
@@ -144,7 +149,15 @@ def exercise_state(nav, ex):
     return "open"
 
 
-def _render_exercise(nav, ex, messages):
+def writing_indicator(nav):
+    """The study's animation while a reply is written (static/participant/writing.js)."""
+    writing = nav.settings.get("writing_indicator")
+    return writing if writing in WRITING_INDICATORS else WRITING_INDICATORS[0]
+
+
+def _render_exercise(nav, ex, messages, version=None):
+    """version: the ExerciseVersion the page shows, when the participant can
+    reply; the page sends it with each message."""
     state = exercise_state(nav, ex)
     later = ex.group.exercises[ex.group.exercises.index(ex) + 1:]
     next_ex = next((e for e in later if e.state != participant_nav.FINISHED and not nav.locked(e)), None)
@@ -156,14 +169,8 @@ def _render_exercise(nav, ex, messages):
              for m in messages if m.role == "assistant"} if cast else {}
     # While a reply is written: the study's chosen animation, beside the main
     # speaker's picture when the chat has one (static/participant/writing.js).
-    writing = nav.settings.get("writing_indicator")
-    writing = writing if writing in WRITING_INDICATORS else WRITING_INDICATORS[0]
+    writing = writing_indicator(nav)
     guide, open_guide, _ = guide_for_template(ex.template, current_user, provider_id)
-    # What this page shows, recorded; the page sends it with each message.
-    version = None
-    if ex.conversation is not None:
-        version = exercise_versions.for_page(ex.template, current_user, ex.conversation, provider_id)
-        db.session.commit()   # a new version is kept, though this is a GET
     help_box = (need_help_content.for_chat(ex.template, current_user, guide is not None, provider_id)
                 if state == "open" else None)
     return render_page(
@@ -175,7 +182,7 @@ def _render_exercise(nav, ex, messages):
         # never over "Before you start", whose safety information comes first.
         open_guide=open_guide and state == "open",
         need_help=help_box,
-        greeting=greeting_for(ex.id, current_user) if not messages else None,
+        greeting=greeting_for(ex.id, current_user, provider_id) if not messages else None,
         safety=safety_info(nav.provider_id) if state == "agree" else None, default_agreement=DEFAULT_AGREEMENT,
         # The panel's Notebook: this exercise's page only.
         notebook=(([(s, ex.title) for s, _ in participant_nav.notebook_entries(
