@@ -1,5 +1,7 @@
 // The study's participants: who's in it, the groups each one has, adding
-// them to the study and withdrawing them. (Arms come later.)
+// them to the study and withdrawing them, leaving an account out of the
+// study's data, and the exports (the study's, and one participant's
+// conversations). (Arms come later.)
 import { api, count, get, h, help, modal, toast } from './ui.js';
 
 const STATUS = { active: 'open', scheduled: 'opens later', generating_report: 'closed', report_ready: 'closed' };

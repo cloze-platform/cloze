@@ -13,7 +13,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
    - **It gives way to a running app.** Each change runs on its own with a 5-second lock timeout, and is tried again when the app holds the lock. Indexes are built `CONCURRENTLY`. If it stops because it couldn't get a lock, run it again: the changes before that point are kept.
 
 ### Added
-- **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). A row holds:
+- **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). That includes a report's AI summary (purpose `analyst`). A row holds:
   - the model's name and identifier as sent, and the model the provider says served it;
   - the settings sent;
   - the outcome (success, refusal, error, timeout, empty or cut off), with the provider's own finish reason and any refusal category;
@@ -21,6 +21,8 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - the provider's ids, the HTTP status, and when it started and finished.
 
   Each participant reply is linked to the row it came from, with the study, group and exercise as ids.
+
+  No credential is kept: no keys, auth headers or cookies, and no header naming the provider account. Key-shaped text in a provider's error message is masked.
 - **The request is recorded compactly.** The instructions as sent and the reply are stored once each in `generation_bodies`, as is the raw response, with status and headers. The history is recorded by message ids, and a fingerprint of the request body.
   - The request can be rebuilt from these, checked against the fingerprint.
   - Every call checks that the rebuild would match what went out. If it ever doesn't, the request is stored whole.
@@ -35,7 +37,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - the writing animation;
   - the instructions' fingerprint.
   - **A conversation records the version it started with** (`conversations.version_id`), including on Start over. Its instructions exclude the participant's own safety plan, which is named but not copied, so participants given the same exercise share a version.
-  - **Each participant message records the version its page showed** (`messages.version_id`). The greeting, characters, guide and Need help? can change during a conversation. The page sends its version, and the server keeps it only if it's a version of that exercise.
+  - **Each participant message records the version its page showed** (`messages.version_id`). The greeting, characters, guide and Need help? can change during a conversation. The page sends its version, and the server keeps it only if it's a version of that exercise with the instructions that conversation started with. A page records its version only when the participant can reply, and stores it only when it's new.
   - **Each model call's study condition** includes the version its conversation started with.
 
 - **Leaving an account out of the study's data.** On Study Design's Participants page, a research team can leave out an account that isn't a real participant (a demo account, say), with a reason, and include it again.
@@ -45,10 +47,15 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 - **The study export.** "Export the study's data" on the Participants page downloads a ZIP for analysis. It's built on request, never stored, and each export is logged. It holds:
   - **CSVs:** participants, enrolments, conversations, every message with its text, every model call, exercise versions, and the study's changes made in Study Design.
   - **`generations.jsonl`:** MindBench generation.v1 rows for conversations that started on 0.9.0 or later, with each participant message as a `user` row and each model call as a `target` row.
-  - **`requests.jsonl`:** each request rebuilt from its record.
+  - **`instructions.jsonl`:** each distinct set of instructions the AI was given, once. The model-call rows refer to it by fingerprint.
+  - **`requests.jsonl`:** requests that were stored whole. With `?requests=all` it holds every call's request, rebuilt from its record and checked against its fingerprint. This makes a much larger file.
   - **A README** describing every file.
 
-  Participants appear only by a random id, kept across exports. Test participants and accounts left out are listed with the reason, but nothing they wrote is in it. Conversations from before 0.9.0 have no exercise version, so pilot data can be told apart by that or by dates.
+  - **Who appears, and how:** participants appear only by a random id, kept across exports. Test participants and accounts left out are listed with the reason, but nothing they wrote is in it.
+  - **Safety plans:** each participant's own safety plan is taken out of the AI's instructions and replaced by a placeholder with its fingerprint.
+  - **Spreadsheets:** text that a spreadsheet would run as a formula starts with an apostrophe in the CSVs. The JSONL keeps the exact text.
+  - **Pilot data:** conversations from before 0.9.0 have no exercise version, so pilot data can be told apart by that or by dates.
+  - **How it's built:** in batches, written to temporary files and streamed, so a large study doesn't need it all in memory.
 
 - **One participant's conversations, for their own request** (#12). "Their conversations" on the Participants page downloads a JSON file of what they and the AI wrote, conversation by conversation, in the format the transcript report builders read.
   - The AI's instructions aren't included: they're study material.
@@ -63,14 +70,14 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - The start of each request is the same as the last one's, so each provider can cache it: automatic caching on Claude, a `prompt_cache_key` per conversation on OpenAI, and Gemini's implicit caching. Cached tokens are recorded on each row.
 - **The turn-limit notice is sent after the history,** not added to the instructions, so it doesn't change the start of the request.
   - For OpenAI and local models, it's a system message after the history.
-  - For Claude and Gemini, it's a separate part of the participant's last turn, marked as coming from Cloze, not the participant. A system message after the history works only on some Claude models.
+  - For Claude and Gemini, it's a separate part of the participant's last turn, marked as coming from Cloze, not the participant. A system message after the history works only on some Claude models. If a participant types the notice's tag themselves, it's changed so their words can't pass for Cloze's.
 - **Saving an exercise updates the copies participants haven't started.** That covers its title, purpose, model, instructions, length and order. Before, a change reached only participants enrolled after it.
   - Conversations already started keep what they started with, even if nothing has been sent yet.
   - Copies in a group that has closed, and copies of withdrawn participants, stay as they were.
   - A copy made before this version that has fallen behind is caught up the next time its exercise is saved.
   - Before saving, Study Design says who the change reaches: everyone who hasn't started it, and everyone added later.
   - The audit log records how many copies were updated.
-- **Retries are Cloze's own, and each one is recorded.** The providers' SDKs no longer retry silently. A busy or unavailable provider (429, 5xx or a dropped connection) is tried up to three times, waiting 1 s and then 3 s. A participant's Try again on the same message continues the count.
+- **Retries are Cloze's own, and each one is recorded.** The providers' SDKs no longer retry silently. A busy or unavailable provider (429, 5xx or a dropped connection) is tried up to three times, waiting 1 s and then 3 s, but not once 20 s have passed. A participant's Try again on the same message continues the count.
 - **Gemini is called over its REST API** instead of Google's SDK, which reshaped requests and dropped fields of the response. Its safety settings are unchanged (off).
 - **OpenAI and Gemini are told not to keep participants' text** (`store: false`).
 - **A model call now times out after 100 seconds,** within the load balancer's 120 seconds. A model's config can set its own `timeout`.

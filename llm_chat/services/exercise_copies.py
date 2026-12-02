@@ -25,6 +25,21 @@ def values(flow_chat):
     return {field: getattr(flow_chat, field) for field in COPIED}
 
 
+def add(window, flow_chat):
+    """A new copy of the exercise in a participant's window. Not committed."""
+    template = ChatTemplate(window_id=window.id, flow_chat_id=flow_chat.id, **values(flow_chat))
+    db.session.add(template)
+    return template
+
+
+def update(template, flow_chat):
+    """Bring one copy in line with its exercise; True if anything changed."""
+    stale = {f: v for f, v in values(flow_chat).items() if getattr(template, f) != v}
+    for field, value in stale.items():
+        setattr(template, field, value)
+    return bool(stale)
+
+
 def _copies(flow_chat_id):
     """(copy, window) for the exercise's visible copies in visible windows."""
     return (db.session.query(ChatTemplate, ChatWindow)
@@ -62,14 +77,7 @@ def unstarted(flow_chat, now=None):
 def follow(flow_chat, now=None):
     """Bring the exercise's unstarted copies in line with it. Returns how many
     changed. Not committed."""
-    current = values(flow_chat)
-    changed = 0
-    for template in unstarted(flow_chat, now):
-        stale = {f: v for f, v in current.items() if getattr(template, f) != v}
-        for field, value in stale.items():
-            setattr(template, field, value)
-        changed += bool(stale)
-    return changed
+    return sum(update(template, flow_chat) for template in unstarted(flow_chat, now))
 
 
 def counts(flow_chat, exclude=(), now=None):
