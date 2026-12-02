@@ -7,7 +7,10 @@ Usage:
     python migrate_schema.py              # dry-run (shows what would change)
     python migrate_schema.py --apply      # apply changes
 
-Works with both SQLite and PostgreSQL.
+Works with both SQLite and PostgreSQL. On PostgreSQL each change runs in its
+own short transaction with a lock timeout, so a running app is never held up
+for long; a change that can't get its lock is tried again, then the script
+stops and can simply be run again. Indexes are built CONCURRENTLY.
 """
 
 import os
@@ -30,7 +33,7 @@ COLUMN_ADDITIONS = [
     ('system_prompts', 'domain_prompt_id', 'VARCHAR(50)'),
     ('users', 'created_by', 'INTEGER'),
     ('users', 'failed_login_attempts', 'INTEGER DEFAULT 0'),
-    ('users', 'locked_until', 'REAL'),
+    ('users', 'locked_until', 'DOUBLE PRECISION'),
     ('provider_feature_flags', 'allowed_prompts', 'TEXT'),
     ('chat_windows', 'flow_name', 'VARCHAR(200)'),
     ('chat_windows', 'phase_label', 'VARCHAR(200)'),
@@ -53,7 +56,7 @@ COLUMN_ADDITIONS = [
     # the report-v2 'enrollment' scope stay resolvable. Existing rows get
     # status NULL, which the model reads as active (see FlowEnrollment).
     ('flow_enrollments', 'status', 'VARCHAR(20)'),
-    ('flow_enrollments', 'withdrawn_at', 'REAL'),
+    ('flow_enrollments', 'withdrawn_at', 'DOUBLE PRECISION'),
     # FK linkage window→phase, for backfilling chats into already-generated
     # windows on always-available flows.
     ('chat_windows', 'phase_id', 'INTEGER'),
@@ -75,7 +78,7 @@ COLUMN_ADDITIONS = [
     ('flow_chats', 'greeting_asset_id', 'INTEGER'),
     # Why a conversation ended (turn_limit, window_closed, ...). Conversations
     # in windows that have already ended are marked after the update; see below.
-    ('conversations', 'ended_at', 'REAL'),
+    ('conversations', 'ended_at', 'DOUBLE PRECISION'),
     ('conversations', 'end_reason', 'VARCHAR(32)'),
     # The page's id for a participant message, for retried sends (unique per
     # conversation; see INDEX_ADDITIONS).
@@ -116,6 +119,22 @@ COLUMN_ADDITIONS = [
     ('users', 'exclusion_reason', 'TEXT'),
     ('users', 'participant_uuid', 'VARCHAR(36)'),
 ]
+
+# ── Column types changed in place ────────────────────────────────
+# Times added as REAL keep only about 7 digits on PostgreSQL: about 100
+# seconds, these days. They become DOUBLE PRECISION, like every other time.
+# (On SQLite, REAL is already double precision.) Values stored before keep
+# the precision they had.
+TYPE_CHANGES = [
+    ('users', 'locked_until', 'DOUBLE PRECISION'),
+    ('flow_enrollments', 'withdrawn_at', 'DOUBLE PRECISION'),
+    ('conversations', 'ended_at', 'DOUBLE PRECISION'),
+]
+
+# How long a change waits for its lock on PostgreSQL before giving way to the
+# app, and how many times it's tried.
+LOCK_TIMEOUT = '5s'
+LOCK_TRIES = 5
 
 # ── Indexes on existing tables ───────────────────────────────────
 # Format: (index_name, table_name, columns, unique). Created after the columns.
@@ -185,13 +204,47 @@ def column_exists(cursor, table_name, column_name, db_type):
         return cursor.fetchone() is not None
 
 
-def index_exists(cursor, index_name, db_type):
+def index_state(cursor, index_name, db_type):
+    """'valid', 'invalid' (a CONCURRENTLY build that didn't finish) or None."""
     if db_type == 'sqlite':
         cursor.execute("SELECT name FROM sqlite_master WHERE type='index' AND name=?", (index_name,))
-    else:
-        cursor.execute("SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname=%s",
-                       (index_name,))
-    return cursor.fetchone() is not None
+        return 'valid' if cursor.fetchone() is not None else None
+    cursor.execute("SELECT i.indisvalid FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid "
+                   "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                   "WHERE n.nspname = 'public' AND c.relname = %s", (index_name,))
+    row = cursor.fetchone()
+    return None if row is None else ('valid' if row[0] else 'invalid')
+
+
+def column_type(cursor, table_name, column_name):
+    """A PostgreSQL column's data type, or None."""
+    cursor.execute("SELECT data_type FROM information_schema.columns "
+                   "WHERE table_schema='public' AND table_name=%s AND column_name=%s", (table_name, column_name))
+    row = cursor.fetchone()
+    return row[0] if row else None
+
+
+def apply_postgres(conn, cursor, changes):
+    """Each change on its own, with a short lock timeout. A change that
+    can't get its lock gives way to the app and is tried again; one that
+    still can't stops the script, with every earlier change kept."""
+    import psycopg2.errors
+    conn.rollback()            # end the checks' read-only transaction first
+    conn.autocommit = True     # each statement is its own transaction; CONCURRENTLY needs this
+    cursor.execute(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
+    for sql in changes:
+        for attempt in range(1, LOCK_TRIES + 1):
+            print(f"  Executing: {sql}")
+            try:
+                cursor.execute(sql)
+                break
+            except psycopg2.errors.LockNotAvailable:
+                if attempt == LOCK_TRIES:
+                    sys.exit(f"Couldn't get the lock for: {sql}\n"
+                             "The changes before it are applied. Run the script again, ideally when "
+                             "the app is quieter.")
+                print(f"    Waiting for the app: lock not free (try {attempt} of {LOCK_TRIES})")
+                time.sleep(2 * attempt)
 
 
 def run_migration(apply=False):
@@ -216,15 +269,37 @@ def run_migration(apply=False):
             changes.append(sql)
             print(f"  ADD   {table_name}.{col_name} ({col_type})")
 
+    # ── Check column types (PostgreSQL only) ──
+    if db_type == 'postgresql':
+        known = {(t, c) for t, c, _ in TYPE_CHANGES}
+        for table_name, col_name, col_type in TYPE_CHANGES:
+            current = column_type(cursor, table_name, col_name)
+            if current == 'real':
+                changes.append(f"ALTER TABLE {table_name} ALTER COLUMN {col_name} TYPE {col_type}")
+                print(f"  TYPE  {table_name}.{col_name}: real -> {col_type.lower()}")
+            elif current is not None:
+                print(f"  OK    {table_name}.{col_name} — {current}")
+        cursor.execute("SELECT table_name, column_name FROM information_schema.columns "
+                       "WHERE table_schema='public' AND data_type='real'")
+        for table_name, col_name in cursor.fetchall():
+            if (table_name, col_name) not in known:
+                print(f"  NOTE  {table_name}.{col_name} is real (7 digits); not changed by this script")
+
     # ── Check index additions (after the columns they cover) ──
+    concurrently = ' CONCURRENTLY' if db_type == 'postgresql' else ''
     for index_name, table_name, columns, unique in INDEX_ADDITIONS:
         if not table_exists(cursor, table_name, db_type):
             continue
-        if index_exists(cursor, index_name, db_type):
+        state = index_state(cursor, index_name, db_type)
+        if state == 'valid':
             print(f"  OK    index {index_name} — already exists")
-        else:
-            changes.append(f"CREATE {'UNIQUE ' if unique else ''}INDEX {index_name} ON {table_name} ({columns})")
-            print(f"  ADD   index {index_name} on {table_name} ({columns})")
+            continue
+        if state == 'invalid':   # an earlier CONCURRENTLY build that didn't finish
+            changes.append(f"DROP INDEX{concurrently} {index_name}")
+            print(f"  REDO  index {index_name} — an earlier build didn't finish")
+        changes.append(f"CREATE {'UNIQUE ' if unique else ''}INDEX{concurrently} {index_name} "
+                       f"ON {table_name} ({columns})")
+        print(f"  ADD   index {index_name} on {table_name} ({columns})")
 
     # ── Check for new tables (will be created by db.create_all) ──
     new_tables = ['safety_plans', 'audit_log', 'escalation_events', 'provider_feature_flags',
@@ -268,10 +343,13 @@ def run_migration(apply=False):
             print(f"  {sql}")
     else:
         print(f"Applying {len(changes)} change(s)...")
-        for sql in changes:
-            print(f"  Executing: {sql}")
-            cursor.execute(sql)
-        conn.commit()
+        if db_type == 'postgresql':
+            apply_postgres(conn, cursor, changes)
+        else:
+            for sql in changes:
+                print(f"  Executing: {sql}")
+                cursor.execute(sql)
+            conn.commit()
         print("Done. All changes applied successfully.")
 
     cursor.close()
@@ -283,6 +361,10 @@ def run_migration(apply=False):
         try:
             from llm_chat import create_app
             from llm_chat.extensions import db
+            # Not the app's report scheduler: no thread querying the
+            # database while it's being changed.
+            from llm_chat.services.report_scheduler import report_scheduler
+            report_scheduler.start = lambda *args, **kwargs: None
             app = create_app()
             with app.app_context():
                 db.create_all()
