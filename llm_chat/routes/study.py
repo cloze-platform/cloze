@@ -14,13 +14,13 @@ import json
 import secrets
 import time
 
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, abort, jsonify, request, send_file
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import ChatWindow, FlowChat, FlowEnrollment, FlowPhase, Model, StudyFlow, User
-from ..services import reach, readiness, test_participants
+from ..services import reach, readiness, study_export, test_participants
 from ..utils.decorators import role_required
 from ..utils.passwords import validate_password
 from .provider import (_enroll_in_flow, _log_provider_action, _phase_days, _phase_text, _whole_number,
@@ -219,13 +219,13 @@ def study_participants():
 @role_required("provider")
 def export_study():
     """A ZIP of the study's data, built now and not kept. Logged."""
-    from flask import send_file
-    from ..services import study_export
-    data, summary = study_export.build(current_user)
+    # ?requests=all: every call's request, rebuilt (a much larger file).
+    zipped, summary = study_export.build(current_user, all_requests=request.args.get("requests") == "all")
     _log_provider_action("study_exported", "user", current_user.id, summary)
     db.session.commit()   # the log, and any participant's new export id
     stamp = time.strftime("%Y-%m-%d", time.gmtime())
-    return send_file(io.BytesIO(data), mimetype="application/zip", as_attachment=True,
+    # Streamed from a temporary file, deleted when the response closes it.
+    return send_file(zipped, mimetype="application/zip", as_attachment=True,
                      download_name=f"cloze-study-{stamp}.zip", max_age=0)
 
 
@@ -234,8 +234,6 @@ def export_study():
 def export_transcripts(patient_id):
     """One participant's conversations, for their own request (#12): JSON,
     without the instructions. Logged."""
-    from flask import send_file
-    from ..services import study_export
     user = db.session.get(User, patient_id)
     if user is None or user.role != "user" or not current_user.can_access_patient(patient_id):
         abort(404)

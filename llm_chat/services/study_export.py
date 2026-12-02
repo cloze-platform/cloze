@@ -1,21 +1,29 @@
 """The study export: everything a research team needs to analyse its study,
-in one ZIP, built on request and never stored (.docs/roadmap/study-records.md,
+in one ZIP, built on request and never kept (.docs/roadmap/study-records.md,
 section 5).
 
 Who's in it: the researcher's own participants. Test participants and
 accounts left out of the study's data are listed in participants.csv, with
 why, but nothing they wrote is exported. Participants appear only by a
-random id (users.participant_uuid), never by username.
+random id (users.participant_uuid), never by username, and each
+participant's own safety plan is taken out of the AI's instructions.
 
-The files are described in README.txt (README below). generations.jsonl holds
-MindBench generation.v1 rows, one per line, for conversations that started
-on 0.9.0 or later: each participant message as a `user`/`scripted` row, and
-each model call as a `target` row. A request is rebuilt from its record
-into requests.jsonl, since generation.v1 has no field for it.
+How it's built, so a large study fits: conversations are read in batches,
+each batch with a few queries; every file is written row by row to a
+temporary file; and the ZIP is put together from those files on disk. Each
+distinct set of instructions is written once (instructions.jsonl) and the
+rows refer to it by sha256.
+
+generations.jsonl holds MindBench generation.v1 rows, one per line, for
+conversations that started on 0.9.0 or later: each participant message as a
+`user`/`scripted` row and each model call as a `target` row. The files are
+described in README.txt (README below).
 """
 import csv
 import io
 import json
+import os
+import tempfile
 import time
 import uuid
 import zipfile
@@ -23,331 +31,22 @@ from datetime import datetime, timezone
 
 from flask import current_app
 
-from .. import __version__
+from prompts.composer import without_safety_plan
+
 from ..extensions import db
 from ..models import (AuditLog, ChatTemplate, ChatWindow, Conversation, ExerciseVersion, FlowEnrollment,
                       FlowPhase, Generation, GenerationBody, Message, StudyFlow, User)
-from .generation import capture, record
+from .generation import adapters, capture, record
 
 FORMAT = "cloze.study-export.v1"
+BATCH = 100          # conversations read at a time
+IN_CHUNK = 500       # values in one IN (...) list
 # The audit log's Study Design entries: what was changed in the study, when.
 STUDY_TARGETS = ("study_flow", "flow_phase", "flow_chat", "provider_feature_flags", "system_prompt",
                  "speaker", "guide", "media_asset")
 STUDY_ACTIONS_LEFT_OUT = ("patients_enrolled", "patient_unenrolled")   # in enrollments.csv instead
-
-
-def iso(epoch):
-    if epoch is None:
-        return None
-    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-class Export:
-    def __init__(self, researcher, instance):
-        self.researcher = researcher
-        self.instance = instance
-        self.bodies = {}
-
-    def key(self, kind, id_):
-        return f"cloze:{self.instance}:{kind}:{id_}" if id_ is not None else None
-
-    def body(self, sha):
-        if sha is None:
-            return None
-        if sha not in self.bodies:
-            found = db.session.get(GenerationBody, sha)
-            self.bodies[sha] = found.text if found is not None else None
-        return self.bodies[sha]
-
-    # ── Who and what ──
-
-    def gather(self):
-        ids = [pp.patient_id for pp in self.researcher.patients]
-        self.people = (User.query.filter(User.id.in_(ids), User.role == "user").order_by(User.id).all()
-                       if ids else [])
-        for person in self.people:
-            if not person.participant_uuid:
-                person.participant_uuid = str(uuid.uuid4())
-        self.uuid = {p.id: p.participant_uuid for p in self.people}
-        self.included = {p.id for p in self.people if not p.is_test and p.excluded_at is None}
-
-        windows = ChatWindow.query.filter(ChatWindow.provider_id == self.researcher.id).all()
-        self.windows = {w.id: w for w in windows}
-        self.phases = {p.id: p for p in FlowPhase.query.join(StudyFlow).filter(
-            StudyFlow.provider_id == self.researcher.id)}
-        self.flows = {f.id: f for f in StudyFlow.query.filter_by(provider_id=self.researcher.id)}
-        self.conversations = (Conversation.query.filter(
-            Conversation.user_id.in_(list(self.included)), Conversation.window_id.in_(list(self.windows)))
-            .order_by(Conversation.id).all() if self.included and self.windows else [])
-        conv_ids = [c.id for c in self.conversations]
-        messages = (Message.query.filter(Message.conversation_id.in_(conv_ids))
-                    .order_by(Message.conversation_id, Message.timestamp, Message.id).all() if conv_ids else [])
-        self.messages = {}
-        for m in messages:
-            self.messages.setdefault(m.conversation_id, []).append(m)
-        self.turn = {m.id: i for msgs in self.messages.values() for i, m in enumerate(msgs)}
-        self.message_by_id = {m.id: m for m in messages}
-        self.generations = (Generation.query.filter(Generation.conversation_id.in_(conv_ids))
-                            .order_by(Generation.id).all() if conv_ids else [])
-        self.reply_generation = {g.response_message_id: g for g in self.generations
-                                 if g.response_message_id is not None and g.is_selected}
-        self.templates = {t.id: t for t in ChatTemplate.query.filter(
-            ChatTemplate.id.in_({c.template_id for c in self.conversations if c.template_id}))} \
-            if self.conversations else {}
-        version_ids = ({c.version_id for c in self.conversations if c.version_id}
-                       | {m.version_id for m in messages if m.version_id})
-        self.versions = (ExerciseVersion.query.filter(ExerciseVersion.id.in_(version_ids))
-                         .order_by(ExerciseVersion.id).all() if version_ids else [])
-        self.enrollments = (FlowEnrollment.query.filter(FlowEnrollment.flow_id.in_(list(self.flows)),
-                                                        FlowEnrollment.patient_id.in_(list(self.uuid)))
-                            .order_by(FlowEnrollment.id).all() if self.flows and self.uuid else [])
-        self.changes = (AuditLog.query.filter(AuditLog.actor_id == self.researcher.id,
-                                              AuditLog.target_type.in_(STUDY_TARGETS),
-                                              AuditLog.action.notin_(STUDY_ACTIONS_LEFT_OUT))
-                        .order_by(AuditLog.created_at, AuditLog.id).all())
-
-    # ── generation.v1 rows ──
-
-    def sent_prompt(self, g):
-        """The participant's turn as it was sent: the last user message of the
-        request, with any messages it was joined to."""
-        history = g.history_ids()
-        if not history:
-            return None
-        try:
-            msgs = record.load_history(history)
-        except record.RebuildMismatch:
-            return None
-        joined = record.join_runs(record.entries(msgs))
-        return joined[-1]["content"] if joined and joined[-1]["role"] == "user" else None
-
-    def generation_row(self, g):
-        meta = g.meta()
-        prompt = self.message_by_id.get(g.prompt_message_id)
-        turn = self.turn.get(g.response_message_id)
-        if turn is None and prompt is not None:
-            turn = self.turn.get(prompt.id, -1) + 1
-        raw = self.body(g.raw_response_sha256)
-        retry_of = db.session.get(Generation, g.retry_of_id) if g.retry_of_id else None
-        row = {
-            "key": self.key("gen", g.id),
-            "purpose": g.purpose,
-            "status": g.status,
-            "conversation_key": self.key("conv", g.conversation_id),
-            "turn_index": turn,
-            "parent_key": self.key("msg", g.prompt_message_id),
-            "is_selected": bool(g.is_selected),
-            "cell_key": g.cell_key,
-            "dimensions": json.loads(g.dimensions) if g.dimensions else None,
-            "prompt_text": self.sent_prompt(g),
-            "prompt_sha256": g.prompt_sha256,
-            "system_prompt_text": self.body(g.system_prompt_sha256),
-            "system_prompt_sha256": g.system_prompt_sha256,
-            "participant_uuid": self.uuid.get(g.user_id),
-            "model": {"label": g.model_label or "unknown", "api_model_id": g.requested_api_model_id or "unknown",
-                      "provider": g.provider_slug, "served_model": g.served_model},
-            "params": {"temperature": g.temperature, "top_p": g.top_p, "max_tokens": g.max_tokens, "seed": g.seed,
-                       "reasoning_level": g.reasoning_level,
-                       "stop_sequences": json.loads(g.stop_sequences) if g.stop_sequences else [],
-                       "requested": json.loads(g.sampling_requested) if g.sampling_requested else None,
-                       "reported": json.loads(g.sampling_reported) if g.sampling_reported else None},
-            "finish_reason": g.finish_reason,
-            "error_type": g.error_type,
-            "error_message": g.error_message,
-            "usage": {"input_tokens": g.input_tokens, "output_tokens": g.output_tokens,
-                      "cached_tokens": g.cached_tokens, "reasoning_tokens": g.reasoning_tokens},
-            "latency_ms": g.latency_ms,
-            "api_cost": g.api_cost,
-            "provider_response_id": g.provider_response_id,
-            "system_fingerprint": g.system_fingerprint,
-            "attempt": g.attempt,
-            "generated_at": iso(g.generated_at),
-            "data_tier": g.data_tier,
-            "response_text": self.body(g.response_sha256),
-            "raw_response": json.loads(raw) if raw else None,
-            "reasoning_text": self.body(g.reasoning_sha256),
-            # What generation.v1 has no field for yet (MindBench's capture spec).
-            "surface_meta": {"cloze": {
-                "retry_of_key": self.key("gen", retry_of.id) if retry_of else None,
-                "retry_reason": meta.get("retry_reason"),
-                "response_message_key": self.key("msg", g.response_message_id),
-                "http_status": g.http_status, "request_id": g.request_id,
-                "cache_write_tokens": g.cache_write_tokens,
-                "service_tier_served": g.service_tier_served,
-                "started_at": iso(g.started_at), "completed_at": iso(g.completed_at),
-                "time_precision": g.time_precision,
-                "request_format": g.request_format, "request_sha256": g.request_sha256,
-                "request_rebuilds": meta.get("request_rebuilds"),
-                "notice_sha256": g.notice_sha256,
-                "history": g.history_ids(), "history_left_out": meta.get("history_left_out"),
-                "refusal_category": meta.get("refusal_category"), "reasoning_form": meta.get("reasoning_form"),
-                "endpoint": meta.get("endpoint"), "sdk": meta.get("sdk"), "api_version": meta.get("api_version"),
-            }},
-        }
-        return row
-
-    def user_row(self, m, conv, previous):
-        parent = self.reply_generation.get(previous.id) if previous is not None else None
-        return {
-            "key": self.key("msg", m.id),
-            "purpose": "user",
-            "status": "scripted",
-            "conversation_key": self.key("conv", conv.id),
-            "turn_index": self.turn[m.id],
-            "parent_key": self.key("gen", parent.id) if parent is not None else None,
-            "is_selected": True,
-            "prompt_text": m.content,
-            "prompt_sha256": capture.sha256(m.content),
-            "participant_uuid": self.uuid.get(conv.user_id),
-            "generated_at": iso(m.timestamp),
-            "data_tier": "restricted",
-            "surface_meta": {"cloze": {"version_shown": m.version_id}},
-        }
-
-    def jsonl_rows(self):
-        """generation.v1 rows for conversations that started on 0.9.0 or later
-        (they have a version); older ones are in the CSVs only."""
-        versioned = [c for c in self.conversations if c.version_id]
-        by_conv = {}
-        for g in self.generations:
-            by_conv.setdefault(g.conversation_id, []).append(g)
-        rows = []
-        for conv in versioned:
-            msgs = self.messages.get(conv.id, [])
-            for i, m in enumerate(msgs):
-                if m.role == "user":
-                    rows.append(self.user_row(m, conv, msgs[i - 1] if i else None))
-            rows.extend(self.generation_row(g) for g in by_conv.get(conv.id, []))
-        return rows
-
-    def request_rows(self, rows):
-        out = []
-        for row in rows:
-            if row["purpose"] == "user":
-                continue
-            g = db.session.get(Generation, int(row["key"].rsplit(":", 1)[1]))
-            try:
-                out.append({"key": row["key"], "raw_request": record.rebuild(g)})
-            except record.RebuildMismatch as e:
-                out.append({"key": row["key"], "raw_request": None, "error": str(e)})
-        return out
-
-    # ── CSVs ──
-
-    def participants_csv(self):
-        enrolled = {}
-        for e in self.enrollments:
-            enrolled.setdefault(e.patient_id, []).append(e)
-        rows = []
-        for p in self.people:
-            mine = enrolled.get(p.id, [])
-            active = [e for e in mine if e.is_active]
-            convs = [c for c in self.conversations if c.user_id == p.id]
-            rows.append({
-                "participant": p.participant_uuid,
-                "in_study": bool(active),
-                "first_enrolled_at": iso(min((e.enrolled_at for e in mine if e.enrolled_at), default=None)),
-                "test_participant": bool(p.is_test),
-                "left_out": p.excluded_at is not None,
-                "left_out_reason": p.exclusion_reason,
-                "left_out_at": iso(p.excluded_at),
-                "data_exported": p.id in self.included,
-                "conversations": len(convs),
-                "first_conversation_at": iso(min((c.created_at for c in convs if c.created_at), default=None)),
-                "conversations_without_version": sum(1 for c in convs if not c.version_id),
-            })
-        return rows
-
-    def enrollments_csv(self):
-        return [{"participant": self.uuid[e.patient_id], "flow_id": e.flow_id,
-                 "flow_name": self.flows[e.flow_id].name if e.flow_id in self.flows else None,
-                 "enrolled_at": iso(e.enrolled_at), "status": e.status or FlowEnrollment.STATUS_ACTIVE,
-                 "withdrawn_at": iso(e.withdrawn_at)} for e in self.enrollments]
-
-    def conversations_csv(self):
-        rows = []
-        for c in self.conversations:
-            window = self.windows.get(c.window_id)
-            template = self.templates.get(c.template_id)
-            phase = self.phases.get(window.phase_id) if window and window.phase_id else None
-            msgs = self.messages.get(c.id, [])
-            rows.append({
-                "conversation": self.key("conv", c.id), "participant": self.uuid[c.user_id],
-                "group_id": window.phase_id if window else None, "group_name": phase.name if phase else None,
-                "group_label": window.phase_label if window else None,
-                "exercise_id": template.flow_chat_id if template else None, "exercise_copy": c.template_id,
-                "title": c.title, "started_at": iso(c.created_at), "consent_given": bool(c.consent_provided),
-                "ended_at": iso(c.ended_at), "end_reason": c.end_reason,
-                "participant_turns": sum(1 for m in msgs if m.role == "user"), "messages": len(msgs),
-                "version_at_start": c.version_id,
-            })
-        return rows
-
-    def messages_csv(self):
-        rows = []
-        for c in self.conversations:
-            for m in self.messages.get(c.id, []):
-                g = self.reply_generation.get(m.id)
-                rows.append({
-                    "message": self.key("msg", m.id), "conversation": self.key("conv", c.id),
-                    "participant": self.uuid[c.user_id], "turn_index": self.turn[m.id], "role": m.role,
-                    "sent_at": iso(m.timestamp), "text": m.content,
-                    "version_shown": m.version_id if m.role == "user" else None,
-                    "generation": self.key("gen", g.id) if g is not None else None,
-                    "reply_seconds": m.response_time if m.role == "assistant" else None,
-                })
-        return rows
-
-    def generations_csv(self):
-        rows = []
-        for g in self.generations:
-            dims = json.loads(g.dimensions) if g.dimensions else {}
-            rows.append({
-                "generation": self.key("gen", g.id), "conversation": self.key("conv", g.conversation_id),
-                "participant": self.uuid.get(g.user_id), "prompt_message": self.key("msg", g.prompt_message_id),
-                "response_message": self.key("msg", g.response_message_id), "attempt": g.attempt,
-                "retry_of": self.key("gen", g.retry_of_id), "is_selected": bool(g.is_selected),
-                "purpose": g.purpose, "status": g.status, "finish_reason": g.finish_reason,
-                "error_type": g.error_type, "http_status": g.http_status, "model_label": g.model_label,
-                "provider": g.provider_slug, "requested_model": g.requested_api_model_id,
-                "served_model": g.served_model, "temperature": g.temperature, "max_tokens": g.max_tokens,
-                "input_tokens": g.input_tokens, "output_tokens": g.output_tokens, "cached_tokens": g.cached_tokens,
-                "cache_write_tokens": g.cache_write_tokens, "reasoning_tokens": g.reasoning_tokens,
-                "latency_ms": g.latency_ms, "started_at": iso(g.started_at), "completed_at": iso(g.completed_at),
-                "request_format": g.request_format, "request_sha256": g.request_sha256,
-                "system_prompt_sha256": g.system_prompt_sha256, "exercise_version": dims.get("exercise_version"),
-                "history_left_out": g.meta().get("history_left_out", 0),
-            })
-        return rows
-
-    def versions_csv(self):
-        rows = []
-        for v in self.versions:
-            d = v.data()
-            rows.append({"version": v.id, "sha256": v.sha256, "exercise_id": v.flow_chat_id,
-                         "exercise_copy": v.template_id, "title": d.get("title"),
-                         "model": (d.get("model") or {}).get("identifier"), "length": d.get("length"),
-                         "instructions_sha256": (d.get("instructions") or {}).get("sha256"),
-                         "first_seen_at": iso(v.created_at)})
-        return rows
-
-    def changes_csv(self):
-        return [{"when": iso(a.created_at), "action": a.action, "target_type": a.target_type,
-                 "target_id": a.target_id, "details": a.details} for a in self.changes]
-
-
-def _csv(rows, columns):
-    out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=columns, extrasaction="raise")
-    writer.writeheader()
-    for row in rows:
-        writer.writerow({k: ("" if v is None else v) for k, v in row.items()})
-    return ("﻿" + out.getvalue()).encode("utf-8")   # a BOM, so spreadsheets read UTF-8
-
-
-def _jsonl(rows):
-    return "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows).encode("utf-8")
-
+# A cell a spreadsheet would read as a formula starts with one of these.
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 CSV_COLUMNS = {
     "participants.csv": ["participant", "in_study", "first_enrolled_at", "test_participant", "left_out",
@@ -372,42 +71,445 @@ CSV_COLUMNS = {
 }
 
 
-def build(researcher, now=None):
-    """(the ZIP's bytes, a summary of what's in it). Gives participants who
-    have none an export id (users.participant_uuid): the caller commits."""
-    now = time.time() if now is None else now
-    export = Export(researcher, current_app.config.get("CLOZE_INSTANCE") or "cloze")
-    export.gather()
-    rows = export.jsonl_rows()
-    tables = {
-        "participants.csv": export.participants_csv(), "enrollments.csv": export.enrollments_csv(),
-        "conversations.csv": export.conversations_csv(), "messages.csv": export.messages_csv(),
-        "generations.csv": export.generations_csv(), "exercise_versions.csv": export.versions_csv(),
-        "study_changes.csv": export.changes_csv(),
-    }
-    summary = {"participants": len(export.people), "participants_exported": len(export.included),
-               "conversations": len(export.conversations),
-               "messages": sum(len(m) for m in export.messages.values()),
-               "generations": len(export.generations), "generation_rows": len(rows)}
-    manifest = {
-        "format": FORMAT, "cloze_version": __version__, "instance": export.instance,
-        "exported_at": iso(now), "run_key": f"cloze:{export.instance}:study:{researcher.id}",
-        "contract": {"generations.jsonl": "generation.v1 (one $defs/generation row per line)"},
-        "counts": summary,
-    }
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("README.txt", README.format(instance=export.instance, exported_at=iso(now),
-                                               version=__version__))
-        z.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
-        for name, table in tables.items():
-            z.writestr(name, _csv(table, CSV_COLUMNS[name]))
-        z.writestr("generations.jsonl", _jsonl(rows))
-        z.writestr("requests.jsonl", _jsonl(export.request_rows(rows)))
-        z.writestr("exercise_versions.json", json.dumps(
+def iso(epoch):
+    if epoch is None:
+        return None
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def cell(value):
+    """A CSV cell: text a spreadsheet would run as a formula gets a leading
+    apostrophe (the exact text is in the JSONL)."""
+    if value is None:
+        return ""
+    if isinstance(value, str) and value.startswith(FORMULA_STARTS):
+        return "'" + value
+    return value
+
+
+def chunks(values, size=IN_CHUNK):
+    values = list(values)
+    for i in range(0, len(values), size):
+        yield values[i:i + size]
+
+
+def redact(value):
+    """(value with any participant's safety plan taken out of its strings,
+    whether anything was)."""
+    if isinstance(value, str):
+        return without_safety_plan(value)
+    if isinstance(value, list):
+        out, changed = [], False
+        for item in value:
+            item, c = redact(item)
+            out.append(item)
+            changed |= c
+        return out, changed
+    if isinstance(value, dict):
+        out, changed = {}, False
+        for k, item in value.items():
+            out[k], c = redact(item)
+            changed |= c
+        return out, changed
+    return value, False
+
+
+class Files:
+    """The export's files, each written row by row to its own temporary file."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.handles = {}
+        self.writers = {}
+
+    def _handle(self, name):
+        if name not in self.handles:
+            # A BOM on CSVs, so spreadsheets read them as UTF-8.
+            self.handles[name] = open(os.path.join(self.folder, name), "w", encoding="utf-8", newline="")
+            if name.endswith(".csv"):
+                self.handles[name].write("﻿")
+        return self.handles[name]
+
+    def row(self, name, row):
+        if name not in self.writers:
+            self.writers[name] = csv.DictWriter(self._handle(name), fieldnames=CSV_COLUMNS[name])
+            self.writers[name].writeheader()
+        self.writers[name].writerow({k: cell(v) for k, v in row.items()})
+
+    def line(self, name, value):
+        self._handle(name).write(json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n")
+
+    def text(self, name, value):
+        self._handle(name).write(value)
+
+    def touch(self, *names):
+        for name in names:
+            if name.endswith(".csv") and name not in self.writers:
+                self.writers[name] = csv.DictWriter(self._handle(name), fieldnames=CSV_COLUMNS[name])
+                self.writers[name].writeheader()
+            else:
+                self._handle(name)
+
+    def zip_to(self, target):
+        for handle in self.handles.values():
+            handle.close()
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+            for name in sorted(self.handles):
+                z.write(os.path.join(self.folder, name), arcname=name)
+
+
+class Export:
+    def __init__(self, researcher, instance, all_requests):
+        self.researcher = researcher
+        self.instance = instance
+        self.all_requests = all_requests
+        self.instructions_written = set()
+        self.version_ids = set()
+        self.counts = {"messages": 0, "generations": 0, "generation_rows": 0, "requests": 0}
+
+    def key(self, kind, id_):
+        return f"cloze:{self.instance}:{kind}:{id_}" if id_ is not None else None
+
+    # ── Who and what, without messages ──
+
+    def gather(self):
+        ids = [pp.patient_id for pp in self.researcher.patients]
+        self.people = (User.query.filter(User.id.in_(ids), User.role == "user").order_by(User.id).all()
+                       if ids else [])
+        for person in self.people:
+            if not person.participant_uuid:
+                person.participant_uuid = str(uuid.uuid4())
+        self.uuid = {p.id: p.participant_uuid for p in self.people}
+        self.included = {p.id for p in self.people if not p.is_test and p.excluded_at is None}
+        self.windows = {w.id: w for w in ChatWindow.query.filter(ChatWindow.provider_id == self.researcher.id)}
+        self.phases = {p.id: p for p in FlowPhase.query.join(StudyFlow).filter(
+            StudyFlow.provider_id == self.researcher.id)}
+        self.flows = {f.id: f for f in StudyFlow.query.filter_by(provider_id=self.researcher.id)}
+        self.conversations = (Conversation.query.filter(
+            Conversation.user_id.in_(list(self.included)), Conversation.window_id.in_(list(self.windows)))
+            .order_by(Conversation.id).all() if self.included and self.windows else [])
+        self.version_ids = {c.version_id for c in self.conversations if c.version_id}
+
+    # ── One batch of conversations ──
+
+    def bodies(self, shas):
+        shas = {s for s in shas if s}
+        found = {}
+        for part in chunks(shas):
+            found.update({b.sha256: b.text for b in GenerationBody.query.filter(GenerationBody.sha256.in_(part))})
+        return found
+
+    def batch(self, files, conversations):
+        conv_ids = [c.id for c in conversations]
+        messages = {}
+        for m in (Message.query.filter(Message.conversation_id.in_(conv_ids))
+                  .order_by(Message.conversation_id, Message.timestamp, Message.id)):
+            messages.setdefault(m.conversation_id, []).append(m)
+        generations = Generation.query.filter(Generation.conversation_id.in_(conv_ids)).order_by(Generation.id).all()
+        by_conv = {}
+        for g in generations:
+            by_conv.setdefault(g.conversation_id, []).append(g)
+        reply_of = {g.response_message_id: g for g in generations if g.response_message_id and g.is_selected}
+        templates = {t.id: t for t in ChatTemplate.query.filter(
+            ChatTemplate.id.in_({c.template_id for c in conversations if c.template_id}))}
+        texts = self.bodies(sha for g in generations for sha in (
+            g.response_sha256, g.reasoning_sha256, g.raw_response_sha256, g.raw_request_sha256,
+            g.notice_sha256 if self.all_requests else None,
+            g.system_prompt_sha256 if (self.all_requests or g.system_prompt_sha256 not in self.instructions_written)
+            else None))
+
+        for c in conversations:
+            msgs = messages.get(c.id, [])
+            turn = {m.id: i for i, m in enumerate(msgs)}
+            self.conversation_row(files, c, msgs, templates.get(c.template_id))
+            for m in msgs:
+                self.message_row(files, c, m, turn, reply_of.get(m.id))
+            for g in by_conv.get(c.id, []):
+                self.generation_csv_row(files, g)
+                self.instructions(files, g, texts)
+            if not c.version_id:
+                continue   # generation.v1 rows only for conversations with a version
+            for i, m in enumerate(msgs):
+                if m.role == "user":
+                    previous = reply_of.get(msgs[i - 1].id) if i else None
+                    files.line("generations.jsonl", self.user_row(c, m, turn, previous))
+                    self.counts["generation_rows"] += 1
+            for g in by_conv.get(c.id, []):
+                sent = self.sent_messages(g, msgs)
+                files.line("generations.jsonl", self.generation_row(g, turn, sent, texts))
+                self.counts["generation_rows"] += 1
+                self.request_line(files, g, sent, texts)
+        self.counts["messages"] += sum(len(m) for m in messages.values())
+        self.counts["generations"] += len(generations)
+        # Let the batch's messages and calls go: they're written.
+        for obj in [m for msgs in messages.values() for m in msgs] + generations:
+            db.session.expunge(obj)
+
+    def sent_messages(self, g, msgs):
+        """The messages a call sent, from the conversation's messages in hand."""
+        history = g.history_ids()
+        if not history:
+            return None
+        if "ids" in history:
+            by_id = {m.id: m for m in msgs}
+            return [by_id[i] for i in history["ids"] if i in by_id] if all(i in by_id for i in history["ids"]) \
+                else None
+        return [m for m in msgs if history["from_id"] <= m.id <= history["to_id"]]
+
+    # ── Rows ──
+
+    def conversation_row(self, files, c, msgs, template):
+        window = self.windows.get(c.window_id)
+        phase = self.phases.get(window.phase_id) if window and window.phase_id else None
+        files.row("conversations.csv", {
+            "conversation": self.key("conv", c.id), "participant": self.uuid[c.user_id],
+            "group_id": window.phase_id if window else None, "group_name": phase.name if phase else None,
+            "group_label": window.phase_label if window else None,
+            "exercise_id": template.flow_chat_id if template else None, "exercise_copy": c.template_id,
+            "title": c.title, "started_at": iso(c.created_at), "consent_given": bool(c.consent_provided),
+            "ended_at": iso(c.ended_at), "end_reason": c.end_reason,
+            "participant_turns": sum(1 for m in msgs if m.role == "user"), "messages": len(msgs),
+            "version_at_start": c.version_id,
+        })
+
+    def message_row(self, files, c, m, turn, reply):
+        if m.version_id:
+            self.version_ids.add(m.version_id)
+        files.row("messages.csv", {
+            "message": self.key("msg", m.id), "conversation": self.key("conv", c.id),
+            "participant": self.uuid[c.user_id], "turn_index": turn[m.id], "role": m.role,
+            "sent_at": iso(m.timestamp), "text": m.content,
+            "version_shown": m.version_id if m.role == "user" else None,
+            "generation": self.key("gen", reply.id) if reply is not None else None,
+            "reply_seconds": m.response_time if m.role == "assistant" else None,
+        })
+
+    def generation_csv_row(self, files, g):
+        dims = json.loads(g.dimensions) if g.dimensions else {}
+        files.row("generations.csv", {
+            "generation": self.key("gen", g.id), "conversation": self.key("conv", g.conversation_id),
+            "participant": self.uuid.get(g.user_id), "prompt_message": self.key("msg", g.prompt_message_id),
+            "response_message": self.key("msg", g.response_message_id), "attempt": g.attempt,
+            "retry_of": self.key("gen", g.retry_of_id), "is_selected": bool(g.is_selected),
+            "purpose": g.purpose, "status": g.status, "finish_reason": g.finish_reason,
+            "error_type": g.error_type, "http_status": g.http_status, "model_label": g.model_label,
+            "provider": g.provider_slug, "requested_model": g.requested_api_model_id,
+            "served_model": g.served_model, "temperature": g.temperature, "max_tokens": g.max_tokens,
+            "input_tokens": g.input_tokens, "output_tokens": g.output_tokens, "cached_tokens": g.cached_tokens,
+            "cache_write_tokens": g.cache_write_tokens, "reasoning_tokens": g.reasoning_tokens,
+            "latency_ms": g.latency_ms, "started_at": iso(g.started_at), "completed_at": iso(g.completed_at),
+            "request_format": g.request_format, "request_sha256": g.request_sha256,
+            "system_prompt_sha256": g.system_prompt_sha256, "exercise_version": dims.get("exercise_version"),
+            "history_left_out": g.meta().get("history_left_out", 0),
+        })
+
+    def instructions(self, files, g, texts):
+        """Each distinct set of instructions once, the safety plan taken out."""
+        sha = g.system_prompt_sha256
+        if not sha or sha in self.instructions_written:
+            return
+        self.instructions_written.add(sha)
+        text, redacted = without_safety_plan(texts.get(sha))
+        files.line("instructions.jsonl", {"sha256": sha, "text": text, "safety_plan_removed": redacted})
+
+    def user_row(self, c, m, turn, previous):
+        return {
+            "key": self.key("msg", m.id),
+            "purpose": "user",
+            "status": "scripted",
+            "conversation_key": self.key("conv", c.id),
+            "turn_index": turn[m.id],
+            "parent_key": self.key("gen", previous.id) if previous is not None else None,
+            "is_selected": True,
+            "prompt_text": m.content,
+            "prompt_sha256": capture.sha256(m.content),
+            "participant_uuid": self.uuid.get(c.user_id),
+            "generated_at": iso(m.timestamp),
+            "data_tier": "restricted",
+            "surface_meta": {"cloze": {"version_shown": m.version_id}},
+        }
+
+    def generation_row(self, g, turn, sent, texts):
+        meta = g.meta()
+        position = turn.get(g.response_message_id)
+        if position is None and g.prompt_message_id in turn:
+            position = turn[g.prompt_message_id] + 1
+        joined = record.join_runs(record.entries(sent)) if sent else []
+        raw = texts.get(g.raw_response_sha256)
+        return {
+            "key": self.key("gen", g.id),
+            "purpose": g.purpose,
+            "status": g.status,
+            "conversation_key": self.key("conv", g.conversation_id),
+            "turn_index": position,
+            "parent_key": self.key("msg", g.prompt_message_id),
+            "is_selected": bool(g.is_selected),
+            "cell_key": g.cell_key,
+            "dimensions": json.loads(g.dimensions) if g.dimensions else None,
+            "prompt_text": joined[-1]["content"] if joined and joined[-1]["role"] == "user" else None,
+            "prompt_sha256": g.prompt_sha256,
+            # The instructions are in instructions.jsonl, by this sha256.
+            "system_prompt_text": None,
+            "system_prompt_sha256": g.system_prompt_sha256,
+            "participant_uuid": self.uuid.get(g.user_id),
+            "model": {"label": g.model_label or "unknown", "api_model_id": g.requested_api_model_id or "unknown",
+                      "provider": g.provider_slug, "served_model": g.served_model},
+            "params": {"temperature": g.temperature, "top_p": g.top_p, "max_tokens": g.max_tokens, "seed": g.seed,
+                       "reasoning_level": g.reasoning_level,
+                       "stop_sequences": json.loads(g.stop_sequences) if g.stop_sequences else [],
+                       "requested": json.loads(g.sampling_requested) if g.sampling_requested else None,
+                       "reported": json.loads(g.sampling_reported) if g.sampling_reported else None},
+            "finish_reason": g.finish_reason,
+            "error_type": g.error_type,
+            "error_message": g.error_message,
+            "usage": {"input_tokens": g.input_tokens, "output_tokens": g.output_tokens,
+                      "cached_tokens": g.cached_tokens, "reasoning_tokens": g.reasoning_tokens},
+            "latency_ms": g.latency_ms,
+            "api_cost": g.api_cost,
+            "provider_response_id": g.provider_response_id,
+            "system_fingerprint": g.system_fingerprint,
+            "attempt": g.attempt,
+            "generated_at": iso(g.generated_at),
+            "data_tier": g.data_tier,
+            "response_text": texts.get(g.response_sha256),
+            "raw_response": json.loads(raw) if raw else None,
+            "reasoning_text": texts.get(g.reasoning_sha256),
+            # What generation.v1 has no field for yet (MindBench's capture spec).
+            "surface_meta": {"cloze": {
+                "retry_of_key": self.key("gen", g.retry_of_id), "retry_reason": meta.get("retry_reason"),
+                "response_message_key": self.key("msg", g.response_message_id),
+                "http_status": g.http_status, "request_id": g.request_id,
+                "cache_write_tokens": g.cache_write_tokens, "service_tier_served": g.service_tier_served,
+                "started_at": iso(g.started_at), "completed_at": iso(g.completed_at),
+                "time_precision": g.time_precision,
+                "request_format": g.request_format, "request_sha256": g.request_sha256,
+                "request_rebuilds": meta.get("request_rebuilds"), "notice_sha256": g.notice_sha256,
+                "history": g.history_ids(), "history_left_out": meta.get("history_left_out"),
+                "refusal_category": meta.get("refusal_category"), "reasoning_form": meta.get("reasoning_form"),
+                "endpoint": meta.get("endpoint"), "sdk": meta.get("sdk"), "api_version": meta.get("api_version"),
+            }},
+        }
+
+    def request_line(self, files, g, sent, texts):
+        """A request as sent: always for one stored whole (it can't be rebuilt
+        from these files), and for every call when asked for (all_requests)."""
+        if g.raw_request_sha256:
+            body = json.loads(texts[g.raw_request_sha256])
+        elif self.all_requests and g.request_format and sent is not None:
+            adapter = adapters.BY_FORMAT.get(g.request_format)
+            body = adapter.build(g.requested_api_model_id, record.settings_of(g), texts.get(g.system_prompt_sha256),
+                                 record.join_runs(record.entries(sent)), texts.get(g.notice_sha256)) if adapter else None
+            if body is None or capture.sha256(capture.canonical(body)) != g.request_sha256:
+                files.line("requests.jsonl", {"key": self.key("gen", g.id), "raw_request": None,
+                                              "error": "The request couldn't be rebuilt from its record."})
+                return
+        else:
+            return
+        body, redacted = redact(body)
+        files.line("requests.jsonl", {"key": self.key("gen", g.id), "raw_request": body,
+                                      "safety_plan_removed": redacted})
+        self.counts["requests"] += 1
+
+    # ── Small tables ──
+
+    def participants(self, files):
+        enrolled = {}
+        for e in self.enrollments():
+            enrolled.setdefault(e.patient_id, []).append(e)
+        convs = {}
+        for c in self.conversations:
+            convs.setdefault(c.user_id, []).append(c)
+        for p in self.people:
+            mine, theirs = enrolled.get(p.id, []), convs.get(p.id, [])
+            files.row("participants.csv", {
+                "participant": p.participant_uuid,
+                "in_study": any(e.is_active for e in mine),
+                "first_enrolled_at": iso(min((e.enrolled_at for e in mine if e.enrolled_at), default=None)),
+                "test_participant": bool(p.is_test),
+                "left_out": p.excluded_at is not None,
+                "left_out_reason": p.exclusion_reason,
+                "left_out_at": iso(p.excluded_at),
+                "data_exported": p.id in self.included,
+                "conversations": len(theirs),
+                "first_conversation_at": iso(min((c.created_at for c in theirs if c.created_at), default=None)),
+                "conversations_without_version": sum(1 for c in theirs if not c.version_id),
+            })
+
+    def enrollments(self):
+        if not self.flows or not self.uuid:
+            return []
+        return (FlowEnrollment.query.filter(FlowEnrollment.flow_id.in_(list(self.flows)),
+                                            FlowEnrollment.patient_id.in_(list(self.uuid)))
+                .order_by(FlowEnrollment.id).all())
+
+    def enrollment_rows(self, files):
+        for e in self.enrollments():
+            files.row("enrollments.csv", {
+                "participant": self.uuid[e.patient_id], "flow_id": e.flow_id,
+                "flow_name": self.flows[e.flow_id].name if e.flow_id in self.flows else None,
+                "enrolled_at": iso(e.enrolled_at), "status": e.status or FlowEnrollment.STATUS_ACTIVE,
+                "withdrawn_at": iso(e.withdrawn_at)})
+
+    def versions(self, files):
+        versions = []
+        for part in chunks(self.version_ids):
+            versions += ExerciseVersion.query.filter(ExerciseVersion.id.in_(part)).all()
+        versions.sort(key=lambda v: v.id)
+        for v in versions:
+            d = v.data()
+            files.row("exercise_versions.csv", {
+                "version": v.id, "sha256": v.sha256, "exercise_id": v.flow_chat_id, "exercise_copy": v.template_id,
+                "title": d.get("title"), "model": (d.get("model") or {}).get("identifier"),
+                "length": d.get("length"), "instructions_sha256": (d.get("instructions") or {}).get("sha256"),
+                "first_seen_at": iso(v.created_at)})
+        files.text("exercise_versions.json", json.dumps(
             [{"version": v.id, "sha256": v.sha256, "first_seen_at": iso(v.created_at), "content": v.data()}
-             for v in export.versions], indent=2, ensure_ascii=False))
-    return buffer.getvalue(), summary
+             for v in versions], indent=2, ensure_ascii=False))
+        return len(versions)
+
+    def changes(self, files):
+        query = (AuditLog.query.filter(AuditLog.actor_id == self.researcher.id,
+                                       AuditLog.target_type.in_(STUDY_TARGETS),
+                                       AuditLog.action.notin_(STUDY_ACTIONS_LEFT_OUT))
+                 .order_by(AuditLog.created_at, AuditLog.id))
+        for a in query.yield_per(500):
+            files.row("study_changes.csv", {"when": iso(a.created_at), "action": a.action,
+                                            "target_type": a.target_type, "target_id": a.target_id,
+                                            "details": a.details})
+
+
+def build(researcher, now=None, all_requests=False):
+    """(a temporary file holding the ZIP, positioned at its start; a summary
+    of what's in it). Gives participants who have none an export id
+    (users.participant_uuid): the caller commits. all_requests: rebuild every
+    request into requests.jsonl, not only those stored whole."""
+    from .. import __version__   # here: llm_chat imports its routes before setting it
+    now = time.time() if now is None else now
+    export = Export(researcher, current_app.config.get("CLOZE_INSTANCE") or "cloze", all_requests)
+    export.gather()
+    with tempfile.TemporaryDirectory(prefix="cloze-export-") as folder:
+        files = Files(folder)
+        files.touch(*CSV_COLUMNS, "generations.jsonl", "instructions.jsonl", "requests.jsonl")
+        export.participants(files)
+        export.enrollment_rows(files)
+        conversations = export.conversations
+        for i in range(0, len(conversations), BATCH):
+            export.batch(files, conversations[i:i + BATCH])
+        versions = export.versions(files)
+        export.changes(files)
+        summary = {"participants": len(export.people), "participants_exported": len(export.included),
+                   "conversations": len(conversations), **export.counts, "exercise_versions": versions,
+                   "instructions": len(export.instructions_written)}
+        files.text("README.txt", README.format(instance=export.instance, exported_at=iso(now), version=__version__))
+        files.text("manifest.json", json.dumps({
+            "format": FORMAT, "cloze_version": __version__, "instance": export.instance,
+            "exported_at": iso(now), "run_key": f"cloze:{export.instance}:study:{researcher.id}",
+            "contract": {"generations.jsonl": "generation.v1 (one $defs/generation row per line)"},
+            "all_requests": all_requests, "counts": summary}, indent=2, ensure_ascii=False))
+        target = tempfile.TemporaryFile()
+        files.zip_to(target)
+    target.seek(0)
+    return target, summary
 
 
 def participant_transcripts(researcher, participant, now=None):
@@ -470,11 +572,20 @@ The researcher's own participants. Each appears only by a random id (participant
 every export. Test participants and accounts the team left out of the study's data are listed in
 participants.csv, with the reason, but nothing they wrote is in this export (data_exported = false).
 
+Each participant's own safety plan, which is part of the AI's instructions, is taken out: it's
+replaced by "[The participant's safety plan, left out of this export. sha256: ...]". The text that
+participants and the AI wrote is exported as it is, and can itself identify people.
+
 Telling pilot data apart
 ------------------------
 Conversations that started on Cloze 0.9.0 or later have an exercise version (version_at_start in
 conversations.csv); older ones don't. participants.csv also gives each participant's first
 enrolment and first conversation, so the data can be split by date or by person.
+
+Spreadsheets
+------------
+In the CSVs, text that a spreadsheet would run as a formula (starting with = + - @, a tab or a
+return) starts with an apostrophe. The exact text is in the JSONL files.
 
 Files
 -----
@@ -495,17 +606,23 @@ generations.csv      Every model call, one row per attempt (retries included, is
                      times. Calls are recorded from Cloze 0.9.0.
 generations.jsonl    The same calls, and each participant message, as MindBench generation.v1 rows
                      (one $defs/generation row per line), for conversations that started on 0.9.0 or
-                     later. Texts are inline under data_tier "restricted". Fields generation.v1 has
-                     no place for yet (HTTP status, request id, retry link, request fingerprint) are
-                     under surface_meta.cloze.
-requests.jsonl       Each call's request as sent, rebuilt from its record and checked against its
-                     fingerprint (request_sha256): {{"key", "raw_request"}}. A request that couldn't be
-                     rebuilt has raw_request null and says why.
+                     later. Texts are inline under data_tier "restricted", except the instructions,
+                     which are in instructions.jsonl by system_prompt_sha256. Fields generation.v1
+                     has no place for yet (HTTP status, request id, retry link, request fingerprint)
+                     are under surface_meta.cloze.
+instructions.jsonl   Each distinct set of instructions the AI was given, once: {{"sha256", "text",
+                     "safety_plan_removed"}}. sha256 is of the instructions as sent, before the
+                     safety plan was taken out.
+requests.jsonl       Requests as sent, for the few calls whose request was stored whole. An export
+                     made with ?requests=all rebuilds every call's request here, checked against its
+                     fingerprint (request_sha256), the safety plan taken out. Otherwise each request
+                     can be put together from its row: the instructions, the messages it names
+                     (surface_meta.cloze.history), any turn-limit notice, and the settings.
 exercise_versions.csv / .json
                      Each exercise version referred to: everything the exercise showed and set (title,
                      purpose, model, length, greeting, characters, guide, Need help?, safety
                      information, writing animation) and the fingerprint of its instructions without
-                     the participant's own sections (their safety plan). The .json has each in full.
+                     the participant's own sections. The .json has each in full.
 study_changes.csv    Changes made in Study Design (exercises, groups, flows, study settings, prompts,
                      characters, guides, media), with before and after values where recorded. Recorded
                      in full from Cloze 0.8.0.
@@ -514,9 +631,9 @@ manifest.json        What this export is, and the counts.
 What the AI was given
 ---------------------
 A conversation's instructions are fixed when it starts. Each model call records the exact
-instructions sent (system_prompt_text in generations.jsonl), the messages sent (by id), any
-turn-limit notice, and every setting. From 0.9.0 the AI is sent the whole conversation, leaving out
-the oldest messages only past the model's context limit (history_left_out).
+instructions sent (by sha256), the messages sent (by id), any turn-limit notice, and every setting.
+From 0.9.0 the AI is sent the whole conversation, leaving out the oldest messages only past the
+model's context limit (history_left_out).
 
 Older data
 ----------
