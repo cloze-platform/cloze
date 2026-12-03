@@ -6,7 +6,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
-## [0.9.0] - Unreleased
+## [0.9.0] - 2026-12-03
 
 The study records release. Every model call is recorded, in MindBench's call-record shape. Each conversation records the version of its exercise that it started with. A research team can export the study's data for analysis. The AI is now sent the whole conversation, and saving an exercise updates the copies participants haven't started. Conversations from before 0.9.0 have no exercise version, so a team that keeps them as pilot data can tell them apart.
 
@@ -386,8 +386,8 @@ The first release from cloze-platform:
 
 The cloze.uk production baseline.
 
-[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.8.2...HEAD
-[0.9.0]: https://github.com/cloze-platform/cloze/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/cloze-platform/cloze/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/cloze-platform/cloze/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/cloze-platform/cloze/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/cloze-platform/cloze/compare/v0.7.0...v0.8.0
