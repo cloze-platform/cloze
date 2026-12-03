@@ -6,11 +6,19 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+## [0.9.0] - Unreleased
+
+The study records release. Every model call is recorded, in MindBench's call-record shape. Each conversation records the version of its exercise that it started with. A research team can export the study's data for analysis. The AI is now sent the whole conversation, and saving an exercise updates the copies participants haven't started. Conversations from before 0.9.0 have no exercise version, so a team that keeps them as pilot data can tell them apart.
+
 ### Upgrade
 1. **Back up the database.**
-2. **Run `python migrate_schema.py --apply` before starting this version.** It creates three tables, `generations`, `generation_bodies` and `exercise_versions`. It adds `version_id` to `conversations` and `messages`, and four columns to `users` (`excluded_at`, `excluded_by`, `exclusion_reason`, `participant_uuid`, with a unique index on the last). (A database migrated by an earlier 0.9 build also gets `generations.notice_sha256`.)
+2. **Run `python migrate_schema.py --apply` before starting this version.** The new code reads the new tables and columns, so it can't run on the old schema. Run it without `--apply` first to see what it will do. It creates three tables, `generations`, `generation_bodies` and `exercise_versions`. It adds `version_id` to `conversations` and `messages`, and four columns to `users` (`excluded_at`, `excluded_by`, `exclusion_reason`, `participant_uuid`, with a unique index on the last). (A database migrated by an earlier 0.9 build also gets `generations.notice_sha256`.)
    - **On PostgreSQL it also changes three times stored as `REAL` to `DOUBLE PRECISION`:** `users.locked_until`, `flow_enrollments.withdrawn_at` and `conversations.ended_at`.
    - **It gives way to a running app.** Each change runs on its own with a 5-second lock timeout, and is tried again when the app holds the lock. Indexes are built `CONCURRENTLY`. If it stops because it couldn't get a lock, run it again: the changes before that point are kept.
+3. **Check for models that are switched off.** A conversation under way whose model an admin has turned off now stops at its next message. Before, it carried on.
+4. **Expect larger requests in long conversations.** The AI is now sent the whole conversation instead of the latest 20 messages. Providers cache the repeated start of each request, which lowers the cost of the repeated part.
+
+One new optional setting, `CLOZE_INSTANCE`, names this instance in a study export's keys. It defaults to the host name of `CLOZE_PUBLIC_URL`. The `google-genai` package is no longer needed.
 
 ### Added
 - **Every model call is recorded,** one row per attempt, in MindBench's call-record shape (`generations`). That includes a report's AI summary (purpose `analyst`). A row holds:
@@ -379,6 +387,7 @@ The first release from cloze-platform:
 The cloze.uk production baseline.
 
 [Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.8.2...HEAD
+[0.9.0]: https://github.com/cloze-platform/cloze/compare/v0.8.2...HEAD
 [0.8.2]: https://github.com/cloze-platform/cloze/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/cloze-platform/cloze/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/cloze-platform/cloze/compare/v0.7.0...v0.8.0
