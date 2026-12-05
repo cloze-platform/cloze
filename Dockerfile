@@ -28,6 +28,8 @@ COPY . .
 
 RUN useradd --system --uid 10001 --no-create-home cloze
 USER cloze
+# cloze has no home folder, so give fontconfig (weasyprint's PDFs) a cache it can write.
+ENV XDG_CACHE_HOME=/tmp/.cache
 
 EXPOSE 8000
 
