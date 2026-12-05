@@ -621,7 +621,8 @@ def create_model():
         visible=data.get('visible', True),
     )
     db.session.add(model)
-    _log_action('model_created', 'model', details={'name': data['name']})
+    db.session.flush()
+    _log_action('model_created', 'model', model.id, {'name': data['name']})
     db.session.commit()
     return jsonify({'id': model.id})
 
@@ -969,7 +970,8 @@ def create_prompt():
         visible=True,
     )
     db.session.add(prompt)
-    _log_action('prompt_created', 'system_prompt', details={'name': name})
+    db.session.flush()
+    _log_action('prompt_created', 'system_prompt', prompt.id, {'name': name})
     db.session.commit()
     return jsonify({'id': prompt.id, 'name': prompt.name}), 201
 

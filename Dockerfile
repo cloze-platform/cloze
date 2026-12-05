@@ -28,10 +28,15 @@ COPY . .
 
 RUN useradd --system --uid 10001 --no-create-home cloze
 USER cloze
+# cloze has no home folder, so give fontconfig (weasyprint's PDFs) a cache it can write.
+ENV XDG_CACHE_HOME=/tmp/.cache
 
 EXPOSE 8000
 
 # HTTPS on 8000, with a certificate the entrypoint generates at start.
+# --keep-alive stays above the load balancer's idle_timeout (120 s), or the
+# load balancer reuses a connection gunicorn is closing and answers 502.
 ENTRYPOINT ["sh", "/app/scripts/docker-entrypoint.sh"]
 CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--certfile", "/tmp/tls/cert.pem", "--keyfile", "/tmp/tls/key.pem", \
-     "--workers", "2", "--threads", "4", "--timeout", "120", "--access-logfile", "-", "llm_chat:create_app()"]
+     "--workers", "2", "--threads", "4", "--timeout", "120", "--keep-alive", "125", \
+     "--access-logfile", "-", "llm_chat:create_app()"]

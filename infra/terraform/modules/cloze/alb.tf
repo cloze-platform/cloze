@@ -25,7 +25,7 @@ resource "aws_lb" "main" {
   security_groups    = [aws_security_group.alb.id]
 
   drop_invalid_header_fields = true
-  idle_timeout               = 120 # LLM responses can take a while
+  idle_timeout               = 120 # LLM responses can take a while; gunicorn's --keep-alive (Dockerfile) must stay above this
 }
 
 resource "aws_lb_target_group" "web" {
