@@ -694,7 +694,8 @@ def create_provider_prompt():
         visible=True,
     )
     db.session.add(prompt)
-    _log_provider_action('prompt_created', 'system_prompt', details={'name': name})
+    db.session.flush()
+    _log_provider_action('prompt_created', 'system_prompt', prompt.id, {'name': name})
     db.session.commit()
     return jsonify({'id': prompt.id, 'name': prompt.name}), 201
 
