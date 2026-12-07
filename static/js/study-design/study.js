@@ -1,12 +1,29 @@
 // The study's settings (the top of the outline), a group, and a new group.
 import { api, confirmChanges, count, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
-import { Draft, greetingFields, needHelpEditor } from './form.js';
+import { Draft, greetingFields, livePreview, needHelpEditor, pictureTools } from './form.js';
+import { MARKDOWN_HELP, pagesList } from './pages.js';
 import { hiddenNotice, visibilityRow } from './visibility.js';
 
 const STUDY_NAMES = {
   study_instructions: 'Study instructions', greeting_text: 'Greeting', greeting_asset_id: 'Greeting image',
-  need_help: 'Need help?', writing_indicator: 'While a reply is written',
+  need_help: 'Need help?', writing_indicator: 'While a reply is written', study_message: 'Home message',
 };
+
+// The Home message: Markdown under Welcome on participants' Home, beside
+// what they see (renderStudyMarkdown, static/js/shared.js).
+function homeMessage(app, draft) {
+  const text = draft.textarea('study_message', { rows: 8, class: 'sd-textarea sd-mono', 'aria-label': 'Home message',
+    placeholder: 'For example: what the study is, and which exercise to start with.' });
+  const preview = livePreview(draft, () => window.renderStudyMarkdown(`# Welcome\n\n${draft.value('study_message') || ''}`),
+    { class: 'sd-phone-screen sd-guide-preview sd-study-preview' });
+  return h('div', { class: 'sd-main', style: 'gap: 20px' },
+    h('div', { style: 'flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 10px' },
+      text, pictureTools(app, draft, 'study_message', text),
+      help(`Shown under Welcome at the top of participants’ Home. Leave it empty for no message. ${MARKDOWN_HELP}`)),
+    h('figure', { style: 'flex: 1 1 300px; margin: 0; display: flex; flex-direction: column; gap: 8px' },
+      h('figcaption', { class: 'sd-help', style: 'margin: 0; font-weight: 600' }, 'What participants see'),
+      h('div', { class: 'sd-phone' }, preview)));
+}
 
 // What participants see while a reply is written (static/participant/writing.js).
 const WRITING = [
@@ -51,6 +68,7 @@ export function renderStudy(app) {
     greeting_asset_id: flags.greeting_asset ? flags.greeting_asset.id : null,
     need_help: flags.need_help || null,
     writing_indicator: flags.writing_indicator || 'dots',
+    study_message: flags.study_message || '',
   });
 
   async function save() {
@@ -59,7 +77,7 @@ export function renderStudy(app) {
     if (!await confirmChanges('Save study settings?', null, reachItems(report, STUDY_NAMES))) return;
     const body = {};
     if ('study_instructions' in draft.edits) body.system_context_override = draft.value('study_instructions');
-    for (const f of ['greeting_text', 'greeting_asset_id', 'need_help', 'writing_indicator']) if (f in draft.edits) body[f] = draft.value(f);
+    for (const f of ['greeting_text', 'greeting_asset_id', 'need_help', 'writing_indicator', 'study_message']) if (f in draft.edits) body[f] = draft.value(f);
     try {
       await api('PUT', '/api/provider/my-flags', body);
       draft.discard();
@@ -73,6 +91,8 @@ export function renderStudy(app) {
   return h('div', { class: 'sd-wide' },
     h('div', {}, h('p', { class: 'sd-kicker' }, 'Every exercise in this study'), h('h2', { class: 'sd-h' }, 'Study settings')),
     h('div', { class: 'sd-form' },
+      row('Home message', homeMessage(app, draft)),
+      row('Study pages', pagesList(app)),
       row('Study instructions',
         draft.textarea('study_instructions', { rows: 8, 'aria-label': 'Study instructions',
           placeholder: 'What the AI should know about this study, for every exercise. Leave empty to use Cloze’s default.' }),

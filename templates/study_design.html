@@ -5,9 +5,11 @@
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/study-design.css') }}">
-{# The writing animations' preview: participants' colours, light, whatever this page's theme. #}
+{# The writing animations' and study pages' previews: participants' colours,
+   light, whatever this page's theme. prose.css styles a page's video card. #}
 <link rel="stylesheet" href="{{ url_for('static', filename='participant/writing.css') }}">
-<style>.sd-writing-screen { {{ participant_light_tokens|safe }} }</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='participant/prose.css') }}">
+<style>.sd-writing-screen, .sd-study-preview { {{ participant_light_tokens|safe }} }</style>
 {% endblock %}
 
 {% block header_actions %}

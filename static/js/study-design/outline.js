@@ -18,7 +18,7 @@ export function renderOutline(app) {
   const study = h('button', {
     type: 'button', class: 'sd-study', 'aria-current': String(route.view === 'study'),
     onclick: () => app.go('#study'),
-  }, h('strong', {}, 'Study settings'), h('span', {}, 'Instructions for every exercise, and defaults'));
+  }, h('strong', {}, 'Study settings'), h('span', {}, 'Home message, pages, instructions and defaults'));
 
   const list = groups.length ? groups.map((group) => {
     const blocking = (e) => e.problems.filter((p) => p.blocking);

@@ -6,6 +6,7 @@
 //   #add-group                  a new group
 //   #exercise/<id>/<tab>        an exercise (basics, characters, guide, ai, advanced)
 //   #guide/<id or new>/<exercise id>   the guide editor, from an exercise
+//   #page/<id or new>           a study page's editor, from Study settings
 //   #preview/<exercise id>      what the participant sees and what the AI is told
 //   #participants               the study's participants
 import { get, h, toast } from './ui.js';
@@ -13,11 +14,12 @@ import { renderOutline } from './outline.js';
 import { renderStudy, renderGroup, renderAddGroup } from './study.js';
 import { renderExercise } from './exercise.js';
 import { renderGuideEditor } from './guide.js';
+import { renderPageEditor } from './pages.js';
 import { renderPreview } from './preview.js';
 import { renderParticipants } from './participants.js';
 
 export const app = {
-  study: null, flags: null, prompts: [], speakers: [], guides: [], media: [],
+  study: null, flags: null, prompts: [], speakers: [], guides: [], pages: [], media: [],
   // Unsaved edits, by exercise and tab ("12:ai"), kept while moving around.
   drafts: {},
   route: { view: 'study' },
@@ -34,6 +36,7 @@ export const app = {
     if (all || what.includes('prompts')) jobs.push(get('/api/system_prompts').then((d) => { this.prompts = d; }));
     if (all || what.includes('speakers')) jobs.push(get('/api/provider/speakers').then((d) => { this.speakers = d.speakers; }));
     if (all || what.includes('guides')) jobs.push(get('/api/provider/guides').then((d) => { this.guides = d.guides; }));
+    if (all || what.includes('pages')) jobs.push(get('/api/provider/study-pages').then((d) => { this.pages = d.pages; }));
     if (all || what.includes('media')) {
       jobs.push(get('/api/provider/media').then((d) => { this.media = (d.assets || []).filter((a) => a.kind === 'image'); })
         .catch(() => { this.media = []; }));
@@ -70,6 +73,7 @@ export const app = {
     try {
       if (this.route.view === 'participants') { view.replaceChildren(renderParticipants(this)); return; }
       if (this.route.view === 'guide') { view.replaceChildren(renderGuideEditor(this, this.route)); return; }
+      if (this.route.view === 'page') { view.replaceChildren(renderPageEditor(this, this.route)); return; }
       if (this.route.view === 'preview') { view.replaceChildren(renderPreview(this, this.route.id)); return; }
       if (this.route.view === 'exercise') {
         const found = this.exercise(this.route.id);
@@ -102,6 +106,7 @@ function parse(hash) {
     case 'add-group': return { view: 'add-group' };
     case 'exercise': return { view: 'exercise', id, tab: parts[2] || 'basics' };
     case 'guide': return { view: 'guide', id: parts[1] === 'new' ? null : id, from: Number(parts[2]) || null };
+    case 'page': return { view: 'page', id: parts[1] === 'new' ? null : id };
     case 'preview': return { view: 'preview', id };
     default: return { view: 'study' };
   }
