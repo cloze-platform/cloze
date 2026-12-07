@@ -340,6 +340,25 @@
       </div>
     </section>
 
+    {# Safety checks: the classifier and the worker (services/safety) #}
+    <section class="mb-8 rounded-lg border border-stone-200 bg-white">
+      <div class="border-b border-stone-100 bg-violet-50/60 px-5 py-3">
+        <h3 class="text-sm font-semibold text-stone-900">Safety Checks</h3>
+        <p class="mt-0.5 text-xs text-stone-500">The model that checks participant messages and AI replies, for every study that turns checks on. Each check records the model and the prompt version.</p>
+      </div>
+      <div class="p-5">
+        <label for="safetyClassifier" class="mb-1 block text-xs font-medium text-stone-500 uppercase tracking-wide">Classifier model</label>
+        <div class="flex flex-wrap items-center gap-3">
+          <select id="safetyClassifier" class="rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none"></select>
+          <button onclick="saveSafetyClassifier()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+          <span id="safetySaveStatus" class="text-xs text-stone-400"></span>
+        </div>
+        <p class="mt-1 text-xs text-stone-400">Only Google models can be the classifier so far. Participants' messages are sent to the classifier's provider, so choose one your study's consent covers.</p>
+        <div class="mt-4 rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700" id="safetyWorkerStatus">Loading…</div>
+        <button id="safetyRequeue" onclick="requeueFailedChecks()" class="mt-2 hidden rounded-md border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50">Try failed checks again</button>
+      </div>
+    </section>
+
     {# System Prompts Library #}
     <section class="mb-8 rounded-lg border border-stone-200 bg-white">
       <div class="flex items-center justify-between border-b border-stone-100 bg-violet-50/60 px-5 py-3">
@@ -592,7 +611,7 @@
     // Lazy load tab data
     if (tabId === 'patients' && patientsData.length === 0) loadPatients();
     if (tabId === 'providers' && providersData.length === 0) loadProviders();
-    if (tabId === 'settings') { loadSettings(); loadModels(); loadAdminPrompts(); loadAssignments(); }
+    if (tabId === 'settings') { loadSettings(); loadModels(); loadSafety(); loadAdminPrompts(); loadAssignments(); }
   }
 
   // Listen for hash changes (sidebar clicks)
@@ -1415,6 +1434,75 @@
     } catch (error) {
       console.error('Error loading settings:', error);
     }
+  }
+
+  // ── Safety checks ──
+  function ago(seconds) {
+    if (seconds == null) return '';
+    if (seconds < 90) return seconds + ' s ago';
+    if (seconds < 5400) return Math.round(seconds / 60) + ' min ago';
+    return Math.round(seconds / 3600) + ' h ago';
+  }
+
+  function renderSafety(s) {
+    var select = document.getElementById('safetyClassifier');
+    select.innerHTML = '';
+    var none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'None (checks off everywhere)';
+    select.appendChild(none);
+    s.models.forEach(function(m) {
+      var option = document.createElement('option');
+      option.value = m.id;
+      option.textContent = m.name + ' (' + m.model_identifier + ')' + (m.can_classify ? '' : ' — can\u2019t classify');
+      option.disabled = !m.can_classify;
+      option.selected = m.id === s.classifier_model_id;
+      select.appendChild(option);
+    });
+    var worker = s.worker ? 'Worker last checked in ' + ago(s.worker.age_seconds) + '.'
+                          : 'No worker has checked in yet, so checks wait.';
+    if (s.worker && s.worker.age_seconds > 60) worker += ' It may be down.';
+    var waiting = s.waiting ? s.waiting + ' waiting (oldest ' + ago(s.oldest_waiting_seconds) + ').' : 'None waiting.';
+    var failed = s.failed ? ' ' + s.failed + ' failed (' + s.failed_last_day + ' in the last day).' : '';
+    var status = document.getElementById('safetyWorkerStatus');
+    status.textContent = worker + ' ' + s.done + ' checked. ' + waiting + failed;
+    status.classList.toggle('bg-amber-50', !s.worker || s.worker.age_seconds > 60 || s.failed > 0);
+    document.getElementById('safetyRequeue').classList.toggle('hidden', !s.failed);
+  }
+
+  async function loadSafety() {
+    try {
+      var resp = await fetch('/api/admin/safety');
+      renderSafety(await resp.json());
+    } catch (error) {
+      document.getElementById('safetyWorkerStatus').textContent = 'Couldn\u2019t load the safety checks status.';
+    }
+  }
+
+  async function saveSafetyClassifier() {
+    var statusEl = document.getElementById('safetySaveStatus');
+    var value = document.getElementById('safetyClassifier').value;
+    statusEl.className = 'text-xs text-stone-400';
+    statusEl.textContent = 'Saving…';
+    var resp = await fetch('/api/admin/safety', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classifier_model_id: value ? Number(value) : null })
+    });
+    var body = await resp.json().catch(function() { return {}; });
+    if (!resp.ok) {
+      statusEl.className = 'text-xs text-red-500';
+      statusEl.textContent = body.error || 'Error saving';
+      return;
+    }
+    statusEl.className = 'text-xs text-emerald-600';
+    statusEl.textContent = 'Saved';
+    renderSafety(body);
+  }
+
+  async function requeueFailedChecks() {
+    var resp = await fetch('/api/admin/safety/requeue-failed', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (resp.ok) renderSafety(await resp.json());
   }
 
   async function loadModels() {

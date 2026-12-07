@@ -8,8 +8,9 @@ from ..extensions import db
 from ..models import (
     User, ProviderPatient, Conversation, Message,
     AdminSettings, UserSettings, ChatWindow, Report, SafetyPlan, Model, SystemPrompt,
-    AuditLog, EscalationEvent, ProviderFeatureFlags,
+    AuditLog, EscalationEvent, ProviderFeatureFlags, SafetyCheck, WorkerHeartbeat,
 )
+from ..services.safety import settings as safety_settings
 
 admin_bp = Blueprint("admin", __name__, url_prefix="")
 
@@ -514,6 +515,8 @@ def get_admin_settings():
 @role_required('admin')
 def update_admin_settings():
     data = request.json or {}
+    if safety_settings.CLASSIFIER_SETTING in data:
+        return jsonify({'error': 'Set the classifier on its own (PUT /api/admin/safety), where it is checked.'}), 400
     for setting_name, setting_value in data.items():
         existing = AdminSettings.query.filter_by(setting_name=setting_name).first()
         value = json.dumps(setting_value) if isinstance(setting_value, (dict, list)) else str(setting_value)
@@ -529,6 +532,72 @@ def update_admin_settings():
         })
     db.session.commit()
     return jsonify({'status': 'success'})
+
+
+# ── Safety checks: the classifier, and the worker that runs checks ──
+
+def _safety_status():
+    now = time.time()
+    beat = (WorkerHeartbeat.query.filter_by(lane='safety').order_by(WorkerHeartbeat.beat_at.desc()).first())
+    day_start = now - 86400
+    counts = dict(db.session.query(SafetyCheck.status, db.func.count(SafetyCheck.id))
+                  .group_by(SafetyCheck.status).all())
+    oldest = (db.session.query(db.func.min(SafetyCheck.created_at))
+              .filter(SafetyCheck.status.in_((SafetyCheck.PENDING, SafetyCheck.RUNNING))).scalar())
+    model = safety_settings.classifier_model()
+    return {
+        'classifier_model_id': model.id if model else None,
+        'classifier_model_name': model.name if model else None,
+        'models': [{'id': m.id, 'name': m.name, 'provider': m.provider, 'model_identifier': m.model_identifier,
+                    'can_classify': safety_settings.can_classify(m)} for m in Model.query.order_by(Model.name)],
+        'worker': {'name': beat.name, 'beat_at': beat.beat_at, 'age_seconds': round(now - beat.beat_at),
+                   'version': beat.version} if beat else None,
+        'waiting': counts.get(SafetyCheck.PENDING, 0) + counts.get(SafetyCheck.RUNNING, 0),
+        'oldest_waiting_seconds': round(now - oldest) if oldest else None,
+        'failed': counts.get(SafetyCheck.FAILED, 0),
+        'failed_last_day': SafetyCheck.query.filter(SafetyCheck.status == SafetyCheck.FAILED,
+                                                    SafetyCheck.created_at >= day_start).count(),
+        'done': counts.get(SafetyCheck.DONE, 0),
+    }
+
+
+@admin_bp.route("/api/admin/safety")
+@role_required('admin')
+def get_safety_status():
+    return jsonify(_safety_status())
+
+
+@admin_bp.route("/api/admin/safety", methods=['PUT'])
+@role_required('admin')
+def set_safety_classifier():
+    data = request.json or {}
+    if 'classifier_model_id' not in data:
+        return jsonify({'error': 'classifier_model_id is required (null to clear it).'}), 400
+    model_id = data['classifier_model_id']
+    if model_id is not None and (not isinstance(model_id, int) or isinstance(model_id, bool)):
+        return jsonify({'error': 'classifier_model_id must be a model id or null.'}), 400
+    try:
+        before, after = safety_settings.set_classifier(model_id)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 400
+    _log_action('safety_classifier_changed', 'setting', details={
+        'setting': safety_settings.CLASSIFIER_SETTING, 'old': before, 'new': after})
+    db.session.commit()
+    return jsonify(_safety_status())
+
+
+@admin_bp.route("/api/admin/safety/requeue-failed", methods=['POST'])
+@role_required('admin')
+def requeue_failed_checks():
+    """Try failed checks again, oldest first (after an outage, say)."""
+    failed = SafetyCheck.query.filter_by(status=SafetyCheck.FAILED).all()
+    now = time.time()
+    for check in failed:
+        check.status, check.attempts, check.next_attempt_at, check.lease_until = SafetyCheck.PENDING, 0, now, None
+    _log_action('safety_checks_requeued', 'safety_check', details={'count': len(failed)})
+    db.session.commit()
+    return jsonify({'requeued': len(failed), **_safety_status()})
 
 
 @admin_bp.route("/api/admin/user/<int:user_id>/settings")
