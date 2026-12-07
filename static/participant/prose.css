@@ -1,7 +1,8 @@
 /* Markdown on the participant pages, rendered in the browser by
-   static/js/shared.js: model replies (renderMarkdown) and guides
-   (renderGuideMarkdown). Colours are the participant tokens
-   (participant/_tokens.html). */
+   static/js/shared.js: model replies (renderMarkdown), guides
+   (renderGuideMarkdown), and the study's Home message and pages
+   (renderStudyMarkdown). Colours are the participant tokens
+   (participant/_tokens.html); Study Design's previews set the same ones. */
 .p-prose > * + * { margin-top: 0.75em; }
 .p-prose ul { list-style: disc; padding-left: 1.4em; }
 .p-prose ol { list-style: decimal; padding-left: 1.4em; }
@@ -15,6 +16,36 @@
 .p-prose blockquote { padding-left: 1em; border-left: 3px solid var(--p-line-strong); color: var(--p-ink-3); }
 .p-prose table { border-collapse: collapse; } .p-prose th, .p-prose td { border: 1px solid var(--p-line); padding: 0.3em 0.6em; }
 
-/* Guides: images from the study's media library, at most the panel's width. */
-.p-guide img { max-width: 100%; height: auto; border-radius: 14px; }
-.p-guide blockquote { border-radius: 14px; background: var(--p-quiet); padding: 0.75em 1em; }
+/* Guides and study pages: images from the study's media library, at most the column's width. */
+.p-guide img, .p-study img { max-width: 100%; height: auto; border-radius: 14px; }
+.p-guide blockquote, .p-study blockquote { border-radius: 14px; background: var(--p-quiet); padding: 0.75em 1em; }
+
+/* Study pages and the Home message: headings in sizes, since a page is read on its own. */
+.p-study { overflow-wrap: anywhere; }
+.p-study h1 { font-size: 1.5em; }
+.p-study h2 { font-size: 1.3em; }
+.p-study h3 { font-size: 1.1em; }
+.p-study > :is(h1, h2, h3) { margin-top: 1.25em; }
+.p-study > :first-child { margin-top: 0; }
+[data-study-md]:not([data-study-done]) { white-space: pre-wrap; }
+
+/* A YouTube video (renderStudyMarkdown): a card with the title and a play
+   button. Nothing loads from YouTube until it's pressed; then the card holds
+   the player. */
+.cz-video { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.p-study > .cz-video { margin-top: 1.25em; margin-bottom: 1.25em; }
+.p-study > .cz-video:first-child { margin-top: 0; }
+.cz-video-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px;
+  background: var(--p-quiet); box-shadow: inset 0 0 0 1px var(--p-line); }
+.cz-video-play { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 12px; width: 100%; height: 100%; padding: 16px; border: 0; background: none;
+  color: var(--p-ink); font: inherit; cursor: pointer; }
+.cz-video-icon { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px;
+  border-radius: 999px; background: var(--p-accent); color: var(--p-on-accent); }
+.cz-video-play:hover .cz-video-icon { background: var(--p-accent-hover); }
+.cz-video-icon svg { margin-left: 4px; }
+.cz-video-title { max-width: 32em; font-size: 1.05em; font-weight: 650; line-height: 1.35; text-align: center; }
+.cz-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.cz-video-note { font-size: 13px; line-height: 1.45; color: var(--p-ink-3); }
+.cz-video-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

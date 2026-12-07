@@ -3,13 +3,21 @@ and a few pages of the researcher's own (StudyPage), written in Markdown with
 pictures from their media library and unlisted YouTube videos.
 
 Saving checks images like a guide's and keeps only YouTube links Cloze can
-read a video id from (services/researcher_markdown.py). """
+read a video id from (services/researcher_markdown.py). The participant's
+page renders the text in the browser (renderStudyMarkdown in
+static/js/shared.js), so the server only ever puts it on the page escaped.
+"""
 import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 
 from llm_chat.extensions import db as _db
 from llm_chat.models import AuditLog, MediaAsset, ProviderFeatureFlags, ProviderPatient, StudyPage
+from llm_chat.services import test_participants
 from llm_chat.services.researcher_markdown import video_links, youtube_id
 
 VIDEO = "dQw4w9WgXcQ"
@@ -210,6 +218,26 @@ def test_anything_else_gives_no_video(url):
     assert youtube_id(url) is None
 
 
+def test_the_browser_reads_youtube_links_the_same_way():
+    """static/js/shared.js youtubeVideoId, run in Node, against the same
+    cases: the player is built only from an id both sides agree on."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node isn't installed")
+    shared = Path(__file__).resolve().parent.parent / "static" / "js" / "shared.js"
+    cases = [url for url, _ in ACCEPTED] + REFUSED
+    script = (
+        "const vm = require('vm'), fs = require('fs');"
+        "const ctx = {URL, console, window: {}, location: {pathname: '/', hash: ''},"
+        " document: {getElementById: () => null, querySelectorAll: () => []}};"
+        "vm.createContext(ctx);"
+        f"vm.runInContext(fs.readFileSync({json.dumps(str(shared))}, 'utf8'), ctx);"
+        f"process.stdout.write(JSON.stringify({json.dumps(cases)}.map((u) => ctx.youtubeVideoId(u))));"
+    )
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30, check=True).stdout
+    assert json.loads(out) == [youtube_id(url) for url in cases]
+
+
 def test_a_youtube_link_on_its_own_line_is_found():
     body = "\n".join([
         "# Videos",
@@ -293,3 +321,146 @@ def test_the_message_and_pages_reach_participants_the_next_time_a_page_loads(stu
         "fields": ["study_message", "study_pages"], "rule": "page_load",
         "reaches": f"Everyone who has it ({people} participant{'s' if people != 1 else ''}), the next time a page loads.",
         "detail": None}]
+
+
+# ── What participants see ──────────────────────────────────────
+
+@pytest.fixture
+def v2_people(people, v2):
+    return people
+
+
+def _html(client, path="/dashboard", status=200):
+    resp = client.get(path)
+    assert resp.status_code == status, path
+    return resp.get_data(as_text=True)
+
+
+def _main(html):
+    return html[html.index("<main"):html.index("</main>")]
+
+
+def _rail(html):
+    return html[html.index('<nav aria-label="Study"'):html.index("</nav>")]
+
+
+def test_home_shows_the_message_under_welcome_and_links_the_pages(v2_people, login_as, db):
+    p = v2_people
+    db.session.add(ProviderFeatureFlags(provider_id=p["provider"].id, study_message="Start with **Week 1**."))
+    about = make_page(p["provider"], "About this study", position=0)
+    resources = make_page(p["provider"], "Resources", position=1)
+    hidden = make_page(p["provider"], "Draft page", hidden=True, position=2)
+    gone = make_page(p["provider"], "Old page", position=3)
+    gone.deleted_at = 1.0
+    db.session.commit()
+
+    html = _html(login_as(p["patient"]))
+    main = _main(html)
+    assert main.index("Welcome") < main.index("data-study-md") < main.index('aria-label="Study pages"')
+    assert '<div class="p-prose p-study text-base leading-[1.65] text-p-ink-2" data-study-md>Start with **Week 1**.</div>' in main
+    for page in (about, resources):
+        assert f'href="/pages/{page.id}"' in main and f'href="/pages/{page.id}"' in _rail(html)
+    assert main.index("About this study") < main.index("Resources")
+    for page in (hidden, gone):
+        assert f'/pages/{page.id}"' not in html
+    # Rendered in the browser, with the sanitiser.
+    assert "marked.min.js" in html and "purify.min.js" in html
+    assert "js/shared.js" in html and "participant/study-content.js" in html and "participant/prose.css" in html
+
+
+def test_without_a_message_home_loads_no_markdown(v2_people, login_as):
+    html = _html(login_as(v2_people["patient"]))
+    assert "data-study-md" not in html and "study-content.js" not in html and 'aria-label="Study pages"' not in html
+
+
+def test_raw_html_is_never_put_on_the_page_unsanitised(v2_people, login_as, db):
+    p = v2_people
+    nasty = '<script>alert(1)</script><iframe src="https://example.com"></iframe><b onclick="alert(2)">Hi</b>'
+    db.session.add(ProviderFeatureFlags(provider_id=p["provider"].id, study_message=nasty))
+    page = make_page(p["provider"], 'A <img src=x onerror="alert(3)"> title', body=nasty)
+    client = login_as(p["patient"])
+    for html in (_html(client), _html(client, f"/pages/{page.id}")):
+        assert "<script>alert(1)" not in html and "<iframe" not in html and "<b onclick" not in html
+        assert "<img src=x" not in html
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;&lt;iframe" in html
+
+
+def test_a_page_shows_its_text_for_the_browser_to_render(v2_people, login_as):
+    page = make_page(v2_people["provider"], body=f"## Why\n\n[How to use Cloze](https://youtu.be/{VIDEO})")
+    html = _html(login_as(v2_people["patient"]), f"/pages/{page.id}")
+    assert '<h1 id="page-heading"' in html and "About this study" in html
+    assert f"data-study-md>## Why\n\n[How to use Cloze](https://youtu.be/{VIDEO})</div>" in html
+    assert "participant/study-content.js" in html and "marked.min.js" in html
+    # Nothing on the page loads anything from YouTube or Google; the browser builds the player on play.
+    assert "<iframe" not in html and "youtube-nocookie" not in html and "ytimg" not in html
+    # The menu marks it.
+    current = re.findall(r'aria-current="page"[^>]*>.*?</a>', _rail(html), re.S)
+    assert len(current) == 1 and "About this study" in current[0]
+
+
+def test_who_sees_which_pages(v2_people, login_as, db):
+    p = v2_people
+    shown = make_page(p["provider"], "Shown")
+    hidden = make_page(p["provider"], "Hidden one", hidden=True)
+    gone = make_page(p["provider"], "Deleted")
+    gone.deleted_at = 1.0
+    theirs = make_page(p["other"], "Another study's page")
+    db.session.commit()
+
+    patient = login_as(p["patient"])
+    _html(patient, f"/pages/{shown.id}")
+    for page in (hidden, gone, theirs):
+        _html(patient, f"/pages/{page.id}", status=404)
+    _html(patient, "/pages/9999", status=404)
+
+    # Another researcher's participant sees only their own researcher's pages.
+    other_patient = login_as(p["theirs"])
+    _html(other_patient, f"/pages/{theirs.id}")
+    _html(other_patient, f"/pages/{shown.id}", status=404)
+    assert "Shown" not in _rail(_html(other_patient)) and "Another study&#39;s page" in _rail(_html(other_patient))
+
+    # Researchers don't use the participant pages.
+    _html(login_as(p["provider"]), f"/pages/{shown.id}", status=404)
+
+
+def test_a_test_participant_sees_hidden_pages_marked_hidden(v2_people, login_as, db):
+    p = v2_people
+    hidden = make_page(p["provider"], "Draft page", hidden=True)
+    tester = test_participants.create(p["provider"], "a-test-password-123")
+    db.session.commit()
+    client = login_as(tester)
+    page = _html(client, f"/pages/{hidden.id}")
+    assert "Draft page" in page and ">Hidden</span>" in page
+    rail = _rail(_html(client))
+    assert f'href="/pages/{hidden.id}"' in rail and "Hidden" in rail
+
+
+def test_pages_dont_exist_on_v1(people, login_as):
+    page = make_page(people["provider"])
+    assert login_as(people["patient"]).get(f"/pages/{page.id}").status_code == 404
+
+
+def test_pages_stay_open_while_the_study_is_closed(v2_people, login_as, db, monkeypatch):
+    p = v2_people
+    db.session.add(ProviderFeatureFlags(provider_id=p["provider"].id, access_hours_enabled=True,
+                                        access_hours_start="09:00", access_hours_end="17:00"))
+    page = make_page(p["provider"])
+    db.session.commit()
+    from llm_chat.utils import access_hours
+    monkeypatch.setattr(access_hours, "within_access_window", lambda *a, **k: False)
+
+    client = login_as(p["patient"])
+    resp = client.get("/dashboard")
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/closed")
+    assert f'href="/pages/{page.id}"' in _html(client, "/closed")
+    assert "About this study" in _html(client, f"/pages/{page.id}")
+
+
+def test_the_researchers_media_is_served_to_their_participants_only(v2_people, login_as):
+    """The Home message's pictures: the participant's own researcher's images
+    are served to them (media/access.py), another researcher's aren't."""
+    p = v2_people
+    from llm_chat.media import access
+    mine, theirs = image(p["provider"]), image(p["other"])
+    assert access.can_view(p["patient"], mine) and not access.can_view(p["patient"], theirs)
+

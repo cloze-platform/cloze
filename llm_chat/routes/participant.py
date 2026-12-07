@@ -22,7 +22,7 @@ from flask_login import current_user, login_required
 from ..extensions import db
 from ..models import Message, SafetyPlan, SavedSelection
 from ..models.settings import WRITING_INDICATORS
-from ..services import exercise_versions, participant_nav
+from ..services import exercise_versions, participant_nav, study_pages
 from ..services import notebook as notebook_layout
 from ..services.greeting import greeting_for
 from ..services.speakers import cast_for_template, reply_parts, speaker_views
@@ -35,9 +35,11 @@ from ..utils.participant_ui import uses_v2
 participant_bp = Blueprint("participant", __name__, url_prefix="")
 
 
-# Reachable while the study is closed in lock mode: safety content, and the
-# resting screen itself.
-OPEN_WHILE_CLOSED = {"participant.help_page", "participant.safety_plan", "participant.closed"}
+# Reachable while the study is closed in lock mode: safety content, the
+# study's own pages (what the study is, how to take part), and the resting
+# screen itself.
+OPEN_WHILE_CLOSED = {"participant.help_page", "participant.safety_plan", "participant.study_page",
+                     "participant.closed"}
 
 
 def participant_page(view):
@@ -64,7 +66,8 @@ def participant_page(view):
 
 def render_page(template, nav, current=None, **context):
     """Render a participant page with the menu's data. current names the menu
-    item to mark: home, notebook, safety_plan, reports, exercises or help."""
+    item to mark: home, notebook, safety_plan, reports, exercises, help, or
+    page:<id> for a study page."""
     return render_template(template, nav=nav, current=current, **context)
 
 
@@ -192,6 +195,18 @@ def _render_exercise(nav, ex, messages, version=None):
                    if ex.conversation_id else [])
                   if nav.can_save else None),
     )
+
+
+@participant_bp.route("/pages/<int:page_id>")
+@participant_page
+def study_page(page_id, nav):
+    """One of the study's pages (services/study_pages.py): only the
+    participant's own researcher's, and a hidden one only for a test
+    participant. Anything else is 404. Open while the study is closed."""
+    page = study_pages.page_for(page_id, nav.provider_id, test=current_user.is_test_participant)
+    if page is None:
+        abort(404)
+    return render_page("participant/study_page.html", nav, current=f"page:{page.id}", page=page)
 
 
 @participant_bp.route("/closed")

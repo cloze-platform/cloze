@@ -1,0 +1,30 @@
+{% extends "participant/base.html" %}
+{# One of the study's pages (services/study_pages.py), such as "About this
+   study": the research team's Markdown, rendered in the browser by
+   renderStudyMarkdown (static/participant/study-content.js). Open while the
+   study is closed. #}
+{% from "participant/_exercises.html" import hidden_tag %}
+
+{% block title %}{{ page.title }} · Cloze{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='participant/prose.css') }}">
+{% endblock %}
+
+{% block content %}
+<article aria-labelledby="page-heading" class="mx-auto flex max-w-3xl flex-col gap-6 px-5 pb-14 pt-5 sm:px-8 lg:pt-12">
+  <a href="/dashboard" class="-ml-1 inline-flex min-h-11 items-center gap-1 self-start rounded-xl px-1 text-[15px] font-semibold text-p-accent-ink no-underline hover:bg-p-raised lg:hidden">
+    {{ icon("chevron-left", 18, "", 2) }}Home
+  </a>
+  <h1 id="page-heading" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[30px] font-semibold leading-tight tracking-tight sm:text-[32px]">{{ page.title }}{{ hidden_tag(page) }}</h1>
+  {% if page.body_md.strip() %}
+    <div class="p-prose p-study text-base leading-[1.65] text-p-ink-2" data-study-md>{{ page.body_md }}</div>
+  {% endif %}
+</article>
+{% endblock %}
+
+{% block scripts %}
+{% include "_markdown_scripts.html" %}
+<script src="{{ url_for('static', filename='js/shared.js') }}"></script>
+<script src="{{ url_for('static', filename='participant/study-content.js') }}"></script>
+{% endblock %}

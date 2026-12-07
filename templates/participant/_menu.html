@@ -3,12 +3,15 @@
    current_exercise (a template id) marks the open exercise. #}
 {% from "participant/_exercises.html" import rail %}
 
-{% macro item(href, name, label, symbol, current, badge=none, count=none) %}
+{% macro item(href, name, label, symbol, current, badge=none, count=none, hidden=false) %}
   {% set on = current == name %}
   <a href="{{ href }}" {% if on %}aria-current="page"{% endif %}
      class="flex min-h-10 items-center gap-2.5 rounded-[10px] px-2.5 text-sm no-underline {{ 'bg-p-surface font-semibold text-p-ink shadow-[0_0_0_1px_var(--p-line),0_1px_2px_rgba(24,24,31,0.05)]' if on else 'font-medium text-p-ink-2 hover:bg-p-raised' }}">
     <span class="{{ 'text-p-accent' if on else 'text-p-hint' }}">{{ icon(symbol, 18) }}</span>
     <span class="flex-1">{{ label }}</span>
+    {% if hidden %}
+      <span class="shrink-0 rounded-full border border-p-line-strong px-2 text-xs font-medium leading-5 text-p-ink-3">Hidden</span>
+    {% endif %}
     {% if badge %}
       <span class="inline-flex min-h-[22px] items-center rounded-full bg-p-waiting-soft px-2 text-xs font-semibold text-p-waiting">{{ badge }}</span>
     {% elif count %}
@@ -31,6 +34,10 @@
     {% if nav.can_save %}{{ item(url_for("participant.notebook"), "notebook", "Notebook", "notebook", current, count=nav.notebook_count) }}{% endif %}
     {% if nav.safety_plan.state != "off" %}{{ item(url_for("participant.safety_plan"), "safety_plan", "Safety plan", "shield", current, badge=plan_badge) }}{% endif %}
     {% if nav.reports_enabled %}{{ item(url_for("participant.reports"), "reports", "Reports", "report", current) }}{% endif %}
+    {# The study's pages (services/study_pages.py). On a phone, Home lists them. #}
+    {% for page in nav.study_pages %}
+      {{ item(url_for("participant.study_page", page_id=page.id), "page:" ~ page.id, page.title, "page", current, hidden=page.hidden_from_participants) }}
+    {% endfor %}
   </div>
 
   {{ rail(nav, current_exercise) }}

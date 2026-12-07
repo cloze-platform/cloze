@@ -86,6 +86,122 @@ function renderGuideMarkdown(text) {
   return holder.innerHTML;
 }
 
+// ── Study pages and the Home message ──────────────────────────
+// Written by the research team like a guide, with the guide's sanitiser, and
+// one addition: a YouTube link on its own (a paragraph holding only that
+// link) becomes a video card. The card is built here, after sanitising, so a
+// researcher's own HTML or iframe never reaches the page. Only the video's
+// 11-character id is kept (youtubeVideoId, the same rule as
+// services/researcher_markdown.py youtube_id). Until the participant presses
+// play, nothing on the page contacts Google, not even for a thumbnail; then
+// the card holds YouTube's privacy-enhanced player, without autoplay.
+
+var YOUTUBE_HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com'];
+var YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+var YOUTUBE_NOTE = 'Plays from YouTube. When you press play, YouTube can see your IP address and may set cookies.';
+
+function youtubeVideoId(href) {
+  var url;
+  try { url = new URL(href); } catch (e) { return null; }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.port || url.username || url.password) return null;
+  var host = url.hostname.toLowerCase();
+  var id = null;
+  var match;
+  if (host === 'youtu.be') {
+    match = /^\/([^\/]+)$/.exec(url.pathname);
+    id = match && match[1];
+  } else if (YOUTUBE_HOSTS.indexOf(host) !== -1) {
+    if (url.pathname === '/watch') {
+      var values = url.searchParams.getAll('v');
+      id = values.length === 1 ? values[0] : null;
+    } else {
+      match = /^\/(?:embed|shorts)\/([^\/]+)\/?$/.exec(url.pathname);
+      id = match && match[1];
+    }
+  }
+  return id && YOUTUBE_ID.test(id) ? id : null;
+}
+
+// The link a paragraph holds and nothing else, or null.
+function onlyLink(p) {
+  var link = null;
+  for (var i = 0; i < p.childNodes.length; i++) {
+    var node = p.childNodes[i];
+    if (node.nodeType === 3 && !node.textContent.trim()) continue;
+    if (node.nodeType === 1 && node.tagName === 'A' && !link) { link = node; continue; }
+    return null;
+  }
+  return link;
+}
+
+function videoCard(id, title) {
+  var figure = document.createElement('figure');
+  figure.className = 'cz-video';
+  var frame = document.createElement('div');
+  frame.className = 'cz-video-frame';
+  var button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'cz-video-play';
+  var icon = document.createElement('span');
+  icon.className = 'cz-video-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '28');
+  svg.setAttribute('height', '28');
+  var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z');
+  path.setAttribute('fill', 'currentColor');
+  svg.appendChild(path);
+  icon.appendChild(svg);
+  var label = document.createElement('span');
+  label.className = 'cz-video-sr';
+  label.textContent = 'Play video: ';
+  var name = document.createElement('span');
+  name.className = 'cz-video-title';
+  name.textContent = title;
+  button.append(icon, label, name);
+  button.addEventListener('click', function () {
+    var player = document.createElement('iframe');
+    player.setAttribute('src', 'https://www.youtube-nocookie.com/embed/' + id + '?rel=0');
+    player.setAttribute('title', title);
+    player.setAttribute('loading', 'lazy');
+    player.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    player.setAttribute('allow', 'encrypted-media; picture-in-picture; fullscreen');
+    player.setAttribute('allowfullscreen', '');
+    button.replaceWith(player);
+    player.focus();
+  });
+  frame.appendChild(button);
+  var note = document.createElement('figcaption');
+  note.className = 'cz-video-note';
+  note.textContent = YOUTUBE_NOTE;
+  figure.append(frame, note);
+  return figure;
+}
+
+// A study page or the Home message, as a DocumentFragment to put on the page.
+function renderStudyMarkdown(text) {
+  var fragment = guideMarkdownFragment(text);
+  if (!fragment) {
+    fragment = document.createDocumentFragment();
+    var plain = document.createElement('p');
+    plain.style.whiteSpace = 'pre-wrap';
+    plain.textContent = text || '';
+    fragment.appendChild(plain);
+    return fragment;
+  }
+  fragment.querySelectorAll('p').forEach(function (p) {
+    var link = onlyLink(p);
+    var id = link && youtubeVideoId(link.getAttribute('href') || '');
+    if (!id) return;
+    var words = link.textContent.trim();
+    var title = !words || words === link.getAttribute('href') || /^(https?:\/\/|www\.)/i.test(words) ? 'Video' : words;
+    p.replaceWith(videoCard(id, title));
+  });
+  return fragment;
+}
+
 function highlight(text, query) {
   if (!text || !query) return escapeHtml(text || '');
   var i = text.toLowerCase().indexOf(query.toLowerCase());

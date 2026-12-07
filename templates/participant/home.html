@@ -1,10 +1,15 @@
 {% extends "participant/base.html" %}
 {# Home, the default version for a study with no pages of its own (stage 1).
-   From the top: a required step (an unapproved safety plan), the closed-hours
-   notice, the open groups with their exercises, what's coming up, and reports. #}
+   From the top: a required step (an unapproved safety plan), the welcome with
+   the study team's message and pages, the closed-hours notice, the open groups
+   with their exercises, what's coming up, and reports. #}
 {% from "participant/_exercises.html" import exercise_row, group_summary, hidden_tag %}
 
 {% block title %}Home · Cloze{% endblock %}
+
+{% block head %}
+{% if nav.study_message %}<link rel="stylesheet" href="{{ url_for('static', filename='participant/prose.css') }}">{% endif %}
+{% endblock %}
 
 {% block content %}
 {% set plan = nav.safety_plan %}
@@ -59,12 +64,30 @@
     </section>
   {% endif %}
 
-  {# ── Greeting ── #}
-  <div class="flex flex-col gap-2">
+  {# ── Greeting, with the study team's message and pages under it
+     (services/study_pages.py; rendered by static/participant/study-content.js) ── #}
+  <div class="flex flex-col gap-4">
     {% if plan.blocks_starting %}
       <h2 class="text-[28px] font-semibold leading-tight tracking-tight">Welcome</h2>
     {% else %}
       <h1 class="text-[32px] font-semibold leading-tight tracking-tight sm:text-[34px]">{{ "Welcome back" if any_begun else "Welcome" }}</h1>
+    {% endif %}
+    {% if nav.study_message %}
+      <div class="p-prose p-study text-base leading-[1.65] text-p-ink-2" data-study-md>{{ nav.study_message }}</div>
+    {% endif %}
+    {% if nav.study_pages %}
+      <nav aria-label="Study pages">
+        <ul class="flex flex-wrap gap-2.5" role="list">
+          {% for page in nav.study_pages %}
+            <li>
+              <a href="{{ url_for('participant.study_page', page_id=page.id) }}"
+                 class="inline-flex min-h-11 items-center gap-2 rounded-full border border-p-line-strong bg-p-surface px-4 text-[15px] font-semibold text-p-ink no-underline hover:bg-p-raised">
+                <span class="text-p-hint">{{ icon("page", 17) }}</span>{{ page.title }}{{ hidden_tag(page) }}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </nav>
     {% endif %}
   </div>
 
@@ -156,4 +179,12 @@
     <p class="text-[15px] text-p-ink-3">There are no exercises open right now. <a href="{{ url_for('participant.exercises') }}" class="font-semibold text-p-accent-ink">See all your exercises</a></p>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if nav.study_message %}
+{% include "_markdown_scripts.html" %}
+<script src="{{ url_for('static', filename='js/shared.js') }}"></script>
+<script src="{{ url_for('static', filename='participant/study-content.js') }}"></script>
+{% endif %}
 {% endblock %}

@@ -38,7 +38,7 @@ from ..models import ChatTemplate, ChatWindow, Conversation, Message, Report, Sa
 from ..models.study_flow import FlowEnrollment, FlowPhase, StudyFlow
 from ..utils.settings_resolution import Settings, get_provider_id_for_patient
 from ..utils.access_hours import DEFAULT_TZ
-from . import readiness, test_participants
+from . import readiness, study_pages, test_participants
 from .conversation_end import stamp_window_closed, turn_limit
 
 NOT_STARTED, STARTED, FINISHED = "not_started", "started", "finished"
@@ -300,6 +300,17 @@ class Nav:
         except Exception:
             current_app.logger.exception("Get help now: couldn't read the safety plan")
             return {"care_team": [], "coping": None}
+
+    @cached_property
+    def study_pages(self):
+        """The study's pages, for Home and the menu, in the team's order
+        (services/study_pages.py). A test participant gets hidden ones too."""
+        return study_pages.pages_for(self.provider_id, test=self.user.is_test_participant)
+
+    @cached_property
+    def study_message(self):
+        """The Markdown at the top of Home, or None."""
+        return self.settings.get("study_message") or None
 
     @cached_property
     def timezone(self):

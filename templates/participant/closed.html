@@ -1,8 +1,8 @@
 {% extends "participant/base.html" %}
 {# The resting screen: the study is outside its opening hours and set to lock
    (ProviderFeatureFlags.access_hours_mode). It stands in for the whole site,
-   apart from Get help now and the safety plan, and checks every five minutes
-   whether it's open again. #}
+   apart from Get help now, the safety plan and the study's pages, and checks
+   every five minutes whether it's open again. #}
 
 {% block title %}Chat is resting · Cloze{% endblock %}
 {% block head %}<meta http-equiv="refresh" content="300">{% endblock %}
@@ -29,6 +29,14 @@
       <h1 class="text-[34px] font-semibold leading-tight tracking-tight sm:text-[40px]">Chat is resting</h1>
       {% if hours.reopen %}<p class="text-xl font-semibold leading-snug sm:text-[22px]">{{ hours.reopen }}</p>{% endif %}
       <p class="text-base leading-relaxed text-p-night-muted">Opening hours: {{ hours.schedule }}. Your conversations will be here when we open.</p>
+      {# The study's pages stay open (routes/participant.py OPEN_WHILE_CLOSED). #}
+      {% if nav.study_pages %}
+        <ul class="flex flex-wrap gap-x-5 gap-y-1" role="list" aria-label="Study pages">
+          {% for page in nav.study_pages %}
+            <li><a href="{{ url_for('participant.study_page', page_id=page.id) }}" class="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-p-night-link">{{ page.title }}{{ icon("arrow-right", 16, "", 2) }}</a></li>
+          {% endfor %}
+        </ul>
+      {% endif %}
     </div>
 
     <section aria-labelledby="closed-help" class="flex max-w-[420px] flex-[1_1_340px] flex-col gap-3.5 rounded-[22px] bg-p-night-raised p-6 shadow-[0_0_0_1px_var(--p-night-line)]">
