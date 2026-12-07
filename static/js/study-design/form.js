@@ -124,3 +124,38 @@ export function needHelpEditor(draft, field) {
   box.addEventListener('change', read);
   return box;
 }
+
+// Add a picture to a Markdown text field at the cursor: one from the media
+// library, or a new upload. It's written as ![description](/media/<id>), the
+// one form the server accepts for images (services/researcher_markdown.py).
+export function pictureTools(app, draft, field, textarea) {
+  const insert = (asset) => {
+    const tag = `![${asset.alt_text || asset.label || 'Picture'}](/media/${asset.id})`;
+    const at = textarea.selectionStart ?? textarea.value.length;
+    textarea.value = textarea.value.slice(0, at) + tag + textarea.value.slice(at);
+    draft.set(field, textarea.value);
+  };
+  const pictures = h('select', { class: 'sd-select sd-narrow', 'aria-label': 'Add a picture from your media',
+    onchange: (e) => { const a = app.media.find((m) => m.id === e.target.value); if (a) insert(a); e.target.value = ''; } },
+  h('option', { value: '' }, 'Add a picture…'), app.media.map((m) => h('option', { value: m.id }, m.label || 'Image')));
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sd-hidden', onchange: async (e) => {
+    if (!e.target.files[0]) return;
+    try { const asset = await upload(e.target.files[0]); await app.reload('media'); insert(asset); toast('Uploaded'); } catch (err) { toast(err.message); }
+  } });
+  return h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center' }, pictures,
+    h('button', { type: 'button', class: 'sd-btn', onclick: () => file.click() }, 'Upload a picture'), file);
+}
+
+// What participants see, drawn again whenever the draft changes, by the
+// participant page's own renderer (static/js/shared.js). draw() returns
+// sanitised HTML as a string, or a node.
+export function livePreview(draft, draw, attrs) {
+  const preview = h('div', attrs);
+  const paint = () => {
+    const out = draw();
+    if (typeof out === 'string') preview.innerHTML = out; else preview.replaceChildren(out);
+  };
+  draft.onChange(paint);
+  paint();
+  return preview;
+}

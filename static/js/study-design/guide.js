@@ -3,8 +3,8 @@
 // serve several exercises, and an edit shows in all of them. Guides are
 // long, so the editor gets the page's full width, beside what participants
 // see, and has its own Save.
-import { api, confirmChanges, get, h, help, note, reachItems, row, seg, toast, upload } from './ui.js';
-import { Draft, needHelpEditor } from './form.js';
+import { api, confirmChanges, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
+import { Draft, livePreview, needHelpEditor, pictureTools } from './form.js';
 import { FIELD_NAMES } from './exercise.js';
 
 let picking = false;
@@ -104,28 +104,11 @@ export function renderGuideEditor(app, route) {
     { title: guide ? guide.title : '', body_md: guide ? guide.body_md : '' });
   const others = guide ? (guide.used_by || []).filter((u) => !found || u.chat_id !== found.exercise.id) : [];
 
-  const preview = h('div', { class: 'sd-phone-screen sd-guide-preview', style: 'justify-content: flex-start; align-items: stretch; text-align: left; min-height: 360px; display: block' });
-  const drawPreview = () => {
-    // The participant page's own sanitiser (static/js/shared.js).
-    preview.innerHTML = window.renderGuideMarkdown(`# ${draft.value('title') || 'Untitled guide'}\n\n${draft.value('body_md') || ''}`);
-  };
-  draft.onChange(drawPreview);
-  drawPreview();
-
+  // The participant page's own sanitiser (static/js/shared.js).
+  const preview = livePreview(draft,
+    () => window.renderGuideMarkdown(`# ${draft.value('title') || 'Untitled guide'}\n\n${draft.value('body_md') || ''}`),
+    { class: 'sd-phone-screen sd-guide-preview', style: 'justify-content: flex-start; align-items: stretch; text-align: left; min-height: 360px; display: block' });
   const body = draft.textarea('body_md', { rows: 18, class: 'sd-textarea sd-mono', 'aria-label': 'Text' });
-  const insert = (asset) => {
-    const tag = `![${asset.alt_text || asset.label || 'Picture'}](/media/${asset.id})`;
-    const at = body.selectionStart ?? body.value.length;
-    body.value = body.value.slice(0, at) + tag + body.value.slice(at);
-    draft.set('body_md', body.value);
-  };
-  const pictures = h('select', { class: 'sd-select sd-narrow', 'aria-label': 'Add a picture from your media',
-    onchange: (e) => { const a = app.media.find((m) => m.id === e.target.value); if (a) insert(a); e.target.value = ''; } },
-  h('option', { value: '' }, 'Add a picture…'), app.media.map((m) => h('option', { value: m.id }, m.label || 'Image')));
-  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sd-hidden', onchange: async (e) => {
-    if (!e.target.files[0]) return;
-    try { const asset = await upload(e.target.files[0]); await app.reload('media'); insert(asset); toast('Uploaded'); } catch (err) { toast(err.message); }
-  } });
 
   async function save() {
     const changed = draft.fields;
@@ -169,8 +152,7 @@ export function renderGuideEditor(app, route) {
         h('label', { style: 'display: flex; flex-direction: column; gap: 6px; font-size: 14px' }, h('span', { class: 'sd-help', style: 'margin: 0' }, 'Title'),
           draft.input('title', { maxlength: 120 })),
         h('label', { style: 'display: flex; flex-direction: column; gap: 6px; font-size: 14px' }, h('span', { class: 'sd-help', style: 'margin: 0' }, 'Text'), body),
-        h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center' }, pictures,
-          h('button', { type: 'button', class: 'sd-btn', onclick: () => file.click() }, 'Upload a picture'), file),
+        pictureTools(app, draft, 'body_md', body),
         help('Headings, lists and bold work. Pictures come from your media, or upload one.')),
       h('figure', { style: 'flex: 1 1 340px; margin: 0; display: flex; flex-direction: column; gap: 8px' },
         h('figcaption', { class: 'sd-help', style: 'margin: 0; font-weight: 600' }, 'What participants see'),
