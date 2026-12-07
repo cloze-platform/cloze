@@ -50,9 +50,10 @@ var GUIDE_ALLOWED_TAGS = MARKDOWN_ALLOWED_TAGS.concat(['img']);
 var GUIDE_ALLOWED_ATTR = MARKDOWN_ALLOWED_ATTR.concat(['src', 'alt']);
 var GUIDE_IMAGE_SRC = /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\?r=(display|thumb))?$/i;
 
-function renderGuideMarkdown(text) {
-  var plain = escapeHtml(text || '').replace(/\n/g, '<br>');
-  if (typeof marked === 'undefined' || typeof DOMPurify === 'undefined') return plain;
+// The guide's Markdown, sanitised, as a DocumentFragment; null without
+// marked and DOMPurify, or if rendering fails.
+function guideMarkdownFragment(text) {
+  if (typeof marked === 'undefined' || typeof DOMPurify === 'undefined') return null;
   try {
     var fragment = DOMPurify.sanitize(marked.parse(text || ''), {
       ALLOWED_TAGS: GUIDE_ALLOWED_TAGS,
@@ -70,13 +71,19 @@ function renderGuideMarkdown(text) {
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener noreferrer');
     });
-    var holder = document.createElement('div');
-    holder.appendChild(fragment);
-    return holder.innerHTML;
+    return fragment;
   } catch (e) {
     console.error('Guide rendering failed:', e);
-    return plain;
+    return null;
   }
+}
+
+function renderGuideMarkdown(text) {
+  var fragment = guideMarkdownFragment(text);
+  if (!fragment) return escapeHtml(text || '').replace(/\n/g, '<br>');
+  var holder = document.createElement('div');
+  holder.appendChild(fragment);
+  return holder.innerHTML;
 }
 
 function highlight(text, query) {

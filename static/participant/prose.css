@@ -1,0 +1,20 @@
+/* Markdown on the participant pages, rendered in the browser by
+   static/js/shared.js: model replies (renderMarkdown) and guides
+   (renderGuideMarkdown). Colours are the participant tokens
+   (participant/_tokens.html). */
+.p-prose > * + * { margin-top: 0.75em; }
+.p-prose ul { list-style: disc; padding-left: 1.4em; }
+.p-prose ol { list-style: decimal; padding-left: 1.4em; }
+.p-prose li + li { margin-top: 0.25em; }
+.p-prose a { color: var(--p-accent-ink); text-decoration: underline; }
+.p-prose strong { font-weight: 650; }
+.p-prose h1, .p-prose h2, .p-prose h3, .p-prose h4 { font-weight: 650; line-height: 1.3; }
+.p-prose code { font-size: 0.9em; padding: 0.1em 0.35em; border-radius: 6px; background: var(--p-raised); }
+.p-prose pre { padding: 0.8em 1em; border-radius: 12px; background: var(--p-raised); overflow-x: auto; }
+.p-prose pre code { padding: 0; background: none; }
+.p-prose blockquote { padding-left: 1em; border-left: 3px solid var(--p-line-strong); color: var(--p-ink-3); }
+.p-prose table { border-collapse: collapse; } .p-prose th, .p-prose td { border: 1px solid var(--p-line); padding: 0.3em 0.6em; }
+
+/* Guides: images from the study's media library, at most the panel's width. */
+.p-guide img { max-width: 100%; height: auto; border-radius: 14px; }
+.p-guide blockquote { border-radius: 14px; background: var(--p-quiet); padding: 0.75em 1em; }
