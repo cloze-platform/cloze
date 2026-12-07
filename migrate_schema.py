@@ -118,6 +118,9 @@ COLUMN_ADDITIONS = [
     ('users', 'excluded_by', 'INTEGER'),
     ('users', 'exclusion_reason', 'TEXT'),
     ('users', 'participant_uuid', 'VARCHAR(36)'),
+    # 0.10.0: safety checks (safety_checks and worker_heartbeats are new tables).
+    ('provider_feature_flags', 'safety_checks', 'VARCHAR(16)'),
+    ('provider_feature_flags', 'safety_alert_level', 'VARCHAR(32)'),
 ]
 
 # ── Column types changed in place ────────────────────────────────
@@ -305,7 +308,8 @@ def run_migration(apply=False):
     new_tables = ['safety_plans', 'audit_log', 'escalation_events', 'provider_feature_flags',
                    'study_flows', 'flow_phases', 'flow_chats', 'flow_enrollments',
                    'media_assets', 'media_renditions', 'speakers', 'guides',
-                   'generations', 'generation_bodies', 'exercise_versions']
+                   'generations', 'generation_bodies', 'exercise_versions',
+                   'safety_checks', 'worker_heartbeats']
     print()
     for t in new_tables:
         if table_exists(cursor, t, db_type):

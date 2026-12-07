@@ -10,9 +10,11 @@ from .media import MediaAsset, MediaRendition
 from .speaker import Speaker
 from .guide import Guide
 from .generation import ExerciseVersion, Generation, GenerationBody
+from .safety import SafetyCheck, WorkerHeartbeat
 
 __all__ = [
     'ExerciseVersion', 'Generation', 'GenerationBody',
+    'SafetyCheck', 'WorkerHeartbeat',
     "User", "ProviderPatient",
     "ProviderSettings", "AdminSettings", "UserSettings", "SystemPrompt", "ProviderFeatureFlags",
     "Model", "Conversation", "Message", "SavedSelection",
