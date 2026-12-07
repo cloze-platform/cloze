@@ -231,7 +231,7 @@ Schema changes are applied separately with `python migrate_schema.py --apply` (d
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Cloze is developed with AI coding assistants; [AI_ASSISTANCE.md](AI_ASSISTANCE.md) says how that's disclosed and reviewed, and what's acceptable.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Cloze is developed with the assistance of AI coding assistants. [AI_ASSISTANCE.md](AI_ASSISTANCE.md) describes our disclosure and review policy, and how we define acceptable use of AI when contributing.
 
 ## License
 

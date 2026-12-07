@@ -56,8 +56,9 @@ Once we've agreed on an approach in an issue:
 2. Keep the change focused; one logical change per pull request.
 3. Make sure lint, formatting, and tests pass.
 4. Reference the issue you discussed in the pull request description.
-5. If you used an AI assistant, follow [AI_ASSISTANCE.md](AI_ASSISTANCE.md): say so
-   in your commits and pull request, and what a person reviewed.
+5. If you used an AI assistant to assist in your development, follow
+   [AI_ASSISTANCE.md](AI_ASSISTANCE.md): clearly disclose your usage in your commits
+   and pull requests, and describe how exhaustively you reviewed AI generated code.
 
 ## Contributor License Agreement
 
