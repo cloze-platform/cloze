@@ -15,6 +15,7 @@ from ..models import (User, Conversation, ProviderPatient, ProviderSettings,
 from ..models.settings import WRITING_INDICATORS
 from ..utils.settings_resolution import get_effective_setting
 from ..services.greeting import apply_greeting_fields
+from ..services.study_pages import apply_study_message
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
 from ..services import exercise_copies, need_help, reach, test_participants
@@ -427,6 +428,7 @@ def get_my_flags():
         'system_context_override': flags.system_context_override if flags else None,
         'monitoring_disclosure': flags.monitoring_disclosure if flags else None,
         'persona_override': flags.persona_override if flags else None,
+        'study_message': flags.study_message if flags else None,
         # CLOZE-Guard v0
         'guard_enabled': bool(flags.guard_enabled) if flags else False,
         'guard_keywords': _json_list(flags.guard_keywords if flags else None),
@@ -564,7 +566,7 @@ def update_my_flags():
         flags = ProviderFeatureFlags(provider_id=current_user.id)
         db.session.add(flags)
     before = audit_values(flags, ('system_context_override', 'persona_override', 'monitoring_disclosure',
-                                  'writing_indicator', 'safety_checks', 'safety_alert_level'))
+                                  'writing_indicator', 'safety_checks', 'safety_alert_level', 'study_message'))
 
     editable = ['safety_disclaimer_text', 'system_context_override', 'monitoring_disclosure', 'persona_override',
                 'guard_notify_email', 'access_hours_start', 'access_hours_end', 'access_hours_timezone']
@@ -616,6 +618,7 @@ def update_my_flags():
     try:
         apply_greeting_fields(flags, data, current_user)
         need_help.apply_default(flags, data)
+        apply_study_message(flags, data, current_user)
     except ValueError as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 400

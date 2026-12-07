@@ -8,6 +8,7 @@ from .audit import AuditLog, EscalationEvent
 from .study_flow import StudyFlow, FlowPhase, FlowChat, FlowEnrollment
 from .media import MediaAsset, MediaRendition
 from .speaker import Speaker
+from .study_page import StudyPage
 from .guide import Guide
 from .generation import ExerciseVersion, Generation, GenerationBody
 from .safety import SafetyCheck, WorkerHeartbeat
@@ -24,5 +25,5 @@ __all__ = [
     "AuditLog", "EscalationEvent",
     "StudyFlow", "FlowPhase", "FlowChat", "FlowEnrollment",
     "MediaAsset", "MediaRendition",
-    "Speaker", "Guide",
+    "Speaker", "Guide", "StudyPage",
 ]

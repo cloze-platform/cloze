@@ -1,16 +1,24 @@
-"""Checking Markdown a research team writes for participants, starting with
-guides.
+"""Checking Markdown a research team writes for participants: guides, study
+pages and the Home message.
 
 Images: every image must be a /media/<public_id> from the researcher's own
 library, written inline (![alt](src)) or as <img src>, since references and
 srcset aren't checked. One already in the text may stay after it has left the
 library (places already using an image keep it).
 
-The real boundary is in the browser: renderGuideMarkdown
-(static/js/shared.js) keeps only safe tags and drops any other image.
+Videos (study pages and the Home message): a YouTube link on a line of its
+own becomes a player on the participant's page. Cloze accepts only the forms
+youtube.com/watch?v=, youtu.be/, youtube.com/embed/ and youtube.com/shorts/,
+and keeps only the 11-character video id (youtube_id); a link on its own line
+that points at YouTube but isn't one of those is refused on save.
+
+The real boundary is in the browser: renderGuideMarkdown and
+renderStudyMarkdown (static/js/shared.js) keep only safe tags, drop any other
+image, and build the video player from the id alone.
 """
 import re
 from html.parser import HTMLParser
+from urllib.parse import parse_qs, urlsplit
 
 from ..media import access
 from ..models import MediaAsset
@@ -94,7 +102,7 @@ def _media_id(src):
 def checked_body(body, previous, researcher, name, limit):
     """body, checked: text of at most limit characters, whose images all come
     from the researcher's library, apart from ones already in previous (the
-    saved text). name says what it is in messages ("guide").
+    saved text). name says what it is in messages ("guide", "study page").
     Raises ValueError with a message safe to show."""
     body = body or ''
     if not isinstance(body, str):
@@ -113,3 +121,81 @@ def checked_body(body, previous, researcher, name, limit):
         if asset is None or asset.kind != MediaAsset.KIND_IMAGE:
             raise ValueError(f'Images in a {name} must come from your media library.')
     return body
+
+
+# ── YouTube videos ─────────────────────────────────────────────────
+# The same rule as youtubeVideoId in static/js/shared.js.
+
+_VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
+_YOUTUBE_HOSTS = ('youtube.com', 'www.youtube.com', 'm.youtube.com')
+_SHORT_HOST = 'youtu.be'
+_EMBED_PATH = re.compile(r'/(?:embed|shorts)/([^/]+)/?')
+# A link that points at YouTube, with or without its https://.
+_LOOKS_LIKE_YOUTUBE = re.compile(r'(?:https?://)?(?:(?:www|m)\.)?(?:youtube\.com|youtu\.be)(?:[/?#]|$)',
+                                 re.IGNORECASE)
+# A line that is only a link: <url>, url, or [title](url "optional title").
+_BARE_LINK = re.compile(r'<?(\S+?)>?')
+_TITLED_LINK = re.compile(r'\[(?P<title>[^\]]*)\]\(\s*<?(?P<url>[^\s>)]+)>?(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)')
+_FENCE = re.compile(r' {0,3}(```|~~~)')
+
+
+def youtube_id(url):
+    """The 11-character id of a YouTube video, from a link in one of the
+    forms Cloze accepts; None for anything else."""
+    if not isinstance(url, str):
+        return None
+    try:
+        parts = urlsplit(url.strip())
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ('https', 'http') or port is not None or parts.username or parts.password:
+        return None
+    host = (parts.hostname or '').lower()
+    candidate = None
+    if host == _SHORT_HOST:
+        candidate = parts.path[1:]
+    elif host in _YOUTUBE_HOSTS:
+        if parts.path == '/watch':
+            values = parse_qs(parts.query).get('v') or []
+            candidate = values[0] if len(values) == 1 else None
+        else:
+            match = _EMBED_PATH.fullmatch(parts.path)
+            candidate = match.group(1) if match else None
+    return candidate if candidate and _VIDEO_ID.fullmatch(candidate) else None
+
+
+def video_links(body):
+    """[(line number, link)] for each line that is only a link pointing at
+    YouTube, outside code: the lines the participant's page turns into a
+    video player when the link is one Cloze accepts."""
+    found, fence = [], None
+    for number, line in enumerate((body or '').splitlines(), start=1):
+        opening = _FENCE.match(line)
+        if fence is not None:
+            if opening and opening.group(1) == fence:
+                fence = None
+            continue
+        if opening:
+            fence = opening.group(1)
+            continue
+        if line.startswith(('    ', '\t')):
+            continue   # indented code
+        text = line.strip()
+        match = _TITLED_LINK.fullmatch(text) or _BARE_LINK.fullmatch(text)
+        if not match:
+            continue
+        url = match.group('url') if 'url' in match.groupdict() else match.group(1)
+        if _LOOKS_LIKE_YOUTUBE.match(url):
+            found.append((number, url))
+    return found
+
+
+def check_videos(body):
+    """Every YouTube link on a line of its own must be one Cloze can play.
+    Raises ValueError with a message safe to show."""
+    for number, url in video_links(body):
+        full = url if re.match(r'https?://', url, re.IGNORECASE) else f'https://{url}'
+        if youtube_id(full) is None:
+            raise ValueError(f"Line {number}: Cloze can't play this YouTube link. Use the video's "
+                             "youtube.com/watch?v=… or youtu.be/… link.")

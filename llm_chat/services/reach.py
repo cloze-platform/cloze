@@ -9,8 +9,8 @@ reaches"):
   (services/exercise_copies.py);
 - a group's days are worked out when a participant is enrolled, so a change
   reaches only participants enrolled after it's saved;
-- greeting, characters, Need help? and which guide are read live, at the
-  next page load;
+- greeting, characters, Need help?, which guide, the Home message and the
+  study pages are read live, at the next page load;
 - a group's name, description and order are read live, at once;
 - what the AI is told (study instructions, persona, monitoring disclosure,
   the guide for the AI) is fixed when a conversation starts;
@@ -45,8 +45,12 @@ PHASE_FIELDS = {
     "delete": DELETE, "show": SHOW, "hide": HIDE,
 }
 STUDY_FIELDS = {**dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS),
-                # The study's greeting, Need help? defaults and writing animation are read live.
-                **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help", "writing_indicator"), PAGE_LOAD)}
+                # The study's greeting, Need help? defaults and writing animation
+                # are read live, and so are the Home message and the study pages
+                # (study_pages: adding, editing, showing, hiding, ordering or
+                # deleting one).
+                **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help", "writing_indicator",
+                                 "study_message", "study_pages"), PAGE_LOAD)}
 # A character and a guide are shared by every exercise that uses them.
 SPEAKER_FIELDS = dict.fromkeys(("name", "role", "picture_asset_id"), PAGE_LOAD)
 GUIDE_FIELDS = dict.fromkeys(("title", "body_md"), GUIDE_AI)
