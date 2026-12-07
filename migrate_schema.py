@@ -101,6 +101,8 @@ COLUMN_ADDITIONS = [
     ('provider_feature_flags', 'need_help', 'TEXT'),
     ('flow_chats', 'need_help_mode', 'VARCHAR(10)'),
     ('flow_chats', 'need_help', 'TEXT'),
+    # 0.10.0 study pages: the message at the top of Home (study_pages is a new table).
+    ('provider_feature_flags', 'study_message', 'TEXT'),
     # Test participants: kept current with Study Design, kept out of the data.
     ('users', 'is_test', 'BOOLEAN'),
     # Groups and exercises the research team has hidden from participants.
@@ -306,7 +308,7 @@ def run_migration(apply=False):
 
     # ── Check for new tables (will be created by db.create_all) ──
     new_tables = ['safety_plans', 'audit_log', 'escalation_events', 'provider_feature_flags',
-                   'study_flows', 'flow_phases', 'flow_chats', 'flow_enrollments',
+                   'study_flows', 'flow_phases', 'flow_chats', 'flow_enrollments', 'study_pages',
                    'media_assets', 'media_renditions', 'speakers', 'guides',
                    'generations', 'generation_bodies', 'exercise_versions',
                    'safety_checks', 'worker_heartbeats']

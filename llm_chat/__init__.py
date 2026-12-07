@@ -17,6 +17,7 @@ from .routes.media import media_bp
 from .routes.participant import participant_bp
 from .routes.speakers import speakers_bp
 from .routes.guides import guides_bp
+from .routes.study_pages import study_pages_bp
 from .routes.study import study_bp
 from flask_smorest import Api
 
@@ -118,6 +119,7 @@ def create_app():
     app.register_blueprint(participant_bp)
     app.register_blueprint(speakers_bp)
     app.register_blueprint(guides_bp)
+    app.register_blueprint(study_pages_bp)
     app.register_blueprint(study_bp)
 
     # Error pages. A page's fetch() can't read an error page, so an /api/
