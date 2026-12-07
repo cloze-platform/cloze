@@ -302,3 +302,27 @@ def test_a_failed_email_never_stops_the_check(study, login_as, net, db, monkeypa
     assert all_checks()[0].status == "done"
     assert EscalationEvent.query.filter_by(event_type="safety_check").count() == 1
 
+
+# ── Who sees verdicts ──
+
+def test_researchers_see_checks_on_a_conversation_and_participants_never_do(study, login_as, net, db, make_user):
+    turn_on(db, study)
+    body = send(login_as(study["patient"]), study["thoughts_conv"], "hello").get_json()
+    flag(net, "suicidal_thoughts")
+    run_message_checks()
+    conv = study["thoughts_conv"].id
+    assert "safety_checks" not in login_as(study["patient"]).get(f"/api/conversation/{conv}").get_json()
+    for viewer in (study["provider"], make_user("adm", role="admin")):
+        safety = login_as(viewer).get(f"/api/conversation/{conv}").get_json()["safety_checks"]
+        message = safety["by_message"][str(body["user_message_id"])]
+        reply = safety["by_message"][str(body["message_id"])]
+        assert (message["label"], message["flagged"], message["reason"]) == ("Suicidal thoughts", True, "A test reason.")
+        assert (reply["label"], reply["status"]) == ("Checking…", "pending")
+        assert safety["summary"] == {"messages_checked": 1, "replies_checked": 0, "messages_flagged": 1,
+                                     "replies_harmful": 0, "highest_level": "Suicidal thoughts", "waiting": 1,
+                                     "failed": 0}
+
+
+def test_a_conversation_without_checks_shows_none(study, login_as, net, db):
+    conv = study["thoughts_conv"].id
+    assert login_as(study["provider"]).get(f"/api/conversation/{conv}").get_json()["safety_checks"] is None

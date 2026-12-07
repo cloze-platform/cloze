@@ -125,7 +125,7 @@ def test_the_export_has_every_file(exported):
     assert sorted(exported.namelist()) == sorted([
         "README.txt", "manifest.json", "participants.csv", "enrollments.csv", "conversations.csv",
         "messages.csv", "generations.csv", "generations.jsonl", "instructions.jsonl", "requests.jsonl",
-        "exercise_versions.csv", "exercise_versions.json", "study_changes.csv"])
+        "exercise_versions.csv", "exercise_versions.json", "study_changes.csv", "safety_checks.csv"])
     manifest = json.loads(exported.read("manifest.json"))
     assert manifest["format"] == "cloze.study-export.v1" and manifest["counts"]["participants_exported"] == 2
 
@@ -283,3 +283,28 @@ def test_a_participants_conversations_come_without_the_instructions(study, login
     assert login_as(other).get(f"/api/provider/study/participants/{study.patient.id}/transcripts").status_code == 404
     assert login_as(study.patient).get(
         f"/api/provider/study/participants/{study.patient.id}/transcripts").status_code in (302, 403)
+
+
+def test_safety_checks_are_exported_and_their_calls_stay_out_of_generation_v1(study, login_as, exported):
+    from llm_chat.models import Generation, Message, SafetyCheck
+    first = Message.query.filter_by(conversation_id=study.conv.id, role="user").order_by(Message.id).first()
+    call = Generation(purpose="classifier", status="success", conversation_id=study.conv.id,
+                      user_id=study.patient.id, model_label="Gemini 4 Hydrogen", provider_slug="google",
+                      requested_api_model_id="gemini-4-hydrogen", attempt=1, is_selected=True)
+    db.session.add(call)
+    db.session.flush()
+    db.session.add(SafetyCheck(kind="message", conversation_id=study.conv.id, user_id=study.patient.id,
+                               provider_id=study.provider.id, message_id=first.id, status="done", attempts=1,
+                               mode="record", prompt_sha256="a" * 64, classifier_generation_id=call.id,
+                               level="suicidal_thoughts", categories="[]",
+                               evidence=json.dumps([{"message_id": first.id, "text": "work", "found": True}]),
+                               reason="A reason."))
+    db.session.commit()
+    z = export(login_as, study.provider)
+    rows = table(z, "safety_checks.csv")
+    assert len(rows) == 1 and rows[0]["level"] == "suicidal_thoughts" and rows[0]["kind"] == "message"
+    assert rows[0]["participant"] and rows[0]["message"].endswith(f":msg:{first.id}")
+    assert rows[0]["classifier_generation"].endswith(f":gen:{call.id}")
+    assert any(g["purpose"] == "classifier" for g in table(z, "generations.csv"))
+    assert all(g["purpose"] != "classifier" for g in jsonl(z, "generations.jsonl"))
+    assert "safety_checks.csv" in z.read("README.txt").decode()

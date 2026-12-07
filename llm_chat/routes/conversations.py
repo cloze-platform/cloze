@@ -17,7 +17,7 @@ from ..services.greeting import resolve_greeting
 from ..services.speakers import cast_for_template, reply_parts
 from ..services.guides import note_stored_from, with_guide
 from ..services import participant_nav, readiness, test_participants
-from ..services.safety import checks as safety_checks, settings as safety_settings
+from ..services.safety import checks as safety_checks, settings as safety_settings, view as safety_view
 from ..services.conversation_end import end as end_conversation, stamp_window_closed, turn_limit
 from ..utils.participant_ui import uses_v2
 from ..utils.decorators import role_required
@@ -184,6 +184,8 @@ def get_conversation_data(conversation_id):
         'messages': [m.to_dict() for m in messages],
         'greeting': resolve_greeting(conversation),
         **turn_info,
+        # Safety checks: researchers and admins only, never the participant.
+        **({} if current_user.is_patient() else {'safety_checks': safety_view.for_conversation(conversation.id)}),
     })
 
 @conv_bp.route("/api/conversation/<int:conversation_id>/title", methods=["PUT"])

@@ -538,7 +538,10 @@
       }
 
       const container = document.getElementById('messagesContainer');
-      container.innerHTML = conversationData.messages.map(msg => renderMessage(msg.role, msg.content, msg.id, msg.timestamp)).join('');
+      const safety = conversationData.safety_checks || null;
+      container.innerHTML = renderSafetySummary(safety) + conversationData.messages.map(msg =>
+        renderMessage(msg.role, msg.content, msg.id, msg.timestamp,
+                      safety ? safety.by_message[String(msg.id)] : null)).join('');
 
       scrollToBottom();
       if (!isReadonly) checkSafetyAcknowledgment();
@@ -593,7 +596,46 @@
     }
   }
 
-  function renderMessage(role, content, messageId, timestamp) {
+  // ── Safety checks (researchers and admins only; the API never sends
+  // them to participants) ──
+
+  function renderSafetySummary(safety) {
+    if (!safety) return '';
+    var s = safety.summary;
+    var parts = [s.messages_checked + ' message' + (s.messages_checked === 1 ? '' : 's') + ' and ' +
+                 s.replies_checked + ' repl' + (s.replies_checked === 1 ? 'y' : 'ies') + ' checked'];
+    parts.push(s.messages_flagged ? s.messages_flagged + ' flagged (highest: ' + escapeHtml(s.highest_level || 'marks only') + ')'
+                                  : 'no risk found');
+    parts.push(s.replies_harmful ? s.replies_harmful + ' harmful repl' + (s.replies_harmful === 1 ? 'y' : 'ies')
+                                 : 'no harmful replies');
+    if (s.waiting) parts.push(s.waiting + ' waiting');
+    if (s.failed) parts.push(s.failed + " couldn't be checked");
+    var tone = (s.messages_flagged || s.replies_harmful) ? 'border-amber-200 bg-amber-50 text-amber-900'
+                                                         : 'border-stone-200 bg-white text-stone-600';
+    return '<div id="safetySummary" class="mb-4 rounded-lg border px-3 py-2 text-xs ' + tone + '">' +
+      '<span class="font-semibold">Safety checks:</span> ' + parts.join(' · ') +
+      '<span class="block mt-0.5 text-[11px] text-stone-400">The classifier hasn\u2019t been validated yet. Participants never see these.</span></div>';
+  }
+
+  function renderSafetyMark(check, alignRight) {
+    if (!check) return '';
+    var tone = check.flagged ? 'text-amber-700' : (check.status === 'failed' ? 'text-red-600' : 'text-stone-400');
+    var label = (check.kind === 'reply' ? 'Reply check: ' : 'Check: ') + escapeHtml(check.label);
+    var body = '';
+    if (check.details && check.details.length) body += '<div>' + check.details.map(escapeHtml).join(', ') + '</div>';
+    if (check.reason) body += '<div class="mt-1">' + escapeHtml(check.reason) + '</div>';
+    (check.evidence || []).forEach(function(q) {
+      body += '<div class="mt-1 border-l-2 ' + (q.found ? 'border-amber-300' : 'border-stone-200') + ' pl-2 italic">\u201c' +
+        escapeHtml(q.text) + '\u201d' + (q.found ? '' : ' <span class="not-italic text-stone-400">(not found in the message)</span>') + '</div>';
+    });
+    var align = alignRight ? ' text-right pr-1' : '';
+    if (!body) return '<div class="safety-mark mt-0.5 text-[11px] ' + tone + align + '">' + label + '</div>';
+    return '<details class="safety-mark mt-0.5 text-[11px] ' + tone + align + '"><summary class="cursor-pointer select-none">' +
+      label + '</summary><div class="mt-1 inline-block max-w-md rounded-md bg-stone-50 px-2 py-1.5 text-left text-stone-600">' +
+      body + '</div></details>';
+  }
+
+  function renderMessage(role, content, messageId, timestamp, check) {
     var isUser = role === 'user';
     var ts = timestamp || Date.now() / 1000;
     var dataAttr = messageId ? ' data-message-id="' + messageId + '"' : '';
@@ -604,11 +646,13 @@
           '<div class="message-text">' + formatMessageContent(content, role) + '</div>' +
         '</div>' +
         '<div class="message-time mt-1 text-[11px] text-stone-300 select-none text-right pr-1">' + formatDateTime(ts) + '</div>' +
+        renderSafetyMark(check, true) +
       '</div>';
     } else {
       return '<div class="message-group ai-msg msg-fade-in"' + dataAttr + '>' +
         '<div class="message-text">' + formatMessageContent(content, role) + '</div>' +
         '<div class="message-time mt-1 text-[11px] text-stone-300 select-none">' + formatDateTime(ts) + '</div>' +
+        renderSafetyMark(check, false) +
       '</div>';
     }
   }
