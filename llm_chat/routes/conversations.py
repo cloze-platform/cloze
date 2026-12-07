@@ -17,6 +17,7 @@ from ..services.greeting import resolve_greeting
 from ..services.speakers import cast_for_template, reply_parts
 from ..services.guides import note_stored_from, with_guide
 from ..services import participant_nav, readiness, test_participants
+from ..services.safety import checks as safety_checks, settings as safety_settings, view as safety_view
 from ..services.conversation_end import end as end_conversation, stamp_window_closed, turn_limit
 from ..utils.participant_ui import uses_v2
 from ..utils.decorators import role_required
@@ -183,6 +184,8 @@ def get_conversation_data(conversation_id):
         'messages': [m.to_dict() for m in messages],
         'greeting': resolve_greeting(conversation),
         **turn_info,
+        # Safety checks: researchers and admins only, never the participant.
+        **({} if current_user.is_patient() else {'safety_checks': safety_view.for_conversation(conversation.id)}),
     })
 
 @conv_bp.route("/api/conversation/<int:conversation_id>/title", methods=["PUT"])
@@ -334,6 +337,8 @@ def send_message(conversation_id):
     patient = current_user.is_patient()
     provider_id = get_provider_id_for_patient(conversation.user_id) if patient else None
     settings = Settings(provider_id) if patient else None
+    # Safety checks (services/safety): 'record', 'alert', or None when off.
+    safety_mode = safety_settings.mode_for(settings) if patient else None
 
     # CLOZE-Guard v0, before any refusal below: a concerning message raises its
     # alert even if the conversation has ended or chat is closed. (A retry of a
@@ -471,16 +476,20 @@ def send_message(conversation_id):
                                timestamp=time.time(), client_message_id=client_id,
                                version_id=exercise_versions.checked(data.get('version_id'), template, conversation))
         db.session.add(user_message)
-        if client_id is not None:
-            try:
-                db.session.commit()
-            except IntegrityError:
-                # The same message sent twice at once: the other request has it.
-                db.session.rollback()
-                return jsonify({'error': 'This message is already being sent.', 'in_progress': True,
-                                'retry': True}), 409
-        else:
+        try:
             db.session.flush()
+            # Its safety check is written with it, so it can't be lost, and
+            # (on the new page) committed before the model is called, so it
+            # runs while the reply is written.
+            if safety_mode:
+                safety_checks.enqueue_message_check(conversation, user_message, provider_id, safety_mode)
+            if client_id is not None:
+                db.session.commit()
+        except IntegrityError:
+            # The same message sent twice at once: the other request has it.
+            db.session.rollback()
+            return jsonify({'error': 'This message is already being sent.', 'in_progress': True,
+                            'retry': True}), 409
     else:
         user_message = pending
 
@@ -511,6 +520,11 @@ def send_message(conversation_id):
     # The message shown in reply to this attempt (the model's text, or the
     # fixed reply when it refused); the row's status says which.
     result.generation.response_message_id = assistant_message.id
+    # A reply the model wrote is checked too (not the fixed reply Cloze shows
+    # when the model refused).
+    if safety_mode and result.ok:
+        safety_checks.enqueue_reply_check(conversation, assistant_message, provider_id, safety_mode,
+                                          result.generation)
     conversation.updated_at = time.time()
     if max_turns and turns_remaining <= 0:
         end_conversation(conversation, Conversation.TURN_LIMIT)

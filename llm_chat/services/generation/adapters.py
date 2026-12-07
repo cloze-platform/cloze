@@ -106,6 +106,10 @@ class Adapter:
     """What every adapter has, and the defaults a model's config can change
     (max_tokens, timeout, context_tokens)."""
     sends_temperature = True
+    # Whether build() can ask for output matching a JSON schema, and for a
+    # thinking level. Only Gemini so far (the safety classifier's provider).
+    sends_schema = False
+    sends_reasoning_level = False
     max_tokens = 1000          # before 0.9.0 too
     # Under the load balancer's 120 s idle timeout (infra/terraform alb.tf),
     # so a reply that comes reaches the page.
@@ -278,6 +282,8 @@ class GeminiAdapter(Adapter):
     the response."""
     provider = "google"
     max_tokens = 8192          # Gemini's default before 0.9.0
+    sends_schema = True
+    sends_reasoning_level = True
     REQUEST_FORMAT = "gemini.generateContent.rest.v1"
     surface = "gemini.generateContent.rest"
     base_url = GEMINI_BASE_URL
@@ -297,6 +303,12 @@ class GeminiAdapter(Adapter):
             config["temperature"] = settings["temperature"]
         if settings.get("max_tokens") is not None:
             config["maxOutputTokens"] = settings["max_tokens"]
+        # Only when asked for, so other requests are built as before.
+        if settings.get("reasoning_level"):
+            config["thinkingConfig"] = {"thinkingLevel": settings["reasoning_level"]}
+        if settings.get("response_schema"):
+            config["responseMimeType"] = "application/json"
+            config["responseJsonSchema"] = settings["response_schema"]
         body["generationConfig"] = config
         body["safetySettings"] = GEMINI_SAFETY_OFF
         # generateContent keeps requests on paid projects unless told not to.

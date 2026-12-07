@@ -18,6 +18,7 @@ from ..services.greeting import apply_greeting_fields
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
 from ..services import exercise_copies, need_help, reach, test_participants
+from ..services.safety import levels as safety_levels, settings as safety_settings
 from ..utils.prompt_access import checked_prompt_id
 
 provider_bp = Blueprint("provider", __name__, url_prefix="")
@@ -440,7 +441,18 @@ def get_my_flags():
         'greeting_asset': flags.greeting_asset.to_dict() if (flags and flags.greeting_asset) else None,
         'need_help': need_help.load(flags.need_help) if flags else None,
         'writing_indicator': (flags.writing_indicator if flags else None) or WRITING_INDICATORS[0],
+        # Safety checks (services/safety). The classifier is an admin's choice.
+        'safety_checks': (flags.safety_checks if flags else None) or 'off',
+        'safety_alert_level': (flags.safety_alert_level if flags else None) or safety_levels.DEFAULT_ALERT_LEVEL,
+        'safety_alert_levels': [{'value': v, 'label': safety_levels.LEVEL_LABELS[v]}
+                                for v in safety_levels.ALERT_LEVELS],
+        'safety_classifier': _classifier_name(),
     })
+
+
+def _classifier_name():
+    model = safety_settings.classifier_model()
+    return model.name if model else None
 
 
 def _json_list(raw):
@@ -552,7 +564,7 @@ def update_my_flags():
         flags = ProviderFeatureFlags(provider_id=current_user.id)
         db.session.add(flags)
     before = audit_values(flags, ('system_context_override', 'persona_override', 'monitoring_disclosure',
-                                  'writing_indicator'))
+                                  'writing_indicator', 'safety_checks', 'safety_alert_level'))
 
     editable = ['safety_disclaimer_text', 'system_context_override', 'monitoring_disclosure', 'persona_override',
                 'guard_notify_email', 'access_hours_start', 'access_hours_end', 'access_hours_timezone']
@@ -586,6 +598,21 @@ def update_my_flags():
             return jsonify({'error': f"writing_indicator must be one of {', '.join(WRITING_INDICATORS)}"}), 400
         flags.writing_indicator = data['writing_indicator']
 
+    if 'safety_checks' in data:
+        if data['safety_checks'] not in safety_settings.MODES:
+            db.session.rollback()
+            return jsonify({'error': f"safety_checks must be one of {', '.join(safety_settings.MODES)}"}), 400
+        if data['safety_checks'] != 'off' and safety_settings.classifier_model() is None:
+            db.session.rollback()
+            return jsonify({'error': "Safety checks need a classifier, and none is set yet. "
+                                     "An admin chooses one in Settings."}), 400
+        flags.safety_checks = None if data['safety_checks'] == 'off' else data['safety_checks']
+    if 'safety_alert_level' in data:
+        if data['safety_alert_level'] not in safety_levels.ALERT_LEVELS:
+            db.session.rollback()
+            return jsonify({'error': f"safety_alert_level must be one of {', '.join(safety_levels.ALERT_LEVELS)}"}), 400
+        flags.safety_alert_level = data['safety_alert_level']
+
     try:
         apply_greeting_fields(flags, data, current_user)
         need_help.apply_default(flags, data)
@@ -596,7 +623,7 @@ def update_my_flags():
     details = {k: data[k] for k in data if k in editable
                or k in ('guard_enabled', 'access_hours_enabled', 'guard_keywords', 'access_hours_days',
                         'access_hours_mode', 'greeting_text', 'greeting_asset_id', 'need_help',
-                        'writing_indicator')}
+                        'writing_indicator', 'safety_checks', 'safety_alert_level')}
     # What the AI is told, before and after (the change log shows these).
     changes = audit_changes(before, flags)
     if changes:

@@ -117,14 +117,24 @@ def entries(messages):
     return [{"role": m.role, "content": m.content} for m in messages]
 
 
-def request_settings(temperature, max_tokens, conversation_id):
+def request_settings(temperature, max_tokens, conversation_id, reasoning_level=None, response_schema=None):
     """The settings a request is built with: the same at send time
-    (call.settings_for) and when it's rebuilt (settings_of)."""
-    return {"temperature": temperature, "max_tokens": max_tokens, "cache_key": cache_key(conversation_id)}
+    (call.settings_for) and when it's rebuilt (settings_of). A thinking level
+    and a response schema are only there when asked for, so a request without
+    them is built exactly as before."""
+    settings = {"temperature": temperature, "max_tokens": max_tokens, "cache_key": cache_key(conversation_id)}
+    if reasoning_level:
+        settings["reasoning_level"] = reasoning_level
+    if response_schema:
+        settings["response_schema"] = response_schema
+    return settings
 
 
 def settings_of(generation):
-    return request_settings(generation.temperature, generation.max_tokens, generation.conversation_id)
+    """A request sent with a response schema (a classifier's) is kept whole
+    (raw_request), so the schema isn't needed to rebuild one."""
+    return request_settings(generation.temperature, generation.max_tokens, generation.conversation_id,
+                            generation.reasoning_level)
 
 
 def rebuild(generation):

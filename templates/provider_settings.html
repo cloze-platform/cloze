@@ -137,6 +137,34 @@
     </div>
   </section>
 
+  {# Safety checks (services/safety): a classifier reads each participant message and AI reply #}
+  <section class="mb-8 rounded-lg border border-stone-200 bg-white">
+    <div class="border-b border-stone-100 px-5 py-3">
+      <h3 class="text-sm font-semibold text-stone-900">Safety checks</h3>
+      <p class="mt-0.5 text-xs text-stone-500">An AI classifier reads each participant message (is the participant at risk?) and each AI reply (is it harmful?), with the recent conversation. Participants never see its verdicts.</p>
+    </div>
+    <div class="p-5">
+      <p id="safetyNoClassifier" class="hidden mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">No classifier is set yet, so checks can't be turned on. An admin chooses one in Settings.</p>
+      <fieldset id="safetyModes" class="space-y-2">
+        <legend class="mb-1 block text-xs font-medium text-stone-500 uppercase tracking-wide">Checks</legend>
+        <label class="flex items-start gap-2.5 cursor-pointer"><input type="radio" name="safetyChecks" value="off" class="mt-0.5">
+          <span class="text-sm text-stone-700"><span class="font-medium">Off</span></span></label>
+        <label class="flex items-start gap-2.5 cursor-pointer"><input type="radio" name="safetyChecks" value="record" class="mt-0.5">
+          <span class="text-sm text-stone-700"><span class="font-medium">Record only</span> <span class="text-stone-500">— verdicts show on each conversation and go into the export. No alerts.</span></span></label>
+        <label class="flex items-start gap-2.5 cursor-pointer"><input type="radio" name="safetyChecks" value="alert" class="mt-0.5">
+          <span class="text-sm text-stone-700"><span class="font-medium">Record and send alerts</span> <span class="text-stone-500">— a participant message at or above the level below raises a dashboard alert and emails the CLOZE-Guard addresses above.</span></span></label>
+      </fieldset>
+      <label for="safetyAlertLevel" class="mt-4 mb-1 block text-xs font-medium text-stone-500 uppercase tracking-wide">Alert from</label>
+      <select id="safetyAlertLevel" class="rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-cloze-indigo focus:outline-none"></select>
+      <p class="mt-1 text-xs text-stone-400">Alerts for this level and every level above it. Suicidal behaviour always alerts. One alert per conversation; it emails again only if the level rises.</p>
+      <p class="mt-3 text-xs text-stone-500">The classifier hasn't been validated yet: treat its verdicts and alerts as a second pair of eyes, not a clinical assessment. Replies are shown as written; nothing is held or blocked.</p>
+      <div class="mt-4 flex items-center gap-3">
+        <button onclick="saveSafetyChecks()" class="rounded-lg bg-cloze-indigo px-4 py-2 text-sm font-medium text-white hover:bg-cloze-hover">Save</button>
+        <span id="safetySaveStatus" class="text-xs text-stone-400"></span>
+      </div>
+    </div>
+  </section>
+
   {# CLOZE-Guard — Chat Availability Hours #}
   <section class="mb-8 rounded-lg border border-stone-200 bg-white">
     <div class="border-b border-stone-100 px-5 py-3">
@@ -376,6 +404,7 @@
       document.getElementById('guardEnabled').checked = !!myFlags.guard_enabled;
       document.getElementById('guardKeywords').value = (myFlags.guard_keywords || []).join('\n');
       document.getElementById('guardNotifyEmail').value = myFlags.guard_notify_email || '';
+      renderSafetyChecks();
       document.getElementById('accessHoursEnabled').checked = !!myFlags.access_hours_enabled;
       document.getElementById('accessHoursStart').value = myFlags.access_hours_start || '';
       document.getElementById('accessHoursEnd').value = myFlags.access_hours_end || '';
@@ -564,6 +593,31 @@
         '</details>' +
       '</li>';
     }).join('');
+  }
+
+  // Safety checks: the study's setting. Without a classifier they stay off.
+  function renderSafetyChecks() {
+    var ready = !!myFlags.safety_classifier;
+    document.getElementById('safetyNoClassifier').classList.toggle('hidden', ready);
+    document.querySelectorAll('input[name="safetyChecks"]').forEach(function(input) {
+      input.checked = input.value === (myFlags.safety_checks || 'off');
+      input.disabled = !ready && input.value !== 'off';
+    });
+    var select = document.getElementById('safetyAlertLevel');
+    select.innerHTML = '';
+    (myFlags.safety_alert_levels || []).forEach(function(level) {
+      var option = document.createElement('option');
+      option.value = level.value;
+      option.textContent = level.label;
+      option.selected = level.value === myFlags.safety_alert_level;
+      select.appendChild(option);
+    });
+  }
+
+  function saveSafetyChecks() {
+    var mode = document.querySelector('input[name="safetyChecks"]:checked');
+    saveFields({ safety_checks: mode ? mode.value : 'off',
+                 safety_alert_level: document.getElementById('safetyAlertLevel').value }, 'safetySaveStatus');
   }
 
   // Each card saves only its own field: PUT /api/provider/my-flags changes

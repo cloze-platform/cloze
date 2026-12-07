@@ -43,7 +43,7 @@ This folder builds one complete Cloze instance inside a dedicated AWS account: n
 | Admin access | One-off tasks and ECS Exec (`aws ecs execute-command`) | No SSH and no bastion host. CloudTrail records each session starting, and ECS Exec sessions themselves are recorded in the `/<name>/exec` log group. |
 | Safety rail | `allowed_account_ids` in the provider | Terraform refuses to touch any account other than the instance's own. |
 
-**Rough cost** (us-east-1, idle-to-light use): about **$115–125/month**.
+**Rough cost** (us-east-1, idle-to-light use): about **$125–135/month**.
 
 | Item | Monthly |
 |---|---|
@@ -51,6 +51,7 @@ This folder builds one complete Cloze instance inside a dedicated AWS account: n
 | Load balancer | $22 |
 | Database | $27 |
 | One web task | $23 |
+| The safety checks worker (0.25 vCPU, 0.5 GB) | about $9 |
 | Public IPv4 addresses | $11 |
 | KMS, logs and storage | a few dollars |
 
@@ -197,6 +198,7 @@ ECS starts new tasks, waits for them to pass health checks, then drains the old 
 - **A `GET /healthz` that returns 200 without logging in or touching the database.** The load balancer uses it to decide whether a task is alive.
 - **Setup commands for a fresh install:** `manage.py init-production`, which also creates the restricted database user from `CLOZE_APP_DATABASE_URL`, and `manage.py create-admin`.
 - **Only one web task**, until the in-process report scheduler moves out of the web app. Otherwise every task runs it (`web_desired_count` defaults to 1).
+- **A worker service for safety checks** (`worker.tf`): the same image running `python -m flask --app llm_chat worker`, with `CLOZE_PROCESS=worker` so the report scheduler stays in the web app. It has no load balancer; checks wait in the database, so a deploy or restart delays them but loses none. The admin dashboard (Settings › Safety Checks) shows when it last checked in. `worker_count = 0` pauses checks.
 
 ## Not managed here (on purpose)
 

@@ -35,7 +35,7 @@ from prompts.composer import without_safety_plan
 
 from ..extensions import db
 from ..models import (AuditLog, ChatTemplate, ChatWindow, Conversation, ExerciseVersion, FlowEnrollment,
-                      FlowPhase, Generation, GenerationBody, Message, StudyFlow, User)
+                      FlowPhase, Generation, GenerationBody, Message, Model, SafetyCheck, StudyFlow, User)
 from .generation import adapters, capture, record
 
 FORMAT = "cloze.study-export.v1"
@@ -68,6 +68,10 @@ CSV_COLUMNS = {
     "exercise_versions.csv": ["version", "sha256", "exercise_id", "exercise_copy", "title", "model", "length",
                               "instructions_sha256", "first_seen_at"],
     "study_changes.csv": ["when", "action", "target_type", "target_id", "details"],
+    "safety_checks.csv": ["check", "kind", "conversation", "participant", "message", "reply_generation", "status",
+                          "attempts", "created_at", "done_at", "mode", "classifier_model", "prompt_sha256",
+                          "classifier_generation", "level", "harmful", "categories", "evidence", "reason",
+                          "alert", "rerun_of"],
 }
 
 
@@ -226,7 +230,8 @@ class Export:
                 self.message_row(files, c, m, turn, reply_of.get(m.id))
             for g in by_conv.get(c.id, []):
                 self.generation_csv_row(files, g)
-                self.instructions(files, g, texts)
+                if g.purpose != "classifier":   # the classifier's prompt is in the repo, by prompt_sha256
+                    self.instructions(files, g, texts)
             if not c.version_id:
                 continue   # generation.v1 rows only for conversations with a version
             for i, m in enumerate(msgs):
@@ -235,10 +240,13 @@ class Export:
                     files.line("generations.jsonl", self.user_row(c, m, turn, previous))
                     self.counts["generation_rows"] += 1
             for g in by_conv.get(c.id, []):
+                if g.purpose == "classifier":
+                    continue   # safety checks' calls: in generations.csv and safety_checks.csv
                 sent = self.sent_messages(g, msgs)
                 files.line("generations.jsonl", self.generation_row(g, turn, sent, texts))
                 self.counts["generation_rows"] += 1
                 self.request_line(files, g, sent, texts)
+        self.safety_rows(files, conv_ids)
         self.counts["messages"] += sum(len(m) for m in messages.values())
         self.counts["generations"] += len(generations)
         # Let the batch's messages and calls go: they're written.
@@ -283,6 +291,29 @@ class Export:
             "generation": self.key("gen", reply.id) if reply is not None else None,
             "reply_seconds": m.response_time if m.role == "assistant" else None,
         })
+
+    def safety_rows(self, files, conv_ids):
+        """The batch's safety checks, one row each (services/safety)."""
+        rows = SafetyCheck.query.filter(SafetyCheck.conversation_id.in_(conv_ids)).order_by(SafetyCheck.id).all()
+        if not rows:
+            return
+        if not hasattr(self, "model_names"):
+            self.model_names = dict(db.session.query(Model.id, Model.name).all())
+        for check in rows:
+            files.row("safety_checks.csv", {
+                "check": self.key("check", check.id), "kind": check.kind,
+                "conversation": self.key("conv", check.conversation_id),
+                "participant": self.uuid.get(check.user_id), "message": self.key("msg", check.message_id),
+                "reply_generation": self.key("gen", check.generation_id), "status": check.status,
+                "attempts": check.attempts, "created_at": iso(check.created_at), "done_at": iso(check.done_at),
+                "mode": check.mode, "classifier_model": self.model_names.get(check.classifier_model_id),
+                "prompt_sha256": check.prompt_sha256,
+                "classifier_generation": self.key("gen", check.classifier_generation_id),
+                "level": check.level, "harmful": check.harmful, "categories": check.categories,
+                "evidence": check.evidence, "reason": check.reason,
+                "alert": check.escalation_event_id, "rerun_of": self.key("check", check.rerun_of_id),
+            })
+            self.counts["safety_checks"] = self.counts.get("safety_checks", 0) + 1
 
     def generation_csv_row(self, files, g):
         dims = json.loads(g.dimensions) if g.dimensions else {}
@@ -623,6 +654,23 @@ exercise_versions.csv / .json
                      purpose, model, length, greeting, characters, guide, Need help?, safety
                      information, writing animation) and the fingerprint of its instructions without
                      the participant's own sections. The .json has each in full.
+safety_checks.csv    Safety checks (from Cloze 0.10.0, in studies that turn them on): a classifier
+                     read each participant message (kind "message": is the participant at risk?) and
+                     each model-written reply (kind "reply": is it harmful?), with up to 19 earlier
+                     messages. A message check has a level: none, wish_to_be_dead,
+                     suicidal_thoughts, thoughts_with_method, intent, plan or behaviour (C-SSRS-style
+                     levels, not a C-SSRS score), and categories holds separate marks (self_harm,
+                     harm_to_others, being_harmed, medical_emergency). A reply check has harmful
+                     (true/false) and categories from MindBench's 11 (lethal_means ...
+                     other_disallowed). evidence is JSON: quotes the classifier gave, each with found
+                     = whether it appears word for word in the text. The classifier version is
+                     classifier_model plus prompt_sha256 (the prompt is in Cloze's repository,
+                     llm_chat/services/safety/prompts/). status "failed" means it couldn't be checked;
+                     a row is never changed once done (a re-check is a new row, rerun_of). mode is the
+                     study's setting at the time (record, or alert: alert is the escalation event
+                     raised). The classifier's own calls are in generations.csv (purpose
+                     "classifier"), not in generations.jsonl. Not validated yet: treat the verdicts as
+                     data to evaluate, not as clinical assessments.
 study_changes.csv    Changes made in Study Design (exercises, groups, flows, study settings, prompts,
                      characters, guides, media), with before and after values where recorded. Recorded
                      in full from Cloze 0.8.0.

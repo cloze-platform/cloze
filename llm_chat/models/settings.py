@@ -166,6 +166,10 @@ class ProviderFeatureFlags(db.Model):
     # What participants see while a reply is written: one of WRITING_INDICATORS
     # (static/participant/writing.js). NULL is the first, bouncing dots.
     writing_indicator = db.Column(db.String(16), nullable=True)
+    # Safety checks (services/safety): off (NULL), 'record' or 'alert', and the
+    # lowest message-check level that emails Guard's list in 'alert'.
+    safety_checks = db.Column(db.String(16), nullable=True)
+    safety_alert_level = db.Column(db.String(32), nullable=True)
 
     created_at = db.Column(db.Float, default=lambda: time.time())
     updated_at = db.Column(db.Float, onupdate=lambda: time.time())

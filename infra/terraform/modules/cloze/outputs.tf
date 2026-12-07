@@ -58,6 +58,11 @@ output "web_log_group" {
 }
 
 # For one-off tasks with `aws ecs run-task` (see the README).
+output "worker_log_group" {
+  description = "The safety checks worker's log group."
+  value       = aws_cloudwatch_log_group.worker.name
+}
+
 output "web_task_definition" {
   value = aws_ecs_task_definition.web.family
 }

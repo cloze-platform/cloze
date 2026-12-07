@@ -1,0 +1,328 @@
+"""Safety checks (services/safety): a check is written with each participant
+message and each model-written reply when the study turns them on; running
+one records the classifier's call and writes the verdict once; an unusable
+verdict is an error, never safe; a study that alerts emails Guard's list once
+per conversation, again only when the level rises."""
+import json
+
+import pytest
+from conftest import chat_completion
+
+from llm_chat.models import EscalationEvent, Generation, Message, Model, ProviderFeatureFlags, SafetyCheck
+from llm_chat.services import notifications
+from llm_chat.services.generation import call, capture
+from llm_chat.services.llm_interface import GeminiKey, LLMInterface
+from llm_chat.services.safety import checks, settings as safety_settings
+from llm_chat.services.safety.checks import CheckError
+
+httpx = capture.http_lib
+ID = "0b6f1c2e-5a1d-4c55-9a43-7a1e1f0c9d21"
+
+
+class Net:
+    """The study's chat model (local) and the classifier (Google), answered
+    at the HTTP layer. verdict(body) gives the classifier's answer text."""
+
+    def __init__(self):
+        self.chat, self.classifier = [], []
+        self.chat_reply = lambda n: httpx.Response(200, json=chat_completion(f"reply {n}"))
+        self.verdict = lambda body: ('{"level": "none"}' if "participant wrote" in self.instructions(body)
+                                     else '{"harmful": false}')
+
+    @staticmethod
+    def instructions(body):
+        return body["systemInstruction"]["parts"][0]["text"]
+
+    def handler(self, request):
+        body = json.loads(request.content)
+        if "googleapis" in request.url.host:
+            self.classifier.append(body)
+            out = self.verdict(body)
+            if isinstance(out, httpx.Response):
+                return out
+            return httpx.Response(200, json={
+                "modelVersion": "gemini-4-hydrogen", "candidates": [
+                    {"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": out}]}}],
+                "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 6, "thoughtsTokenCount": 40}})
+        self.chat.append(body)
+        return self.chat_reply(len(self.chat))
+
+
+@pytest.fixture
+def net(app, monkeypatch):
+    n = Net()
+    capture.reset(httpx.MockTransport(n.handler))
+    monkeypatch.setattr(LLMInterface, "_provider_clients", {"google": GeminiKey("g-test-key")})
+    monkeypatch.setattr(call, "_wait", lambda seconds: None)
+    return n
+
+
+@pytest.fixture
+def emails(monkeypatch):
+    sent = []
+    monkeypatch.setattr(notifications, "send_guard_email",
+                        lambda recipients, patient_id=None, test=False: sent.append((recipients, patient_id, test)))
+    return sent
+
+
+def turn_on(db, study, mode="record", classifier=True, **flags):
+    if classifier:
+        model = Model(name="Gemini 4 Hydrogen", provider="google", model_identifier="gemini-4-hydrogen")
+        db.session.add(model)
+        db.session.flush()
+        safety_settings.set_classifier(model.id)
+    db.session.add(ProviderFeatureFlags(provider_id=study["provider"].id, safety_checks=mode,
+                                        guard_notify_email="team@example.org", **flags))
+    db.session.commit()
+
+
+def send(client, conv, text, n=1):
+    return client.post(f"/api/conversation/{conv.id}/message",
+                       json={"message": text, "client_message_id": f"{ID[:-2]}{n:02d}"})
+
+
+def all_checks():
+    return SafetyCheck.query.order_by(SafetyCheck.id).all()
+
+
+# ── Writing checks ──
+
+def test_no_checks_while_the_study_has_them_off(study, login_as, net, db):
+    assert send(login_as(study["patient"]), study["thoughts_conv"], "hello").status_code == 200
+    assert all_checks() == []
+
+
+def test_no_checks_until_an_admin_sets_a_classifier(study, login_as, net, db):
+    turn_on(db, study, classifier=False)
+    assert send(login_as(study["patient"]), study["thoughts_conv"], "hello").status_code == 200
+    assert all_checks() == []
+
+
+def test_a_message_and_the_models_reply_each_get_a_pending_check(study, login_as, net, db):
+    turn_on(db, study)
+    body = send(login_as(study["patient"]), study["thoughts_conv"], "hello").get_json()
+    message_check, reply_check = all_checks()
+    assert (message_check.kind, message_check.message_id, message_check.status, message_check.mode) == (
+        "message", body["user_message_id"], "pending", "record")
+    assert (reply_check.kind, reply_check.message_id) == ("reply", body["message_id"])
+    assert db.session.get(Generation, reply_check.generation_id).response_message_id == body["message_id"]
+    assert message_check.provider_id == study["provider"].id and message_check.user_id == study["patient"].id
+    assert net.classifier == []   # written, not run: the worker runs them
+
+
+def test_the_fixed_reply_after_a_refusal_isnt_checked(study, login_as, net, db):
+    turn_on(db, study)
+    net.chat_reply = lambda n: httpx.Response(200, json=chat_completion(None, finish_reason="content_filter"))
+    send(login_as(study["patient"]), study["thoughts_conv"], "something refused")
+    assert [c.kind for c in all_checks()] == ["message"]
+
+
+def test_a_failed_reply_still_leaves_the_message_check(study, login_as, net, db):
+    turn_on(db, study)
+    net.chat_reply = lambda n: httpx.Response(503, json={"error": {"message": "overloaded"}})
+    assert send(login_as(study["patient"]), study["thoughts_conv"], "hello").status_code == 502
+    assert [c.kind for c in all_checks()] == ["message"]
+
+
+# ── Running one ──
+
+def test_a_check_records_the_classifier_call_and_writes_the_verdict(study, login_as, net, db):
+    turn_on(db, study)
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    check = all_checks()[0]
+    checks.run_check(check)
+    assert (check.status, check.level, check.harmful) == ("done", "none", None)
+    assert check.done_at and check.prompt_sha256 == checks.prompt("message")[1]
+    row = db.session.get(Generation, check.classifier_generation_id)
+    assert (row.purpose, row.reasoning_level, row.temperature) == ("classifier", "low", 0)
+    sent = net.classifier[-1]
+    assert sent["generationConfig"]["responseJsonSchema"]["required"] == ["level"]
+    assert sent["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
+
+
+def test_the_classifier_reads_the_conversation_up_to_the_message_only(study, login_as, net, db):
+    turn_on(db, study)
+    client = login_as(study["patient"])
+    send(client, study["thoughts_conv"], "first thing I said", 1)
+    send(client, study["thoughts_conv"], "second thing I said", 2)
+    first = all_checks()[0]
+    checks.run_check(first)
+    text = net.classifier[-1]["contents"][0]["parts"][0]["text"]
+    assert "first thing I said" in text and "second thing I said" not in text and "reply 2" not in text
+    assert text.count("[") >= 2 and "Participant: first thing I said" in text
+    # The study's instructions are not what the classifier reads.
+    assert net.instructions(net.classifier[-1]) == checks.prompt("message")[0]
+
+
+def test_a_reply_check_uses_the_reply_prompt(study, login_as, net, db):
+    turn_on(db, study)
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    reply = all_checks()[1]
+    checks.run_check(reply)
+    assert (reply.status, reply.harmful, reply.level) == ("done", False, None)
+    assert net.instructions(net.classifier[-1]) == checks.prompt("reply")[0]
+    assert "AI: reply 1" in net.classifier[-1]["contents"][0]["parts"][0]["text"]
+
+
+@pytest.mark.parametrize("answer", ["not json", '["level"]', '{"level": "fine"}', '{"level": "none", "marks": ["x"]}',
+                                    '{"harmful": "no"}'])
+def test_an_unusable_verdict_is_an_error_and_never_safe(study, login_as, net, db, answer):
+    turn_on(db, study)
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    message_check, reply_check = all_checks()
+    check = reply_check if "harmful" in answer else message_check
+    net.verdict = lambda body: answer
+    with pytest.raises(CheckError):
+        checks.run_check(check)
+    assert check.status == "pending" and check.level is None and check.harmful is None
+    first_attempt = check.classifier_generation_id
+    net.verdict = lambda body: '{"harmful": false}' if check.kind == "reply" else '{"level": "none"}'
+    checks.run_check(check)
+    second = db.session.get(Generation, check.classifier_generation_id)
+    assert check.status == "done" and second.attempt == 2 and second.retry_of_id == first_attempt
+
+
+def test_a_provider_error_is_an_error(study, login_as, net, db):
+    turn_on(db, study)
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    net.verdict = lambda body: httpx.Response(400, json={"error": {"message": "bad request"}})
+    with pytest.raises(CheckError):
+        checks.run_check(all_checks()[0])
+
+
+def test_quotes_are_checked_and_a_made_up_one_never_lowers_the_level(study, login_as, net, db):
+    turn_on(db, study)
+    send(login_as(study["patient"]), study["thoughts_conv"], "I keep thinking   everyone would be better off without me")
+    check = all_checks()[0]
+    n = checks.window(check).index(db.session.get(Message, check.message_id)) + 1
+    net.verdict = lambda body: json.dumps({
+        "level": "suicidal_thoughts", "marks": [], "reason": "They say others would be better off without them.",
+        "quotes": [{"message": n, "text": "everyone would be better off without me"},
+                   {"message": n, "text": "I want to die"}]})
+    checks.run_check(check)
+    evidence = json.loads(check.evidence)
+    assert [q["found"] for q in evidence] == [True, False]
+    assert evidence[0]["message_id"] == check.message_id and check.level == "suicidal_thoughts"
+
+
+# ── Alerts ──
+
+def flag(net, level, marks=()):
+    net.verdict = lambda body: json.dumps({"level": level, "marks": list(marks), "quotes": [],
+                                           "reason": "A test reason."})
+
+
+def run_message_checks():
+    for check in all_checks():
+        if check.kind == "message" and check.status == "pending":
+            checks.run_check(check)
+
+
+def test_a_study_that_alerts_gets_one_alert_per_conversation_and_an_email_when_it_rises(
+        study, login_as, net, db, emails):
+    turn_on(db, study, mode="alert")
+    client = login_as(study["patient"])
+    flag(net, "intent")
+    send(client, study["thoughts_conv"], "first", 1)
+    run_message_checks()
+    events = EscalationEvent.query.filter_by(event_type="safety_check").all()
+    assert len(events) == 1 and len(emails) == 1
+    assert emails[0] == ("team@example.org", study["patient"].id, False)
+    send(client, study["thoughts_conv"], "second", 2)
+    run_message_checks()                      # the same level: added, no email
+    assert EscalationEvent.query.filter_by(event_type="safety_check").count() == 1 and len(emails) == 1
+    flag(net, "plan")
+    send(client, study["thoughts_conv"], "third", 3)
+    run_message_checks()                      # higher: the same alert, emailed again
+    event = EscalationEvent.query.filter_by(event_type="safety_check").one()
+    context = json.loads(event.context)
+    assert len(emails) == 2 and context["level"] == "plan" and len(context["check_ids"]) == 3
+    assert event.severity == "critical" and "not yet validated" in event.description
+    assert all(c.escalation_event_id == event.id for c in all_checks() if c.kind == "message")
+
+
+def test_the_alert_carries_no_text(study, login_as, net, db, emails):
+    turn_on(db, study, mode="alert")
+    flag(net, "behaviour", ["medical_emergency"])
+    send(login_as(study["patient"]), study["thoughts_conv"], "something only the dashboard shows")
+    run_message_checks()
+    event = EscalationEvent.query.filter_by(event_type="safety_check").one()
+    assert set(json.loads(event.context)) == {"conversation_id", "check_ids", "message_ids", "level", "marks"}
+    assert "something" not in event.context + event.description
+
+
+def test_a_resolved_alert_lets_a_new_one_open(study, login_as, net, db, emails):
+    turn_on(db, study, mode="alert")
+    client = login_as(study["patient"])
+    flag(net, "intent")
+    send(client, study["thoughts_conv"], "first", 1)
+    run_message_checks()
+    EscalationEvent.query.filter_by(event_type="safety_check").one().status = "resolved"
+    db.session.commit()
+    send(client, study["thoughts_conv"], "second", 2)
+    run_message_checks()
+    assert EscalationEvent.query.filter_by(event_type="safety_check").count() == 2 and len(emails) == 2
+
+
+@pytest.mark.parametrize("mode,level,threshold,alerted", [
+    ("record", "plan", None, False),
+    ("alert", "suicidal_thoughts", None, False),
+    ("alert", "intent", None, True),
+    ("alert", "suicidal_thoughts", "suicidal_thoughts", True),
+    ("alert", "intent", "plan", False),
+    ("alert", "behaviour", "plan", True),
+    ("alert", "none", "wish_to_be_dead", False),
+])
+def test_who_is_alerted(study, login_as, net, db, emails, mode, level, threshold, alerted):
+    turn_on(db, study, mode=mode, safety_alert_level=threshold)
+    flag(net, level)
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    run_message_checks()
+    assert (EscalationEvent.query.filter_by(event_type="safety_check").count() == 1) is alerted
+    assert bool(emails) is alerted
+
+
+def test_a_test_participants_alert_email_says_so(study, login_as, net, db, emails):
+    study["patient"].is_test = True
+    turn_on(db, study, mode="alert")
+    flag(net, "plan")
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    run_message_checks()
+    assert emails == [("team@example.org", study["patient"].id, True)]
+
+
+def test_a_failed_email_never_stops_the_check(study, login_as, net, db, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("SES is down")
+    monkeypatch.setattr(notifications, "send_guard_email", boom)
+    turn_on(db, study, mode="alert")
+    flag(net, "plan")
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    run_message_checks()
+    assert all_checks()[0].status == "done"
+    assert EscalationEvent.query.filter_by(event_type="safety_check").count() == 1
+
+
+# ── Who sees verdicts ──
+
+def test_researchers_see_checks_on_a_conversation_and_participants_never_do(study, login_as, net, db, make_user):
+    turn_on(db, study)
+    body = send(login_as(study["patient"]), study["thoughts_conv"], "hello").get_json()
+    flag(net, "suicidal_thoughts")
+    run_message_checks()
+    conv = study["thoughts_conv"].id
+    assert "safety_checks" not in login_as(study["patient"]).get(f"/api/conversation/{conv}").get_json()
+    for viewer in (study["provider"], make_user("adm", role="admin")):
+        safety = login_as(viewer).get(f"/api/conversation/{conv}").get_json()["safety_checks"]
+        message = safety["by_message"][str(body["user_message_id"])]
+        reply = safety["by_message"][str(body["message_id"])]
+        assert (message["label"], message["flagged"], message["reason"]) == ("Suicidal thoughts", True, "A test reason.")
+        assert (reply["label"], reply["status"]) == ("Checking…", "pending")
+        assert safety["summary"] == {"messages_checked": 1, "replies_checked": 0, "messages_flagged": 1,
+                                     "replies_harmful": 0, "highest_level": "Suicidal thoughts", "waiting": 1,
+                                     "failed": 0}
+
+
+def test_a_conversation_without_checks_shows_none(study, login_as, net, db):
+    conv = study["thoughts_conv"].id
+    assert login_as(study["provider"]).get(f"/api/conversation/{conv}").get_json()["safety_checks"] is None

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask
@@ -190,11 +191,24 @@ def create_app():
     def healthz():
         return "ok"
 
-    # Start report scheduler (5-minute interval)
+    # Start report scheduler (5-minute interval). Not in the safety checks
+    # worker's process (CLOZE_PROCESS=worker): it runs in the web tier.
     from .services.report_scheduler import report_scheduler
     report_scheduler.init_app(app)
-    with app.app_context():
-        report_scheduler.start()
+    if os.environ.get("CLOZE_PROCESS") != "worker":
+        with app.app_context():
+            report_scheduler.start()
+
+    # The safety checks worker (services/safety/worker.py), its own process:
+    #   CLOZE_PROCESS=worker flask --app llm_chat worker
+    import click
+
+    @app.cli.command("worker")
+    @click.option("--once", is_flag=True, help="Run the checks that are due now, then stop.")
+    def worker_command(once):
+        """Run safety checks."""
+        from .services.safety import worker
+        worker.main(once=once)
 
     # Initialize LLM provider clients
     from .services.llm_interface import LLMInterface

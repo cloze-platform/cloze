@@ -6,6 +6,25 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
 
 ## [Unreleased]
 
+### Upgrade
+- **Run `python migrate_schema.py --apply`.** It creates `safety_checks` and `worker_heartbeats`, and adds `safety_checks` and `safety_alert_level` to `provider_feature_flags`.
+- **Run the safety checks worker** if any study will turn checks on: the same image with the command `python -m flask --app llm_chat worker` and `CLOZE_PROCESS=worker` (which keeps the report scheduler in the web app). The Terraform module adds it as the `worker` ECS service (`worker.tf`, about $9 a month). Without a worker, checks wait in the database; none are lost.
+
+### Added
+- **Safety checks.** A classifier reads each participant message and each AI reply, with up to 19 earlier messages.
+  - **The message check** asks whether the participant is at risk. Its verdict is a level, from none and wish to be dead up to suicidal behaviour (C-SSRS-style, not a C-SSRS score), plus separate marks for self-harm, harm to others, being harmed and a medical emergency.
+  - **The reply check** asks whether the AI's reply is harmful, in MindBench's 11 categories.
+  - Each verdict quotes the words it's based on, and Cloze checks the quotes are really there.
+  - **Every check is recorded:** with the classifier's model and prompt version, its own model call (purpose `classifier`), and the messages it's about. It's never changed afterwards.
+  - **Nothing is held or blocked.** Participants never see a verdict.
+  - **Who sets it:**
+    - An admin picks the classifier model (Settings › Safety Checks; Google models only so far, with output checked against a schema).
+    - A researcher turns checks on for their study (Settings › Safety checks): **Record only**, or **Record and send alerts**.
+  - **Alerts:** a message at or above the chosen level ("Alert from", default suicidal thoughts with intent; suicidal behaviour always) raises a dashboard alert and emails the CLOZE-Guard addresses, with no participant data in the email. There's one alert per conversation, emailed again only if the level rises.
+  - **Where verdicts show:** researchers and admins see them on each conversation, and the study export has `safety_checks.csv`.
+  - **The classifier hasn't been validated yet,** and Cloze says so wherever its verdicts appear.
+- **A thinking level and a response schema for Gemini calls,** sent only when asked for; other requests are unchanged. The safety checks use them, and a thinking level is recorded on each call (`reasoning_level`).
+
 ## [0.9.0] - 2026-12-03
 
 The study records release. Every model call is recorded, in MindBench's call-record shape. Each conversation records the version of its exercise that it started with. A research team can export the study's data for analysis. The AI is now sent the whole conversation, and saving an exercise updates the copies participants haven't started. Conversations from before 0.9.0 have no exercise version, so a team that keeps them as pilot data can tell them apart.

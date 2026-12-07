@@ -158,6 +158,24 @@ variable "web_command" {
   default     = null
 }
 
+variable "worker_cpu" {
+  description = "Fargate CPU units for the safety checks worker (256 = 0.25 vCPU). Its work is waiting on the model provider."
+  type        = number
+  default     = 256
+}
+
+variable "worker_memory" {
+  description = "Fargate memory (MiB) for the safety checks worker."
+  type        = number
+  default     = 512
+}
+
+variable "worker_count" {
+  description = "Number of safety checks worker tasks. 1 is enough for a study's traffic; more can run side by side (they never take the same check). 0 stops checks from running: they wait in the database."
+  type        = number
+  default     = 1
+}
+
 # ---------------------------------------------------------------------------
 # Image build
 # ---------------------------------------------------------------------------

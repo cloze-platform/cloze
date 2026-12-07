@@ -54,7 +54,15 @@ def settings_for(model, config_override=None, conversation_id=None):
     temperature = config["temperature"] if "temperature" in config else DEFAULT_TEMPERATURE
     if not adapter.sends_temperature:
         temperature = None
-    return (record.request_settings(temperature, config.get("max_tokens") or adapter.max_tokens, conversation_id),
+    # A thinking level or a response schema the adapter can't send is refused
+    # here, before anything is sent, rather than dropped without a word.
+    level, schema = config.get("reasoning_level"), config.get("response_schema")
+    if level and not adapter.sends_reasoning_level:
+        raise ValueError(f"Cloze can't send a thinking level to {model.provider} models yet.")
+    if schema and not adapter.sends_schema:
+        raise ValueError(f"Cloze can't ask {model.provider} models for output matching a schema yet.")
+    return (record.request_settings(temperature, config.get("max_tokens") or adapter.max_tokens, conversation_id,
+                                    level, schema),
             config.get("timeout") or adapter.timeout, config.get("context_tokens") or adapter.context_tokens)
 
 
@@ -104,16 +112,20 @@ def generate(model, system_prompt, history_ids, *, conversation_id=None, user_id
     return _call(model, adapter, body, timeout, shared, meta, purpose, prompt_message_id)
 
 
-def generate_prompt(model, prompt, *, purpose="analyst", config_override=None):
+def generate_prompt(model, prompt, *, purpose="analyst", config_override=None, system=None, after=None,
+                    conversation_id=None, user_id=None):
     """A call whose request isn't a conversation's messages: one turn of text,
-    such as a report's summary. Recorded like every call; its request is kept
-    whole, since no message ids describe it. Returns a Result."""
+    such as a report's summary or a safety check, with any instructions in
+    system. Recorded like every call; its request is kept whole, since no
+    message ids describe it. after: the previous attempt of the same job (a
+    safety check tried again), which this one follows. Returns a Result."""
     adapter = adapters.BY_PROVIDER.get(model.provider)
     settings, timeout, _ = settings_for(model, config_override)
     messages = [{"role": "user", "content": prompt}]
-    body = adapter.build(model.model_identifier, settings, None, messages) if adapter else None
-    shared = _shared(model, adapter, settings, body, purpose, messages)
-    return _call(model, adapter, body, timeout, shared, {}, purpose, None)
+    body = adapter.build(model.model_identifier, settings, system, messages) if adapter else None
+    shared = _shared(model, adapter, settings, body, purpose, messages, conversation_id=conversation_id,
+                     user_id=user_id, system_prompt_sha256=record.store_body(system))
+    return _call(model, adapter, body, timeout, shared, {}, purpose, None, after=after)
 
 
 def _shared(model, adapter, settings, body, purpose, messages, **fields):
@@ -126,6 +138,7 @@ def _shared(model, adapter, settings, body, purpose, messages, **fields):
         "model_id": model.id, "model_label": model.name, "provider_slug": model.provider,
         "requested_api_model_id": model.model_identifier,
         "temperature": settings["temperature"], "max_tokens": settings["max_tokens"],
+        "reasoning_level": settings.get("reasoning_level"),
         "sampling_requested": json.dumps(adapter.extras(body), sort_keys=True) if adapter else None,
         "request_format": adapter.REQUEST_FORMAT if adapter else None,
         "prompt_sha256": capture.sha256(messages[-1]["content"]) if messages and messages[-1]["role"] == "user" else None,
@@ -133,18 +146,21 @@ def _shared(model, adapter, settings, body, purpose, messages, **fields):
     }
 
 
-def _call(model, adapter, body, timeout, shared, meta, purpose, prompt_message_id):
+def _call(model, adapter, body, timeout, shared, meta, purpose, prompt_message_id, after=None):
     """The attempts of one call, each a row; a Result for the last."""
     from ..llm_interface import LLMInterface
 
-    previous = None
+    previous, reason = after, "job_retry"
     if prompt_message_id is not None:
         previous = (Generation.query.filter_by(prompt_message_id=prompt_message_id, purpose=purpose)
                     .order_by(Generation.id.desc()).first())
-    attempt, retry_of, reason = 1, None, None
+        reason = "try_again"
+    attempt, retry_of = 1, None
     if previous is not None:
         previous.is_selected = False
-        attempt, retry_of, reason = previous.attempt + 1, previous, "try_again"
+        attempt, retry_of = previous.attempt + 1, previous
+    else:
+        reason = None
 
     # The texts stored so far (instructions, notice) are committed before the
     # call: they're shared by content, and an uncommitted insert would make
