@@ -229,6 +229,10 @@ docker run -p 5051:5001 --env-file .env cloze-app
 
 Schema changes are applied separately with `python migrate_schema.py --apply` (deploys do not run migrations automatically).
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Cloze is developed with AI coding assistants; [AI_ASSISTANCE.md](AI_ASSISTANCE.md) says how that's disclosed and reviewed, and what's acceptable.
+
 ## License
 
 Cloze is released under the [GNU Affero General Public License v3.0](LICENSE). You are free to use, study, modify, and self-host it. The AGPL's network clause means that if you run a modified version of Cloze as a network service, you must make your modified source available to its users under the same license.

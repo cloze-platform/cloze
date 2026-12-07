@@ -56,6 +56,8 @@ Once we've agreed on an approach in an issue:
 2. Keep the change focused; one logical change per pull request.
 3. Make sure lint, formatting, and tests pass.
 4. Reference the issue you discussed in the pull request description.
+5. If you used an AI assistant, follow [AI_ASSISTANCE.md](AI_ASSISTANCE.md): say so
+   in your commits and pull request, and what a person reviewed.
 
 ## Contributor License Agreement
 
