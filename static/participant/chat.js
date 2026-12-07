@@ -50,12 +50,12 @@
     if (greeting) greeting.remove();
     var wrap = el("div", "flex flex-col items-end gap-1");
     wrap.dataset.clientId = clientId;
+    wrap.dataset.sentAt = now();
     var bubble = el("div", "max-w-[82%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-p-accent-soft px-4 py-2.5 text-base leading-relaxed lg:text-[17px]", text);
     bubble.setAttribute("data-bubble", "");
     wrap.appendChild(bubble);
     var status = el("div", "flex flex-wrap items-center justify-end gap-x-3 gap-y-1 pr-1 text-xs text-p-hint");
     status.setAttribute("data-status", "");
-    status.appendChild(el("time", "", now()));
     wrap.appendChild(status);
     list.appendChild(wrap);
     return wrap;
@@ -137,15 +137,25 @@
     return (parts.length - 1) * gap;
   }
 
+  // "Sky", "Sky and Star", "Sky, Star and Ann".
+  function nameList(names) {
+    return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  }
+
   // While the reply is written: the study's chosen animation
-  // (static/participant/writing.js). With a writer or a picture, it sits in
+  // (static/participant/writing.js). With a cast or a picture, it sits in
   // the same columns as a speaker's part, so the reply appears where it was.
+  // Any of the cast may reply, so all of them are named.
   function showWaiting() {
     var d = form.dataset;
-    var writer = d.writer ? { name: d.writer, image: d.writerImage, initial: d.writerInitial } : null;
+    var writers = (d.writers ? JSON.parse(d.writers) : []).map(function (w) {
+      return { name: w.name, image: w.image_url, initial: w.initial };
+    });
+    var writer = writers.length ? { name: nameList(writers.map(function (w) { return w.name; })) } : null;
     var W = window.ClozeWriting;
-    var picture = W ? W.picture(d.writing, writer) : null;
-    var label = el("span", "text-sm text-p-ink-3", writer ? "is writing" : "Writing a reply");
+    var picture = W ? W.pictures(d.writing, writers) : null;
+    var label = el("span", "text-sm text-p-ink-3",
+                   writers.length > 1 ? "are writing" : writer ? "is writing" : "Writing a reply");
     var wrap;
     if (picture) {
       wrap = el("div", "grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 lg:grid-cols-[2.25rem_minmax(0,1fr)]");
@@ -222,9 +232,12 @@
     if (busy) return;
     busy = true;
     send.disabled = true;
+    // The message shows its time, as a sent one does: the server saves it
+    // before asking for the reply, and the waiting line says a reply is on
+    // its way. A send that fails says so here.
     var status = wrap.querySelector("[data-status]");
     status.textContent = "";
-    status.appendChild(el("span", "", "Sending…"));
+    status.appendChild(el("time", "", wrap.dataset.sentAt || now()));
     showWaiting();
     scrollDown();
 
@@ -243,8 +256,6 @@
     send.disabled = false;
 
     if (!failed) {
-      status.textContent = "";
-      status.appendChild(el("time", "", now()));
       wrap.dataset.messageId = data.user_message_id;
       delete wrap.dataset.pendingReply;
       var shownIn = addReply(data);

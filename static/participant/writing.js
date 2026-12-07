@@ -82,5 +82,17 @@
     return wrap;
   }
 
-  window.ClozeWriting = { STYLES: STYLES, animation: animation, picture: picture };
+  // The same for a chat's cast, any of whom may reply: one writer's picture
+  // as above; with more, the first two pictures overlapping. writers: a list
+  // of {name, image, initial}.
+  function pictures(style, writers) {
+    if (!writers || writers.length < 2) return picture(style, writers && writers[0]);
+    var wrap = picture(style, writers[0]);
+    var second = picture(style, writers[1]).querySelector(".czw-face");
+    wrap.insertBefore(second, wrap.querySelector(".czw-face").nextSibling);
+    wrap.className += " czw-group";
+    return wrap;
+  }
+
+  window.ClozeWriting = { STYLES: STYLES, animation: animation, picture: picture, pictures: pictures };
 })();

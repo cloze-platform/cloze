@@ -303,18 +303,26 @@ def test_the_exercise_page_shows_each_part_under_its_speaker(enrolled, login_as)
     assert page.index('data-speaker="Star"') < page.index('data-speaker="Sky"')
     assert "Facilitator" in page and "Practice student" in page
     assert f'src="{enrolled["face"].url}"' in page
-    # The waiting line names the main speaker.
-    assert 'data-writer="Star"' in page
+    # The waiting line names the whole cast, since any of them may reply:
+    # the main speaker first.
+    assert [w["name"] for w in writers(page)] == ["Star", "Sky"]
 
 
-def test_the_reply_box_has_the_studys_writing_animation_and_the_main_speakers_picture(enrolled, login_as):
+def writers(page):
+    """The cast the waiting line names (data-writers on the reply box)."""
+    start = page.index("data-writers='") + len("data-writers='")
+    return json.loads(page[start:page.index("'", start)])
+
+
+def test_the_reply_box_has_the_studys_writing_animation_and_the_casts_pictures(enrolled, login_as):
     c = login_as(enrolled["patient"])
     page = c.get(f"/exercise/{enrolled['conv'].id}").get_data(as_text=True)
 
-    # Bouncing dots until the researcher chooses, beside Star's picture.
+    # Bouncing dots until the researcher chooses, beside the cast's pictures.
     assert 'data-writing="dots"' in page
-    assert f'data-writer-image="{enrolled["face"].url}"' in page
-    assert 'data-writer-initial="St"' in page            # Star and Sky share an S
+    star, sky = writers(page)
+    assert star["image_url"] == enrolled["face"].url
+    assert (sky["image_url"], star["initial"], sky["initial"]) == (None, "St", "Sk")   # they share an S
     assert "participant/writing.js" in page and "participant/writing.css" in page
 
     login_as(enrolled["provider"]).put("/api/provider/my-flags", json={"writing_indicator": "robot"})

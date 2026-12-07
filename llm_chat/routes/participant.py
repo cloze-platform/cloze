@@ -167,16 +167,18 @@ def _render_exercise(nav, ex, messages, version=None):
     views = speaker_views(cast, current_user) if cast else {}
     parts = {m.id: reply_parts(m.content, cast, main, current_user, views)
              for m in messages if m.role == "assistant"} if cast else {}
-    # While a reply is written: the study's chosen animation, beside the main
-    # speaker's picture when the chat has one (static/participant/writing.js).
+    # While a reply is written: the study's chosen animation, beside the
+    # cast's pictures (static/participant/writing.js). Any of them may reply,
+    # so all are named, the main speaker first.
     writing = writing_indicator(nav)
+    writers = [views[s.id] for s in sorted(cast, key=lambda s: s is not main)]
     guide, open_guide, _ = guide_for_template(ex.template, current_user, provider_id)
     help_box = (need_help_content.for_chat(ex.template, current_user, guide is not None, provider_id)
                 if state == "open" else None)
     return render_page(
         "participant/exercise.html", nav, current="exercise", current_exercise=ex.id,
         phone_bar=False, exercise=ex, group=ex.group, messages=messages, state=state, next_exercise=next_ex,
-        reply_parts=parts, writer=views.get(main.id) if main else None, writing=writing, guide=guide,
+        reply_parts=parts, writers=writers, writing=writing, guide=guide,
         version_id=version.id if version is not None else None,
         # "Open it when the chat starts" waits until the participant can reply:
         # never over "Before you start", whose safety information comes first.

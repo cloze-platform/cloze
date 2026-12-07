@@ -50,6 +50,13 @@
 .czw-badge { position: absolute; right: -4px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9999px; background: var(--p-surface); border: 1px solid var(--p-line-strong); color: var(--p-accent-ink); }
 .czw-badge svg { animation: czw-wiggle .6s ease-in-out infinite; }
 @keyframes czw-wiggle { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+/* Several writers: the first two pictures, overlapping, the main speaker's
+   on top, each ringed in the page's colour. */
+.czw-group .czw-face { position: absolute; width: 64%; height: 64%; box-shadow: 0 0 0 2px var(--p-page); }
+.czw-group .czw-face:first-child { left: 0; top: 0; z-index: 1; }
+.czw-group .czw-face + .czw-face { right: 0; bottom: 0; }
+.czw-group .czw-initial { font-size: 10px; }
+.czw-group .czw-badge { top: -4px; bottom: auto; }   /* the free corner, clear of both pictures */
 @media (min-width: 1024px) {
   .czw-picture { width: 2.25rem; height: 2.25rem; }
   .czw-initial { font-size: 13px; }
