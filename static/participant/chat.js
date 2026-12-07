@@ -50,12 +50,12 @@
     if (greeting) greeting.remove();
     var wrap = el("div", "flex flex-col items-end gap-1");
     wrap.dataset.clientId = clientId;
+    wrap.dataset.sentAt = now();
     var bubble = el("div", "max-w-[82%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-p-accent-soft px-4 py-2.5 text-base leading-relaxed lg:text-[17px]", text);
     bubble.setAttribute("data-bubble", "");
     wrap.appendChild(bubble);
     var status = el("div", "flex flex-wrap items-center justify-end gap-x-3 gap-y-1 pr-1 text-xs text-p-hint");
     status.setAttribute("data-status", "");
-    status.appendChild(el("time", "", now()));
     wrap.appendChild(status);
     list.appendChild(wrap);
     return wrap;
@@ -232,9 +232,12 @@
     if (busy) return;
     busy = true;
     send.disabled = true;
+    // The message shows its time, as a sent one does: the server saves it
+    // before asking for the reply, and the waiting line says a reply is on
+    // its way. A send that fails says so here.
     var status = wrap.querySelector("[data-status]");
     status.textContent = "";
-    status.appendChild(el("span", "", "Sending…"));
+    status.appendChild(el("time", "", wrap.dataset.sentAt || now()));
     showWaiting();
     scrollDown();
 
@@ -253,8 +256,6 @@
     send.disabled = false;
 
     if (!failed) {
-      status.textContent = "";
-      status.appendChild(el("time", "", now()));
       wrap.dataset.messageId = data.user_message_id;
       delete wrap.dataset.pendingReply;
       var shownIn = addReply(data);
