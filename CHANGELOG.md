@@ -20,7 +20,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, setti
   - **Who sets it:**
     - An admin picks the classifier model (Settings › Safety Checks; Google models only so far, with output checked against a schema).
     - A researcher turns checks on for their study (Settings › Safety checks): **Record only**, or **Record and send alerts**.
-  - **Alerts:** a message at or above the chosen level ("Alert from", default suicidal thoughts with intent; suicidal behaviour always) raises a dashboard alert and emails the CLOZE-Guard addresses, with no participant data in the email. There's one alert per conversation, emailed again only if the level rises.
+  - **Alerts:** a message at or above the chosen level ("Alert from", default suicidal thoughts with intent; suicidal behaviour always) raises a dashboard alert and emails the CLOZE-Guard addresses, with no participant data in the email. There's one alert per conversation, emailed again only if the level rises; an acknowledged alert then shows as new again.
   - **Where verdicts show:** researchers and admins see them on each conversation, and the study export has `safety_checks.csv`.
   - **The classifier hasn't been validated yet,** and Cloze says so wherever its verdicts appear.
 - **A thinking level and a response schema for Gemini calls,** sent only when asked for; other requests are unchanged. The safety checks use them, and a thinking level is recorded on each call (`reasoning_level`).

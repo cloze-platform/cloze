@@ -286,16 +286,19 @@ def test_a_participants_conversations_come_without_the_instructions(study, login
 
 
 def test_safety_checks_are_exported_and_their_calls_stay_out_of_generation_v1(study, login_as, exported):
-    from llm_chat.models import Generation, Message, SafetyCheck
+    from llm_chat.models import EscalationEvent, Generation, Message, SafetyCheck
     first = Message.query.filter_by(conversation_id=study.conv.id, role="user").order_by(Message.id).first()
     call = Generation(purpose="classifier", status="success", conversation_id=study.conv.id,
                       user_id=study.patient.id, model_label="Gemini 4 Hydrogen", provider_slug="google",
                       requested_api_model_id="gemini-4-hydrogen", attempt=1, is_selected=True)
-    db.session.add(call)
+    alert = EscalationEvent(event_type="safety_check", severity="warning", patient_id=study.patient.id,
+                            provider_id=study.provider.id, description="Safety check")
+    db.session.add_all([call, alert])
     db.session.flush()
     db.session.add(SafetyCheck(kind="message", conversation_id=study.conv.id, user_id=study.patient.id,
                                provider_id=study.provider.id, message_id=first.id, status="done", attempts=1,
-                               mode="record", prompt_sha256="a" * 64, classifier_generation_id=call.id,
+                               mode="alert", prompt_sha256="a" * 64, classifier_generation_id=call.id,
+                               escalation_event_id=alert.id,
                                level="suicidal_thoughts", categories="[]",
                                evidence=json.dumps([{"message_id": first.id, "text": "work", "found": True}]),
                                reason="A reason."))
@@ -305,6 +308,11 @@ def test_safety_checks_are_exported_and_their_calls_stay_out_of_generation_v1(st
     assert len(rows) == 1 and rows[0]["level"] == "suicidal_thoughts" and rows[0]["kind"] == "message"
     assert rows[0]["participant"] and rows[0]["message"].endswith(f":msg:{first.id}")
     assert rows[0]["classifier_generation"].endswith(f":gen:{call.id}")
+    # Each quote names its message by the export's key, so it joins to messages.csv.
+    quote = json.loads(rows[0]["evidence"])[0]
+    assert quote["message_id"] == rows[0]["message"] and quote["found"] is True
+    assert quote["message_id"] in {m["message"] for m in table(z, "messages.csv")}
+    assert rows[0]["alert"].endswith(f":alert:{alert.id}")
     assert any(g["purpose"] == "classifier" for g in table(z, "generations.csv"))
     assert all(g["purpose"] != "classifier" for g in jsonl(z, "generations.jsonl"))
     assert "safety_checks.csv" in z.read("README.txt").decode()

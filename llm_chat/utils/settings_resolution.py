@@ -64,6 +64,12 @@ class Settings:
                         self._admin[row.setting_name] = row.setting_value
         return self._admin
 
+    def study_value(self, name):
+        """The study's own value, with no admin-wide fallback, for a setting
+        only the study's researcher sets (safety checks: a study showing Off
+        must be off, whatever AdminSettings holds). None when unset."""
+        return getattr(self._flags, name, None) if self._flags is not None else None
+
     def get(self, name, default=None):
         if name == 'enable_nlp_report' and not current_app.config["CLOZE_REPORTS_ENABLED"]:
             return False

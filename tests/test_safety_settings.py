@@ -100,3 +100,25 @@ def test_bad_values_are_refused(people, models, login_as, db, field, value):
     db.session.commit()
     resp = login_as(people["researcher"]).put("/api/provider/my-flags", json={field: value})
     assert resp.status_code == 400
+
+
+def test_a_study_showing_off_is_off_whatever_admin_settings_hold(people, models, db):
+    """Off is stored as no value. An AdminSettings row of the same name (none
+    is written today) must never turn a study's checks on behind its page."""
+    from llm_chat.utils.settings_resolution import Settings
+    safety_settings.set_classifier(models["google"].id)
+    db.session.add(AdminSettings(setting_name="safety_checks", setting_value="alert"))
+    db.session.add(ProviderFeatureFlags(provider_id=people["researcher"].id))
+    db.session.commit()
+    assert safety_settings.mode_for(Settings(people["researcher"].id)) is None
+    flags = ProviderFeatureFlags.query.filter_by(provider_id=people["researcher"].id).one()
+    flags.safety_checks = "record"
+    db.session.commit()
+    assert safety_settings.mode_for(Settings(people["researcher"].id)) == "record"
+
+
+@pytest.mark.parametrize("name", ["safety_checks", "safety_alert_level"])
+def test_the_generic_settings_route_cant_set_a_studys_safety_checks(people, login_as, name):
+    resp = login_as(people["admin"]).post("/api/admin/settings", json={name: "alert"})
+    assert resp.status_code == 400
+    assert AdminSettings.query.filter_by(setting_name=name).first() is None
