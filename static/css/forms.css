@@ -1,11 +1,11 @@
 /* Form controls for every page on templates/base.html: researcher, admin, and
    today's participant pages. Checkboxes, switches, radio buttons, dropdowns,
    file pickers and date/time fields get one look, in light and dark, with
-   the instance's colours (templates/_theme_vars.html). STYLE_GUIDE.md shows
+   the instance's colors (templates/_theme_vars.html). STYLE_GUIDE.md shows
    the markup.
 
    The browser draws these controls itself unless told otherwise, and it draws
-   them for the colour scheme the page declares. base.html sets data-cz-theme
+   them for the color scheme the page declares. base.html sets data-cz-theme
    on <html>: "auto" follows the device (researchers and participants), "dark"
    is always dark (admins). color-scheme then puts the browser's own parts,
    such as a dropdown's menu, the date picker and scrollbars, in the same

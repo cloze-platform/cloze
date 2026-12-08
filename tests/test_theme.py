@@ -1,4 +1,4 @@
-"""Instance colour theme (CLOZE_THEME)."""
+"""Instance color theme (CLOZE_THEME)."""
 import pytest
 
 from llm_chat.config import ConfigError, load_config
@@ -15,7 +15,7 @@ def test_defaults_are_the_cloze_palette():
 
 def test_overrides_merge_over_defaults():
     theme = load_theme(BIDMC)
-    assert theme["primary"] == "#1C488F"      # normalised to upper case
+    assert theme["primary"] == "#1C488F"      # normalized to upper case
     assert theme["accent"] == "#469CD9"
     assert theme["tint"] == DEFAULTS["tint"]  # not overridden
 
@@ -63,7 +63,7 @@ def test_theme_reaches_the_page(monkeypatch):
     themed = create_app()
     html = themed.test_client().get("/login").get_data(as_text=True)
     assert "--brand-primary: #1C488F;" in html
-    assert "#5B5FC7" not in html  # no hardcoded Cloze colour left on the page
+    assert "#5B5FC7" not in html  # no hardcoded Cloze color left on the page
 
 
 def test_chat_and_action_colours_follow_a_custom_theme():

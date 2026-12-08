@@ -292,7 +292,7 @@ def send_message(conversation_id):
     loses what the participant wrote; a retry with the same id completes that
     message (or returns its saved reply) instead of sending it again; and a
     reply the provider blocks gets a fixed reply pointing to crisis help.
-    Today's page sends no id and keeps today's behaviour, where a failure
+    Today's page sends no id and keeps today's behavior, where a failure
     comes back as a friendly reply.
     """
     conversation = db.get_or_404(Conversation, conversation_id)

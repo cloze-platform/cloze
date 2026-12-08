@@ -50,7 +50,7 @@ var GUIDE_ALLOWED_TAGS = MARKDOWN_ALLOWED_TAGS.concat(['img']);
 var GUIDE_ALLOWED_ATTR = MARKDOWN_ALLOWED_ATTR.concat(['src', 'alt']);
 var GUIDE_IMAGE_SRC = /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\?r=(display|thumb))?$/i;
 
-// The guide's Markdown, sanitised, as a DocumentFragment; null without
+// The guide's Markdown, sanitized, as a DocumentFragment; null without
 // marked and DOMPurify, or if rendering fails.
 function guideMarkdownFragment(text) {
   if (typeof marked === 'undefined' || typeof DOMPurify === 'undefined') return null;
@@ -87,9 +87,9 @@ function renderGuideMarkdown(text) {
 }
 
 // ── Study pages and the Home message ──────────────────────────
-// Written by the research team like a guide, with the guide's sanitiser, and
+// Written by the research team like a guide, with the guide's sanitizer, and
 // one addition: a YouTube link on its own (a paragraph holding only that
-// link) becomes a video card. The card is built here, after sanitising, so a
+// link) becomes a video card. The card is built here, after sanitizing, so a
 // researcher's own HTML or iframe never reaches the page. Only the video's
 // 11-character id is kept (youtubeVideoId, the same rule as
 // services/researcher_markdown.py youtube_id). Until the participant presses
@@ -278,10 +278,10 @@ var STATUS_CLASSES = {
  *
  * Usage:
  *   var name = await showDialog({ title: 'Rename', input: 'current name', confirmText: 'Save' });
- *   if (name === null) return; // cancelled
+ *   if (name === null) return; // canceled
  *
  *   var ok = await showDialog({ title: 'Delete?', message: 'This cannot be undone.', confirmText: 'Delete', danger: true });
- *   if (!ok) return; // cancelled
+ *   if (!ok) return; // canceled
  */
 function showDialog(options) {
   return new Promise(function(resolve) {

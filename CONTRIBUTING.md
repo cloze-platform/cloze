@@ -46,7 +46,7 @@ ruff format --check . # formatting
 pytest                # tests
 ```
 
-If you add or change behaviour, add or update tests to cover it.
+If you add or change behavior, add or update tests to cover it.
 
 ## Pull request expectations
 

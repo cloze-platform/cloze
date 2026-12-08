@@ -140,7 +140,7 @@ def capturing():
 
 def canonical(value):
     """JSON with keys sorted and no spaces, as UTF-8: the same value always
-    gives the same bytes, whatever library serialised it."""
+    gives the same bytes, whatever library serialized it."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 

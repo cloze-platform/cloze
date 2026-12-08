@@ -1,6 +1,6 @@
 // The outline: the study's settings at the top, then each group in order,
 // with when it's available and its exercises. An exercise that isn't ready
-// is marked, with the reason; a hidden group or exercise is grey, marked
+// is marked, with the reason; a hidden group or exercise is gray, marked
 // Hidden.
 import { api, h, toast } from './ui.js';
 

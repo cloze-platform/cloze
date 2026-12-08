@@ -1,5 +1,5 @@
 """The researcher's preview of what the AI is told: the saved settings with
-unsaved values laid over them, each part labelled with where it's set.
+unsaved values laid over them, each part labeled with where it's set.
 Nothing is saved."""
 from llm_chat.extensions import db
 from llm_chat.models import FlowChat, Guide, ProviderFeatureFlags, SystemPrompt

@@ -1580,7 +1580,7 @@ def _backfill_chat_to_enrollments(flow, phase, chat):
 
         if window is None:
             # Enrolled before this phase existed, so there is no window to
-            # extend — generate it now. This also materialises every other
+            # extend — generate it now. This also materializes every other
             # chat already on the phase.
             start = enrollment.enrolled_at or time.time()
             _create_window_from_phase(flow, phase, enrollment.patient_id,

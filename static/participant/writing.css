@@ -1,5 +1,5 @@
 /* While a reply is written: the four animations a study can choose
-   (static/participant/writing.js builds them). Colours are the site's
+   (static/participant/writing.js builds them). Colors are the site's
    participant palette (the --p-* tokens from llm_chat/theme.py), so they
    follow each deployment's theme and dark mode. Each element's resting style
    is its finished look, so with reduced motion each one shows still. */
@@ -51,7 +51,7 @@
 .czw-badge svg { animation: czw-wiggle .6s ease-in-out infinite; }
 @keyframes czw-wiggle { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
 /* Several writers: the first two pictures, overlapping, the main speaker's
-   on top, each ringed in the page's colour. */
+   on top, each ringed in the page's color. */
 .czw-group .czw-face { position: absolute; width: 64%; height: 64%; box-shadow: 0 0 0 2px var(--p-page); }
 .czw-group .czw-face:first-child { left: 0; top: 0; z-index: 1; }
 .czw-group .czw-face + .czw-face { right: 0; bottom: 0; }

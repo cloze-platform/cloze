@@ -148,7 +148,7 @@ export function pictureTools(app, draft, field, textarea) {
 
 // What participants see, drawn again whenever the draft changes, by the
 // participant page's own renderer (static/js/shared.js). draw() returns
-// sanitised HTML as a string, or a node.
+// sanitized HTML as a string, or a node.
 export function livePreview(draft, draw, attrs) {
   const preview = h('div', attrs);
   const paint = () => {

@@ -5,7 +5,7 @@ Guard list (notifications.send_guard_email: no participant data in it).
 One open alert per conversation: a later flag in the same conversation adds
 its check to the open alert, and emails again only if the level rises. When
 it rises, an acknowledged alert is new again, so the dashboard features it
-(the acknowledgement stays in the audit log). A new alert opens once the old
+(the acknowledgment stays in the audit log). A new alert opens once the old
 one is resolved. No text is copied into the event, only ids, the level and
 the marks."""
 import json

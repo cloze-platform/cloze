@@ -237,8 +237,8 @@ mb-1.5 block text-sm font-medium text-stone-700
 ### Checkboxes, switches, radio buttons, dropdowns, file pickers, dates
 
 `static/css/forms.css` styles these for every page on `base.html`, in light
-and dark, with the instance's colours. Write the plain element and add no
-colour classes. A size class such as `h-5 w-5` or a margin still applies.
+and dark, with the instance's colors. Write the plain element and add no
+color classes. A size class such as `h-5 w-5` or a margin still applies.
 
 | Control | Markup | Use it for |
 |---|---|---|

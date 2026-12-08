@@ -5,7 +5,7 @@ them on Home and in the menu, and read them on a page of their own.
 Pages are checked on save like guides (services/study_pages.py): images only
 from the researcher's own media library, and a YouTube video only as a link
 Cloze can read the video's id from. In the browser, renderStudyMarkdown
-(static/js/shared.js) sanitises the page and builds the video player itself.
+(static/js/shared.js) sanitizes the page and builds the video player itself.
 """
 import time
 

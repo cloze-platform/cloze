@@ -274,7 +274,7 @@ def study(app, frozen, make_user):
     s["thoughts_conv"] = conversation(t1, messages=4, updated=-3600)
     # Week 2: opens in five days.
     s["week2"] = w2 = window("Week 2", 5 * DAY, 12 * DAY, flow_name="CBT", phase_label="Week 2")
-    s["activation"] = template(w2, "Behavioural activation", 0)
+    s["activation"] = template(w2, "Behavioral activation", 0)
     # Intro: ended three days ago, report not generated yet.
     s["intro"] = w3 = window("Intro", -10 * DAY, -3 * DAY, flow_name="CBT", phase_label="Intro")
     s["welcome_conv"] = conversation(template(w3, "Welcome", 0), messages=2, updated=-4 * DAY)

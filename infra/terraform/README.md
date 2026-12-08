@@ -75,7 +75,7 @@ scripts/bootstrap-state-bucket.sh <profile> <account-id>
 
 **2. Fill in the instance's values.** In `examples/single-instance/` (or your deploy repository's copy of it), copy the two `.example` files to `terraform.tfvars` and `backend.hcl`, and fill them in.
 
-**3. Initialise:**
+**3. Initialize:**
 
 ```bash
 cd examples/single-instance
@@ -91,7 +91,7 @@ terraform apply tfplan
 
 This creates the network, database, secrets, image registry and build project, the app's task definition, the load balancer and the certificate request. It takes ~10–15 min, mostly the database. No app runs yet, and port 80 answers "Not ready yet."
 
-**5. Add the certificate validation record** at your DNS host: the CNAME under `cloze.certificate_validation_records` in `terraform output`. If it's Cloudflare, set it to **DNS only** (grey cloud).
+**5. Add the certificate validation record** at your DNS host: the CNAME under `cloze.certificate_validation_records` in `terraform output`. If it's Cloudflare, set it to **DNS only** (gray cloud).
 
 **6. Set the API keys** for the providers in `llm_providers`. Terraform created them as placeholders, listed in `cloze.secrets_to_set_by_hand`. Paste the key at the prompt; it's piped in, so it stays out of your shell history and the process list:
 
@@ -152,9 +152,9 @@ Log in, check a chat works, then stop the task: `aws ecs stop-task --profile <pr
 
 **9. Go live.** When `cloze.certificate_status` says `ISSUED`, set `enable_https = true`, then plan and apply. This adds the HTTPS listener and starts the web service. Then add a CNAME from your hostname to `cloze.load_balancer_dns_name` (DNS only, on Cloudflare).
 
-## Instance colours
+## Instance colors
 
-Set `theme` in `terraform.tfvars` to give an instance its own palette, then plan and apply. Any of `primary`, `hover`, `accent`, `tint`, `on_dark`, `on_dark_hover`, `dark_page`, `dark_sidebar`, `dark_card`, `dark_raised` and `dark_border` can be set; the rest keep the Cloze palette. A custom `primary` also recolours the soft tints the app derives from it. The app checks the values at startup and refuses to start on a typo.
+Set `theme` in `terraform.tfvars` to give an instance its own palette, then plan and apply. Any of `primary`, `hover`, `accent`, `tint`, `on_dark`, `on_dark_hover`, `dark_page`, `dark_sidebar`, `dark_card`, `dark_raised` and `dark_border` can be set; the rest keep the Cloze palette. A custom `primary` also recolors the soft tints the app derives from it. The app checks the values at startup and refuses to start on a typo.
 
 ## Deploying a new version
 

@@ -142,7 +142,7 @@ class ChatTemplate(db.Model):
     flow_chat = db.relationship('FlowChat')
 
     def get_system_prompt_sections(self):
-        """The system prompt's sections, each labelled with where it's set
+        """The system prompt's sections, each labeled with where it's set
         (prompts.composer.compose_sections). The layers:
         1. Universal (always) — forbidden content, AI honesty, crisis, platform, guardrails
         2. Clinical safety (when is_clinical_use = true)

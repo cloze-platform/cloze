@@ -2,7 +2,7 @@
 
 All notable changes to Cloze. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behaviour, settings and the database, and its **Upgrade** section says what to do. Version 1.0.0 will mark the redesigned participant interface as the default.
+Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behavior, settings and the database, and its **Upgrade** section says what to do. Version 1.0.0 will mark the redesigned participant interface as the default.
 
 ## [Unreleased]
 
@@ -72,7 +72,7 @@ One new optional setting, `CLOZE_INSTANCE`, names this instance in a study expor
   - Both are recorded in the audit log.
   - Test participants are always left out.
 - **The study export.** "Export the study's data" on the Participants page downloads a ZIP for analysis. It's built on request, never stored, and each export is logged. It holds:
-  - **CSVs:** participants, enrolments, conversations, every message with its text, every model call, exercise versions, and the study's changes made in Study Design.
+  - **CSVs:** participants, enrollments, conversations, every message with its text, every model call, exercise versions, and the study's changes made in Study Design.
   - **`generations.jsonl`:** MindBench generation.v1 rows for conversations that started on 0.9.0 or later, with each participant message as a `user` row and each model call as a `target` row.
   - **`instructions.jsonl`:** each distinct set of instructions the AI was given, once. The model-call rows refer to it by fingerprint.
   - **`requests.jsonl`:** requests that were stored whole. With `?requests=all` it holds every call's request, rebuilt from its record and checked against its fingerprint. This makes a much larger file.
@@ -138,10 +138,10 @@ There are no new settings or dependencies.
 ### Added
 - **Groups and exercises can be hidden from participants,** so a research team can try one with test participants before anyone else sees it. In Study Design:
   - New groups and exercises start hidden. An exercise added to a hidden group goes out with the group when it's shown.
-  - A hidden group or exercise is grey in the outline and marked Hidden. Its panel says so, with Show to participants. The Participants row switches between Shown and Hidden, after showing who the change reaches.
+  - A hidden group or exercise is gray in the outline and marked Hidden. Its panel says so, with Show to participants. The Participants row switches between Shown and Hidden, after showing who the change reaches.
   - Test participants see what's hidden, marked Hidden. Other participants don't see it until it's shown, but an exercise they've already started stays with them.
   - The Participants page marks a participant's hidden groups. The classic Study Design page marks hidden groups and chats; groups and chats added there start shown, as before.
-- **Researchers choose what participants see while a reply is written:** bouncing dots, a pencil drawing a line, a little robot writing, or handwriting with a pencil on the writer's picture. It's set in Study Design's study settings, where each one is shown as participants see it. They're drawn in the deployment's participant colours, light and dark, and show still for people who ask their device for less motion. Bouncing dots is the default.
+- **Researchers choose what participants see while a reply is written:** bouncing dots, a pencil drawing a line, a little robot writing, or handwriting with a pencil on the writer's picture. It's set in Study Design's study settings, where each one is shown as participants see it. They're drawn in the deployment's participant colors, light and dark, and show still for people who ask their device for less motion. Bouncing dots is the default.
 
 ### Changed
 For participants:
@@ -200,7 +200,7 @@ For researchers:
   - It's kept out of the participant list, the counts of who a change reaches, the admin's participant total and scheduled reports. Its chats still show on the Chats pages, under its name.
   - A CLOZE-Guard alert from a test participant says so in the email.
   - A test participant can be given a new password, or removed so it can't sign in. Its conversations stay.
-- **Settings, AI behaviour,** says what goes into every conversation:
+- **Settings, AI behavior,** says what goes into every conversation:
   - the monitoring disclosure;
   - the persona, chosen as Cloze's default, your own, or none;
   - Cloze's own parts of the prompt, read-only, each with when it's included;
@@ -246,7 +246,7 @@ For researchers and admins:
 
 ## [0.7.0] - 2026-11-28
 
-The second stage of the participant redesign: groups, speakers, guides, Need help? and a notebook organised by exercise. Researchers set each one up on today's Study Design and Settings pages. This release also closes older gaps in who can see and use system prompts. **The new participant interface is still opt-in** (`participant_ui = v2`), and today's participant pages change only where noted below.
+The second stage of the participant redesign: groups, speakers, guides, Need help? and a notebook organized by exercise. Researchers set each one up on today's Study Design and Settings pages. This release also closes older gaps in who can see and use system prompts. **The new participant interface is still opt-in** (`participant_ui = v2`), and today's participant pages change only where noted below.
 
 ### Upgrade
 1. **Back up the database.**
@@ -286,7 +286,7 @@ For participants on the new interface:
   - search and filters: with thoughts, by speaker, and the last 7 days;
   - on each page, saved lines in chat order, the participant's thought under each, a link back to that moment in the chat, and remove with undo;
   - in a chat, the side panel shows that exercise's page.
-- **Paper colours** for the notebook (`desk`, `paper`, `paper-rule`, `paper-margin`, `paper-hint` and `pen`). They're built from each instance's palette and checked for contrast.
+- **Paper colors** for the notebook (`desk`, `paper`, `paper-rule`, `paper-margin`, `paper-hint` and `pen`). They're built from each instance's palette and checked for contrast.
 
 ### Changed
 - **Study Design API:**
@@ -311,7 +311,7 @@ For participants on the new interface:
   - participants can't list system prompts;
   - researchers can attach only the prompts their picker offers: shared prompts and their own, narrowed by the admin's allowed list. This applies wherever a prompt is saved;
   - Study Design chats follow the admin's custom-prompts switch.
-- **Replies and guides:** the sanitisers drop `data-*` and `aria-*` attributes, so a reply or guide can't create controls that the page's scripts act on.
+- **Replies and guides:** the sanitizers drop `data-*` and `aria-*` attributes, so a reply or guide can't create controls that the page's scripts act on.
 
 ## [0.6.1] - 2026-11-25
 
@@ -353,7 +353,7 @@ The first stage of the participant redesign, a researcher media library, and a r
   - a new sign-in page;
   - a closed-hours screen.
 
-  It works with a keyboard and on phones, follows the instance's colours (`CLOZE_THEME`) in light and dark mode, and uses a self-hosted Figtree font.
+  It works with a keyboard and on phones, follows the instance's colors (`CLOZE_THEME`) in light and dark mode, and uses a self-hosted Figtree font.
 - **Closed hours:** researchers choose between the resting screen (`lock`, the default) and `read_only`, which keeps chats readable.
 - **Why a conversation ended:** conversations record when and why they ended (`turn_limit`, `window_closed`). An ended conversation stays ended.
 - **Researcher media library**, stored in S3, and a **greeting** in empty chats, set per researcher and per chat.
@@ -385,14 +385,14 @@ The first stage of the participant redesign, a researcher media library, and a r
 - **Chats:** hidden chats can't be started through the API.
 - **Safety plan input** is checked on the server.
 - **Injected text:**
-  - model replies, report text and admin-entered fields are escaped or sanitised (marked and DOMPurify, pinned with integrity hashes);
+  - model replies, report text and admin-entered fields are escaped or sanitized (marked and DOMPurify, pinned with integrity hashes);
   - a study's raw-HTML safety text is limited to text and links;
   - report PDFs can't load local files or fetch URLs.
 - **Errors and docs:** report errors are logged on the server instead of being shown, and `/docs` and `/openapi.json` are served in development only.
 
 ## [0.5.1] - 2026-10-28
 
-Calmer safety alerts and per-instance colour themes (`CLOZE_THEME`).
+Calmer safety alerts and per-instance color themes (`CLOZE_THEME`).
 
 ## [0.5.0] - 2026-10-28
 

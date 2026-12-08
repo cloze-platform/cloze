@@ -294,7 +294,7 @@ def test_a_resolved_alert_lets_a_new_one_open(study, login_as, net, db, emails):
 
 def test_an_acknowledged_alert_is_new_again_when_the_level_rises(study, login_as, net, db, emails):
     """Acknowledged at "intent" isn't seen at "plan": the dashboard features it
-    again. The acknowledgement stays in the audit log."""
+    again. The acknowledgment stays in the audit log."""
     from llm_chat.models import AuditLog
     turn_on(db, study, mode="alert")
     client = login_as(study["patient"])

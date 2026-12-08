@@ -34,7 +34,7 @@
   });
 
   // Guides are Markdown with images from the study's media library, rendered
-  // with their own sanitiser (renderGuideMarkdown in static/js/shared.js).
+  // with their own sanitizer (renderGuideMarkdown in static/js/shared.js).
   panel.querySelectorAll("[data-guide-md]").forEach(function (el) {
     if (typeof renderGuideMarkdown !== "function") return;
     el.innerHTML = renderGuideMarkdown(el.textContent);

@@ -1,7 +1,7 @@
 """Who a change reaches: the counts and the words the researcher sees before
 saving, for an exercise (FlowChat), a group (FlowPhase) or the whole study.
 
-Each rule is today's behaviour (study-design-phase-1.md, "Who a change
+Each rule is today's behavior (study-design-phase-1.md, "Who a change
 reaches"):
 - an exercise's title, instructions, model, length and order are copied to
   each participant; a change reaches the copies nobody has started, at once,

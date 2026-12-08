@@ -1,4 +1,4 @@
-"""Settings' AI behaviour: what goes into every conversation (monitoring
+"""Settings' AI behavior: what goes into every conversation (monitoring
 disclosure, persona), Cloze's own layers shown read-only, and saved prompts
 with the exercises that use them. Interaction context moved to Study Design."""
 from llm_chat.extensions import db
@@ -36,7 +36,7 @@ def test_saved_prompts_list_the_exercises_that_use_them(design, login_as):
 
 def test_the_settings_page_groups_what_the_ai_is_told(design, login_as):
     page = login_as(design.provider).get("/provider/settings").get_data(as_text=True)
-    for text in ("AI behaviour", "In every conversation", "Always included by Cloze", "Saved prompts",
+    for text in ("AI behavior", "In every conversation", "Always included by Cloze", "Saved prompts",
                  "Interaction context is now Study instructions, in Study Design."):
         assert text in page, text
     # Interaction context is edited in Study Design now, not here.

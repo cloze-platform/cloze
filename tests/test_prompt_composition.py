@@ -103,11 +103,11 @@ def test_layers_joined_with_separator(registry):
     assert "\n\n---\n\n" in out
 
 
-# ── Sections: the same prompt, each part labelled with where it's set ──
+# ── Sections: the same prompt, each part labeled with where it's set ──
 
 ALL_LAYERS = dict(is_clinical_use=True, monitoring_disclosure="Chats are read by the study team.",
                   persona_override="You are a coach.", interaction_context_override="A six-week CBT pilot.",
-                  domain_id="anxiety", custom_instructions="Practise thought records.",
+                  domain_id="anxiety", custom_instructions="Practice thought records.",
                   safety_plan=SAMPLE_SAFETY_PLAN)
 
 

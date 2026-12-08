@@ -42,7 +42,7 @@ def image(owner, kind=MediaAsset.KIND_IMAGE):
     return asset
 
 
-def make_page(owner, title="About this study", body="We're studying **how people practise**.", hidden=False,
+def make_page(owner, title="About this study", body="We're studying **how people practice**.", hidden=False,
               position=0):
     page = StudyPage(owner_id=owner.id, title=title, body_md=body, hidden=hidden, position=position)
     _db.session.add(page)
@@ -363,7 +363,7 @@ def test_home_shows_the_message_under_welcome_and_links_the_pages(v2_people, log
     assert main.index("About this study") < main.index("Resources")
     for page in (hidden, gone):
         assert f'/pages/{page.id}"' not in html
-    # Rendered in the browser, with the sanitiser.
+    # Rendered in the browser, with the sanitizer.
     assert "marked.min.js" in html and "purify.min.js" in html
     assert "js/shared.js" in html and "participant/study-content.js" in html and "participant/prose.css" in html
 

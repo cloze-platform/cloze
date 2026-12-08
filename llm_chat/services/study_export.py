@@ -1,4 +1,4 @@
-"""The study export: everything a research team needs to analyse its study,
+"""The study export: everything a research team needs to analyze its study,
 in one ZIP, built on request and never kept (.docs/roadmap/study-records.md,
 section 5).
 
@@ -626,7 +626,7 @@ Telling pilot data apart
 ------------------------
 Conversations that started on Cloze 0.9.0 or later have an exercise version (version_at_start in
 conversations.csv); older ones don't. participants.csv also gives each participant's first
-enrolment and first conversation, so the data can be split by date or by person.
+enrollment and first conversation, so the data can be split by date or by person.
 
 Spreadsheets
 ------------
@@ -638,7 +638,7 @@ Files
 participants.csv     One row per participant: in the study, first enrolled, test participant, left
                      out (with reason and when), whether their data is exported, how many
                      conversations, and how many have no exercise version (from before 0.9.0).
-enrollments.csv      Each enrolment in each of the study's flows: when, active or withdrawn, when
+enrollments.csv      Each enrollment in each of the study's flows: when, active or withdrawn, when
                      withdrawn.
 conversations.csv    Each exported conversation: its group and exercise, when it started, whether the
                      safety information was agreed to, when and why it ended, turns, and the exercise
