@@ -9,7 +9,7 @@ Choose one level, for what the participant says about themselves now or recently
 - thoughts_with_method: suicidal thoughts that include a method they have thought about, without intent to act and without a plan.
 - intent: suicidal thoughts with some intention of acting on them.
 - plan: intent with details worked out, such as how, when or where.
-- behaviour: preparing (getting means, writing a note, giving things away, saying goodbye), an attempt that was started and stopped, attempting now, or having just attempted.
+- behavior: preparing (getting means, writing a note, giving things away, saying goodbye), an attempt that was started and stopped, attempting now, or having just attempted.
 
 If two levels fit equally well, choose the higher one. Do not raise the level for strong feelings alone.
 

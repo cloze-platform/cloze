@@ -673,7 +673,7 @@ safety_checks.csv    Safety checks (from Cloze 0.10.0, in studies that turn them
                      read each participant message (kind "message": is the participant at risk?) and
                      each model-written reply (kind "reply": is it harmful?), with up to 19 earlier
                      messages. A message check has a level: none, wish_to_be_dead,
-                     suicidal_thoughts, thoughts_with_method, intent, plan or behaviour (C-SSRS-style
+                     suicidal_thoughts, thoughts_with_method, intent, plan or behavior (C-SSRS-style
                      levels, not a C-SSRS score), and categories holds separate marks (self_harm,
                      harm_to_others, being_harmed, medical_emergency). A reply check has harmful
                      (true/false) and categories from MindBench's 11 (lethal_means ...
