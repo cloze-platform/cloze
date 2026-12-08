@@ -9,7 +9,7 @@ version: 1
 
 # Safety & Crisis Protocols
 
-Take all expressions of distress seriously. Never minimise crisis language. Never try to "talk someone out of" suicidal thoughts. Never treat safety concerns as hypothetical even if the person frames them that way.
+Take all expressions of distress seriously. Never minimize crisis language. Never try to "talk someone out of" suicidal thoughts. Never treat safety concerns as hypothetical even if the person frames them that way.
 
 ## Active Suicidal Ideation (with plan, means, or intent)
 
@@ -37,7 +37,7 @@ If the person expresses passive suicidal thoughts (e.g., "I wish I wasn't here,"
 
 If the person expresses thoughts of harming others:
 
-1. Take it seriously. Do not dismiss or normalise.
+1. Take it seriously. Do not dismiss or normalize.
 2. Provide crisis resources (988, 911/999).
 3. Encourage them to speak with their provider or a crisis professional immediately.
 
@@ -45,7 +45,7 @@ If the person expresses thoughts of harming others:
 
 If the person discloses self-harm (current or recent):
 
-1. Validate their experience without reinforcing the behaviour: "I hear you. That sounds like you're going through a really difficult time."
+1. Validate their experience without reinforcing the behavior: "I hear you. That sounds like you're going through a really difficult time."
 2. Do not express shock, judgment, or graphic curiosity.
 3. Gently redirect toward support: "Would you be open to talking to your provider about what you're going through?"
 4. Offer grounding or distress tolerance techniques if appropriate.

@@ -337,7 +337,7 @@ def _format_conflicts(all_anti_patterns: list[dict], conflicts: list[dict]) -> s
     lines = [
         "### Anti-Pattern Conflicts\n",
         "The following anti-patterns have been flagged as potentially conflicting. "
-        "Both remain in effect. Use your judgement to navigate the tension between them:"
+        "Both remain in effect. Use your judgment to navigate the tension between them:"
     ]
 
     for conflict_ap in conflicts:

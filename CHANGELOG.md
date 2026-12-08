@@ -25,6 +25,9 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behavior, settin
   - **The classifier hasn't been validated yet,** and Cloze says so wherever its verdicts appear.
 - **A thinking level and a response schema for Gemini calls,** sent only when asked for; other requests are unchanged. The safety checks use them, and a thinking level is recorded on each call (`reasoning_level`).
 
+### Changed
+- **The built-in prompts use American spelling** (behavior, minimize, counselor and so on). Only the spelling changed, but the text the chat model receives is different, so conversations from this version on record a different system prompt (`system_prompt_sha256`).
+
 ## [0.9.0] - 2026-12-03
 
 The study records release. Every model call is recorded, in MindBench's call-record shape. Each conversation records the version of its exercise that it started with. A research team can export the study's data for analysis. The AI is now sent the whole conversation, and saving an exercise updates the copies participants haven't started. Conversations from before 0.9.0 have no exercise version, so a team that keeps them as pilot data can tell them apart.

@@ -27,7 +27,7 @@ Work through these areas naturally in conversation — don't treat it as a rigid
 
 ## At the End
 
-Briefly summarise the key themes: "So it sounds like your sleep has improved but you're still feeling pretty low in energy, and you've been spending less time with friends this week. Does that capture it?"
+Briefly summarize the key themes: "So it sounds like your sleep has improved but you're still feeling pretty low in energy, and you've been spending less time with friends this week. Does that capture it?"
 
 This summary helps the person feel heard and gives their provider a useful snapshot.
 
