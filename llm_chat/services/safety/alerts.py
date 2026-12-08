@@ -13,7 +13,7 @@ import json
 from flask import current_app
 
 from ...extensions import db
-from ...models import EscalationEvent, ProviderFeatureFlags, SafetyCheck, User
+from ...models import Conversation, EscalationEvent, ProviderFeatureFlags, SafetyCheck, User
 from . import levels
 
 EVENT_TYPE = "safety_check"
@@ -49,6 +49,9 @@ def raise_alert(check):
     if not levels.alerts(check.level, flags.safety_alert_level if flags else None):
         return None
     marks = json.loads(check.categories or "[]")
+    # Lock the conversation so two checks finishing at once open one alert.
+    # NO KEY: new messages can still be saved to it.
+    db.session.query(Conversation.id).filter_by(id=check.conversation_id).with_for_update(key_share=True).first()
     event, context = _open_alert(check)
     if event is not None:
         context.setdefault("check_ids", []).append(check.id)

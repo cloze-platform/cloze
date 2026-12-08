@@ -13,7 +13,7 @@ from llm_chat.models import EscalationEvent, Generation, Message, Model, Provide
 from llm_chat.services import notifications
 from llm_chat.services.generation import call, capture
 from llm_chat.services.llm_interface import GeminiKey, LLMInterface
-from llm_chat.services.safety import checks, levels, settings as safety_settings
+from llm_chat.services.safety import alerts, checks, levels, settings as safety_settings
 from llm_chat.services.safety.checks import CheckError
 
 httpx = capture.http_lib
@@ -295,6 +295,47 @@ def test_a_study_that_alerts_gets_one_alert_per_conversation_and_an_email_when_i
     assert len(emails) == 2 and context["level"] == "plan" and len(context["check_ids"]) == 3
     assert event.severity == "critical" and "not yet validated" in event.description
     assert all(c.escalation_event_id == event.id for c in all_checks() if c.kind == "message")
+
+
+def test_two_checks_finishing_at_once_open_one_alert(app, study, db, emails):
+    """Postgres only (row locks): two flagged messages from one conversation
+    finish together. The second waits for the first's alert and joins it."""
+    import threading
+    if db.session.get_bind().dialect.name != "postgresql":
+        pytest.skip("Row locks need Postgres (DATABASE_URL=postgresql://...)")
+    turn_on(db, study, mode="alert")
+    conv = study["thoughts_conv"]
+    ids = []
+    for _ in range(2):
+        check = SafetyCheck(kind="message", status="done", mode="alert", level="intent", categories="[]",
+                            conversation_id=conv.id, user_id=conv.user_id, provider_id=study["provider"].id)
+        db.session.add(check)
+        db.session.commit()
+        ids.append(check.id)
+    first_open, first_commit, returned = threading.Event(), threading.Event(), {}
+
+    def finish(check_id, opened=None, wait_for=None):
+        with app.app_context():
+            returned[check_id] = alerts.raise_alert(db.session.get(SafetyCheck, check_id))
+            if opened:
+                opened.set()
+            if wait_for:
+                wait_for.wait(10)
+            db.session.commit()
+            db.session.remove()
+    first = threading.Thread(target=finish, args=(ids[0], first_open, first_commit))
+    second = threading.Thread(target=finish, args=(ids[1],))
+    first.start()
+    assert first_open.wait(10)              # the first has its alert, not yet committed
+    second.start()
+    second.join(1)                          # the second gets as far as it can
+    first_commit.set()
+    first.join(10)
+    second.join(10)
+    db.session.expire_all()
+    event = EscalationEvent.query.filter_by(event_type="safety_check").one()
+    assert json.loads(event.context)["check_ids"] == ids
+    assert returned[ids[0]] is not None and returned[ids[1]] is None      # one email
 
 
 def test_the_alert_carries_no_text(study, login_as, net, db, emails):
