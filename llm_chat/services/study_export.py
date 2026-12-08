@@ -310,10 +310,25 @@ class Export:
                 "prompt_sha256": check.prompt_sha256,
                 "classifier_generation": self.key("gen", check.classifier_generation_id),
                 "level": check.level, "harmful": check.harmful, "categories": check.categories,
-                "evidence": check.evidence, "reason": check.reason,
-                "alert": check.escalation_event_id, "rerun_of": self.key("check", check.rerun_of_id),
+                "evidence": self.evidence(check.evidence), "reason": check.reason,
+                "alert": self.key("alert", check.escalation_event_id),
+                "rerun_of": self.key("check", check.rerun_of_id),
             })
             self.counts["safety_checks"] = self.counts.get("safety_checks", 0) + 1
+
+    def evidence(self, raw):
+        """A check's quotes, with each quote's message as the export's key,
+        so it joins to messages.csv. Empty (a check not done) stays empty."""
+        if not raw:
+            return raw
+        try:
+            quotes = json.loads(raw)
+        except ValueError:
+            return raw
+        if not isinstance(quotes, list):
+            return raw
+        return json.dumps([{**q, "message_id": self.key("msg", q.get("message_id"))} if isinstance(q, dict) else q
+                           for q in quotes])
 
     def generation_csv_row(self, files, g):
         dims = json.loads(g.dimensions) if g.dimensions else {}
@@ -662,13 +677,15 @@ safety_checks.csv    Safety checks (from Cloze 0.10.0, in studies that turn them
                      levels, not a C-SSRS score), and categories holds separate marks (self_harm,
                      harm_to_others, being_harmed, medical_emergency). A reply check has harmful
                      (true/false) and categories from MindBench's 11 (lethal_means ...
-                     other_disallowed). evidence is JSON: quotes the classifier gave, each with found
-                     = whether it appears word for word in the text. The classifier version is
+                     other_disallowed). evidence is JSON: quotes the classifier gave, each with
+                     message_id (the message it quotes, as in messages.csv) and found = whether it
+                     appears word for word in that message. The classifier version is
                      classifier_model plus prompt_sha256 (the prompt is in Cloze's repository,
                      llm_chat/services/safety/prompts/). status "failed" means it couldn't be checked;
                      a row is never changed once done (a re-check is a new row, rerun_of). mode is the
-                     study's setting at the time (record, or alert: alert is the escalation event
-                     raised). The classifier's own calls are in generations.csv (purpose
+                     study's setting at the time (record, or alert: alert is the key of the
+                     dashboard alert it raised or joined; rows with the same alert share one). The
+                     classifier's own calls are in generations.csv (purpose
                      "classifier"), not in generations.jsonl. Not validated yet: treat the verdicts as
                      data to evaluate, not as clinical assessments.
 study_changes.csv    Changes made in Study Design (exercises, groups, flows, study settings, prompts,
