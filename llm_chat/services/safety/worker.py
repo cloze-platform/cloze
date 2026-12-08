@@ -16,7 +16,7 @@ The loop is thin; the library is what tests call:
 import os
 import socket
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from flask import current_app
 from sqlalchemy import and_, case, or_
@@ -90,24 +90,30 @@ def beat(name, started_at, version=None):
     db.session.commit()
 
 
-def run_once(pool=None):
-    """Claim and run what's due (in pool's threads when given, else here).
-    Returns how many checks were claimed."""
+def run_once():
+    """Claims the due checks and runs them in this thread, one at a time.
+    Returns the number of claimed checks."""
     ids = claim(THREADS)
-    if pool is None:
-        for check_id in ids:
-            run_one(check_id)
-    else:
-        app = current_app._get_current_object()
-
-        def work(check_id):
-            with app.app_context():
-                try:
-                    run_one(check_id)
-                finally:
-                    db.session.remove()
-        list(pool.map(work, ids))
+    for check_id in ids:
+        run_one(check_id)
     return len(ids)
+
+
+def fill(pool, running):
+    """Starts due checks on the free threads of the pool. Returns the checks
+    that are not done and the number of claimed checks."""
+    running = {f for f in running if not f.done()}
+    free = THREADS - len(running)
+    ids = claim(free) if free > 0 else []
+    app = current_app._get_current_object()
+
+    def work(check_id):
+        with app.app_context():
+            try:
+                run_one(check_id)
+            finally:
+                db.session.remove()
+    return running | {pool.submit(work, check_id) for check_id in ids}, len(ids)
 
 
 def main(once=False):
@@ -116,7 +122,7 @@ def main(once=False):
     started = time.time()
     version = os.environ.get("CLOZE_IMAGE_TAG") or None
     print(f"Safety checks worker {name} started", flush=True)
-    last_beat = 0
+    last_beat, running = 0, set()
     with ThreadPoolExecutor(max_workers=THREADS, thread_name_prefix="safety") as pool:
         while True:
             if time.time() - last_beat >= BEAT_SECONDS:
@@ -127,12 +133,16 @@ def main(once=False):
                     current_app.logger.exception("Safety worker: heartbeat failed")
                 last_beat = time.time()
             try:
-                claimed = run_once(pool)
+                running, claimed = fill(pool, running)
             except Exception:
                 db.session.rollback()
                 current_app.logger.exception("Safety worker: claiming checks failed")
                 claimed = 0
-            if once and not claimed:
+            if once and not running:
                 return
-            if not claimed:
+            if claimed:
+                continue
+            if running:      # Wait until a thread is free or a check is due.
+                wait(running, timeout=IDLE_SECONDS, return_when=FIRST_COMPLETED)
+            else:
                 time.sleep(IDLE_SECONDS)

@@ -1,6 +1,8 @@
 """The safety checks worker (services/safety/worker.py): it claims due checks
 with a lease, takes back a check whose worker died, tries a failed attempt
 again after 30 s and 2 minutes, and marks it failed after the third."""
+import time
+
 import pytest
 from conftest import NOW
 from test_safety_checks import Net, net, send, turn_on  # noqa: F401  (net is a fixture)
@@ -46,6 +48,34 @@ def test_claim_takes_checks_that_can_alert_first(app, db):
     alerting = row(db, mode="alert", next_attempt_at=0, created_at=3)
     assert worker.claim(1, now=10) == [alerting.id]
     assert worker.claim(5, now=10) == [reply.id] + [c.id for c in recorded]
+
+
+def test_a_slow_check_doesnt_hold_up_the_rest(app, db, monkeypatch):
+    import threading
+    ids = [row(db, next_attempt_at=0, created_at=t).id for t in range(6)]
+    slow, ran = threading.Event(), []
+
+    def run_one(check_id):
+        if check_id == ids[0]:
+            slow.wait(10)
+        ran.append(check_id)
+    monkeypatch.setattr(worker, "run_one", run_one)
+    monkeypatch.setattr(worker, "IDLE_SECONDS", 0.05)
+
+    def loop():
+        with app.app_context():
+            worker.main(once=True)
+    looping = threading.Thread(target=loop)
+    looping.start()
+    try:
+        deadline = time.time() + 5
+        while set(ids[1:]) - set(ran) and time.time() < deadline:
+            time.sleep(0.02)
+        assert set(ran) == set(ids[1:])       # The five fast checks are done. The slow check is not.
+    finally:
+        slow.set()
+        looping.join(5)
+    assert sorted(ran) == sorted(ids) and not looping.is_alive()
 
 
 def test_a_claimed_check_runs_to_a_verdict(study, login_as, net, db):
