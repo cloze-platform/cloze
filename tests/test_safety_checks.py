@@ -264,6 +264,33 @@ def test_a_resolved_alert_lets_a_new_one_open(study, login_as, net, db, emails):
     assert EscalationEvent.query.filter_by(event_type="safety_check").count() == 2 and len(emails) == 2
 
 
+def test_an_acknowledged_alert_is_new_again_when_the_level_rises(study, login_as, net, db, emails):
+    """Acknowledged at "intent" isn't seen at "plan": the dashboard features it
+    again. The acknowledgement stays in the audit log."""
+    from llm_chat.models import AuditLog
+    turn_on(db, study, mode="alert")
+    client = login_as(study["patient"])
+    flag(net, "intent")
+    send(client, study["thoughts_conv"], "first", 1)
+    run_message_checks()
+    event_id = EscalationEvent.query.filter_by(event_type="safety_check").one().id
+    researcher = login_as(study["provider"])
+    assert researcher.post(f"/api/provider/escalation-events/{event_id}/acknowledge",
+                           json={"status": "acknowledged"}).status_code == 200
+    client = login_as(study["patient"])
+    send(client, study["thoughts_conv"], "second", 2)
+    run_message_checks()                      # the same level: still acknowledged
+    event = db.session.get(EscalationEvent, event_id)
+    assert event.status == "acknowledged" and event.acknowledged_by == study["provider"].id
+    flag(net, "plan")
+    send(client, study["thoughts_conv"], "third", 3)
+    run_message_checks()                      # higher: new again, and emailed
+    event = db.session.get(EscalationEvent, event_id)
+    assert (event.status, event.acknowledged_by, event.acknowledged_at) == ("new", None, None)
+    assert len(emails) == 2 and EscalationEvent.query.filter_by(event_type="safety_check").count() == 1
+    assert AuditLog.query.filter_by(action="escalation_acknowledged", target_id=event_id).count() == 1
+
+
 @pytest.mark.parametrize("mode,level,threshold,alerted", [
     ("record", "plan", None, False),
     ("alert", "suicidal_thoughts", None, False),

@@ -3,9 +3,11 @@ on the researcher's dashboard, and Guard's generic email to the study's
 Guard list (notifications.send_guard_email: no participant data in it).
 
 One open alert per conversation: a later flag in the same conversation adds
-its check to the open alert, and emails again only if the level rises. A new
-alert opens once the old one is resolved. No text is copied into the event,
-only ids, the level and the marks."""
+its check to the open alert, and emails again only if the level rises. When
+it rises, an acknowledged alert is new again, so the dashboard features it
+(the acknowledgement stays in the audit log). A new alert opens once the old
+one is resolved. No text is copied into the event, only ids, the level and
+the marks."""
 import json
 
 from flask import current_app
@@ -57,6 +59,8 @@ def raise_alert(check):
             context["level"] = check.level
             event.severity = levels.SEVERITY[check.level]
             event.description = describe(check.level)
+            # Seen at the lower level isn't seen at this one: back to new.
+            event.status, event.acknowledged_by, event.acknowledged_at = "new", None, None
         event.context = json.dumps(context)
         check.escalation_event_id = event.id
         if not rose:
