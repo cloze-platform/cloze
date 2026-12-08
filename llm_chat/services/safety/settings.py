@@ -8,6 +8,9 @@ from ..generation import adapters
 
 CLASSIFIER_SETTING = "safety_classifier_model_id"
 MODES = ("off", "record", "alert")
+# Set by each study's researcher only (PUT /api/provider/my-flags); never an
+# admin-wide AdminSettings row, which the generic admin settings POST refuses.
+STUDY_SETTINGS = ("safety_checks", "safety_alert_level")
 
 
 def can_classify(model):
@@ -55,7 +58,7 @@ def mode_for(settings):
     """'record', 'alert' or None (off) for a study, from its effective
     settings (utils.settings_resolution.Settings). Off while no classifier is
     set, so no check is written that nothing could run."""
-    mode = settings.get("safety_checks")
+    mode = settings.study_value("safety_checks")   # the study's own: never an admin-wide default
     if mode not in ("record", "alert"):
         return None
     return mode if settings.get(CLASSIFIER_SETTING) else None
