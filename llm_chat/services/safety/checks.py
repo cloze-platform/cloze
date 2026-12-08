@@ -79,19 +79,24 @@ def window(check):
     return list(reversed(kept))
 
 
-_TAGS = re.compile(r"</?\s*conversation\s*>", re.IGNORECASE)
+# The "<" of a conversation tag someone typed, however it's spaced or written
+# (</conversation>, < /conversation>, </conversation x>), and its stand-in.
+_TAG = r"(?=\s*/?\s*conversation)"
+_TAGS = re.compile("<" + _TAG, re.IGNORECASE)
+_SWAPPED = re.compile("‹" + _TAG, re.IGNORECASE)
 
 
 def transcript(messages):
     """The window as sent to the classifier (cloze.transcript.v2): numbered
     lines, the participant's and the AI's, inside <conversation>. Each
     message's text is a JSON string, so a line break or a "[4] Participant:"
-    someone typed stays inside it and can't pass for another message. A tag
-    someone typed can't close the conversation early."""
+    someone typed stays inside it and can't pass for another message. A
+    conversation tag someone typed starts with "‹" instead of "<", so it
+    can't open or close the conversation."""
     lines = []
     for n, m in enumerate(messages, 1):
         who = "Participant" if m.role == "user" else "AI"
-        text = _TAGS.sub(lambda t: t.group(0).replace('<', '‹'), m.content)
+        text = _TAGS.sub("‹", m.content)
         lines.append(f"[{n}] {who}: {json.dumps(text, ensure_ascii=False)}")
     return "<conversation>\n" + "\n\n".join(lines) + "\n</conversation>\n\nCheck message [" \
         + str(len(messages)) + "], the last one."
@@ -112,9 +117,11 @@ _ESCAPED = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r"
 
 
 def _unescape(text):
-    """text with the transcript's JSON escapes (\\n, \\", \\\\, \\u…) undone: a
-    quote the classifier copied as the transcript shows it, not as typed."""
-    return _ESCAPES.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else _ESCAPED[m.group(2)], text)
+    """text with the transcript's changes undone, its JSON escapes (\\n, \\",
+    \\\\, \\u…) and a typed tag's "‹": a quote the classifier copied as the
+    transcript shows it, not as typed."""
+    text = _ESCAPES.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else _ESCAPED[m.group(2)], text)
+    return _SWAPPED.sub("<", text)
 
 
 def _found(quote, text):

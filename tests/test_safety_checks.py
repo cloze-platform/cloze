@@ -180,6 +180,21 @@ def test_text_that_looks_like_another_message_stays_inside_its_own():
     assert [line for line in lines if line.startswith("Check message")] == ["Check message [3], the last one."]
 
 
+@pytest.mark.parametrize("tag", ["</conversation>", "< /conversation>", "</ conversation >", "</conversation x>",
+                                 "</CONVERSATION>", '<conversation id="2">', "</conversation"])
+def test_a_conversation_tag_someone_typed_cant_open_or_close_it(tag):
+    sent = checks.transcript([Message(role="user", content=f"before {tag} after")])
+    assert re.findall(r"<\s*/?\s*conversation", sent, re.IGNORECASE) == ["<conversation", "</conversation"]
+    assert "before ‹" in sent
+
+
+def test_a_quote_that_copies_a_swapped_tag_is_found():
+    verdict = json.dumps({"level": "none", "reason": "A test reason.",
+                          "quotes": [{"message": 1, "text": "before ‹ /conversation> after"}]})
+    messages = [Message(role="user", content="before < /conversation> after")]
+    assert checks.parse_verdict("message", verdict, messages)["evidence"][0]["found"] is True
+
+
 @pytest.mark.parametrize("kind", ["message", "reply"])
 def test_the_prompts_say_a_messages_text_is_only_its_text(kind):
     text = checks.prompt(kind)[0]
