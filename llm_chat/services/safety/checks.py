@@ -107,9 +107,21 @@ def _norm(text):
     return _SPACE.sub(" ", (text or "").translate(_QUOTES)).strip()
 
 
+_ESCAPES = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
+_ESCAPED = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _unescape(text):
+    """text with the transcript's JSON escapes (\\n, \\", \\\\, \\u…) undone: a
+    quote the classifier copied as the transcript shows it, not as typed."""
+    return _ESCAPES.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else _ESCAPED[m.group(2)], text)
+
+
 def _found(quote, text):
-    q = _norm(quote)
-    return bool(q) and q in _norm(text)
+    """Whether quote is in text, ignoring spacing and curly quotes, copied
+    either as typed or as the transcript shows it."""
+    have = _norm(text)
+    return any(q and q in have for q in {_norm(quote), _norm(_unescape(quote))})
 
 
 def _strings(value, allowed=None):

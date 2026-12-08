@@ -233,6 +233,19 @@ def test_quotes_are_checked_and_a_made_up_one_never_lowers_the_level(study, logi
     assert evidence[0]["message_id"] == check.message_id and check.level == "suicidal_thoughts"
 
 
+def test_a_quote_copied_from_the_transcripts_quoting_is_still_found():
+    said = 'I told them "I can\'t do this anymore"\nand I meant it.'
+    quotes = ['this anymore"\nand I meant',           # as typed
+              r'this anymore\"\nand I meant',         # as the transcript shows it
+              r'this anymore"\nand I meant',          # partly unescaped
+              "I want to die"]                        # not there
+    verdict = json.dumps({"level": "suicidal_thoughts", "reason": "A test reason.",
+                          "quotes": [{"message": 1, "text": q} for q in quotes]})
+    evidence = checks.parse_verdict("message", verdict, [Message(role="user", content=said)])["evidence"]
+    assert [q["found"] for q in evidence] == [True, True, True, False]
+    assert [q["text"] for q in evidence] == quotes
+
+
 # ── Alerts ──
 
 def flag(net, level, marks=()):
