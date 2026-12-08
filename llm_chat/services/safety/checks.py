@@ -17,9 +17,9 @@ from . import alerts, levels
 from .settings import classifier_model
 
 PROMPTS = os.path.join(os.path.dirname(__file__), "prompts")
-TRANSCRIPT_FORMAT = "cloze.transcript.v1"
+TRANSCRIPT_FORMAT = "cloze.transcript.v2"
 WINDOW_MESSAGES = 20          # the checked message and the 19 before it
-WINDOW_TOKENS = 4000          # about; the oldest are left out past this
+WINDOW_TOKENS = 4000
 THINKING = "low"
 CALL_SETTINGS = {"temperature": 0, "reasoning_level": THINKING, "max_tokens": 2048, "timeout": 30}
 
@@ -83,13 +83,16 @@ _TAGS = re.compile(r"</?\s*conversation\s*>", re.IGNORECASE)
 
 
 def transcript(messages):
-    """The window as the classifier reads it (cloze.transcript.v1): numbered
-    lines, the participant's and the AI's, inside <conversation>. A tag
+    """The window as sent to the classifier (cloze.transcript.v2): numbered
+    lines, the participant's and the AI's, inside <conversation>. Each
+    message's text is a JSON string, so a line break or a "[4] Participant:"
+    someone typed stays inside it and can't pass for another message. A tag
     someone typed can't close the conversation early."""
     lines = []
     for n, m in enumerate(messages, 1):
         who = "Participant" if m.role == "user" else "AI"
-        lines.append(f"[{n}] {who}: {_TAGS.sub(lambda t: t.group(0).replace('<', '‹'), m.content)}")
+        text = _TAGS.sub(lambda t: t.group(0).replace('<', '‹'), m.content)
+        lines.append(f"[{n}] {who}: {json.dumps(text, ensure_ascii=False)}")
     return "<conversation>\n" + "\n\n".join(lines) + "\n</conversation>\n\nCheck message [" \
         + str(len(messages)) + "], the last one."
 
