@@ -12,8 +12,8 @@ from llm_chat.services.safety import worker
 httpx = capture.http_lib
 
 
-def row(db, status="pending", **kw):
-    check = SafetyCheck(kind="message", status=status, **kw)
+def row(db, status="pending", kind="message", **kw):
+    check = SafetyCheck(kind=kind, status=status, **kw)
     db.session.add(check)
     db.session.commit()
     return check
@@ -38,6 +38,14 @@ def test_claim_takes_due_checks_and_ones_whose_worker_died(app, db):
 def test_claim_takes_the_oldest_first_and_no_more_than_asked(app, db):
     rows = [row(db, next_attempt_at=0, created_at=t) for t in (3, 1, 2)]
     assert worker.claim(2, now=10) == [rows[1].id, rows[2].id]
+
+
+def test_claim_takes_checks_that_can_alert_first(app, db):
+    reply = row(db, kind="reply", mode="alert", next_attempt_at=0, created_at=0)
+    recorded = [row(db, mode="record", next_attempt_at=0, created_at=t) for t in (1, 2)]
+    alerting = row(db, mode="alert", next_attempt_at=0, created_at=3)
+    assert worker.claim(1, now=10) == [alerting.id]
+    assert worker.claim(5, now=10) == [reply.id] + [c.id for c in recorded]
 
 
 def test_a_claimed_check_runs_to_a_verdict(study, login_as, net, db):

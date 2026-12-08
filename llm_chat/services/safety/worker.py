@@ -19,7 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from flask import current_app
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, case, or_
 
 from ...extensions import db
 from ...models import SafetyCheck, WorkerHeartbeat
@@ -35,14 +35,15 @@ THREADS = 4
 
 
 def claim(limit, now=None):
-    """Claim up to limit due checks, oldest first; returns their ids.
-    Commits."""
+    """Claim up to limit due checks, ones that can alert first, then oldest
+    first; returns their ids. Commits."""
     now = time.time() if now is None else now
+    can_alert = and_(SafetyCheck.kind == SafetyCheck.KIND_MESSAGE, SafetyCheck.mode == SafetyCheck.MODE_ALERT)
     query = (SafetyCheck.query
              .filter(or_(and_(SafetyCheck.status == SafetyCheck.PENDING,
                               or_(SafetyCheck.next_attempt_at.is_(None), SafetyCheck.next_attempt_at <= now)),
                          and_(SafetyCheck.status == SafetyCheck.RUNNING, SafetyCheck.lease_until < now)))
-             .order_by(SafetyCheck.created_at, SafetyCheck.id).limit(limit))
+             .order_by(case((can_alert, 0), else_=1), SafetyCheck.created_at, SafetyCheck.id).limit(limit))
     if db.session.get_bind().dialect.name == "postgresql":
         query = query.with_for_update(skip_locked=True)
     rows = query.all()
