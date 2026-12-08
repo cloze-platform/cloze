@@ -27,9 +27,9 @@ from ..extensions import db
 from ..models import ChatTemplate, ChatWindow, Conversation, Message
 from . import exercise_copies, test_participants
 
-ENROLMENT, UNSTARTED, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE = (
-    "enrolment", "unstarted", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide")
-ORDER = [DELETE, SHOW, HIDE, UNSTARTED, ENROLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
+ENROLLMENT, UNSTARTED, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE = (
+    "enrollment", "unstarted", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide")
+ORDER = [DELETE, SHOW, HIDE, UNSTARTED, ENROLLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
 
 CHAT_FIELDS = {
     **dict.fromkeys(exercise_copies.COPIED, UNSTARTED),
@@ -41,7 +41,7 @@ CHAT_FIELDS = {
 }
 PHASE_FIELDS = {
     **dict.fromkeys(("name", "description", "order_index"), AT_ONCE),
-    **dict.fromkeys(("start_day", "end_day", "cadence_days", "cycle_count"), ENROLMENT),
+    **dict.fromkeys(("start_day", "end_day", "cadence_days", "cycle_count"), ENROLLMENT),
     "delete": DELETE, "show": SHOW, "hide": HIDE,
 }
 STUDY_FIELDS = {**dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS),
@@ -76,7 +76,7 @@ def _wording(rule, people, under_way, copies=(0, 0)):
                 "and everyone you add later." if waiting else "Everyone you add later.",
                 f"The {_count(begun, 'participant')} who {_verb(begun, 'has', 'have')} started it "
                 f"{_verb(begun, 'keeps', 'keep')} what they started with." if begun else None)
-    if rule == ENROLMENT:
+    if rule == ENROLLMENT:
         return ("Participants enrolled after you save.",
                 f"The {who} already enrolled {_verb(people, 'keeps', 'keep')} what they were enrolled with." if people else None)
     if rule == PAGE_LOAD:

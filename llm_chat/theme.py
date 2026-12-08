@@ -69,21 +69,21 @@ def load_theme(raw):
 def css_variables(theme):
     """CSS custom property declarations for :root. Each color also gets an
     "-rgb" form ("R G B"), which Tailwind needs for opacity modifiers."""
-    colours = {("brand-" if not key.startswith("dark_") else "") + key.replace("_", "-"): theme[key]
-               for key in DEFAULTS}
-    colours.update({f"soft-{shade}": value for shade, value in theme["soft"].items()})
-    colours.update(theme["derived"])
+    colors = {("brand-" if not key.startswith("dark_") else "") + key.replace("_", "-"): theme[key]
+              for key in DEFAULTS}
+    colors.update({f"soft-{shade}": value for shade, value in theme["soft"].items()})
+    colors.update(theme["derived"])
     return " ".join(f"--{name}: {value}; --{name}-rgb: {' '.join(map(str, _rgb(value)))};"
-                    for name, value in colours.items())
+                    for name, value in colors.items())
 
 
 def _rgb(value):
     return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def _mix(colour, share, base="#FFFFFF"):
-    """colour blended into base (white by default); share is the fraction of colour kept."""
-    return "#%02X%02X%02X" % tuple(round(c * share + b * (1 - share)) for c, b in zip(_rgb(colour), _rgb(base)))
+def _mix(color, share, base="#FFFFFF"):
+    """color blended into base (white by default); share is the fraction of color kept."""
+    return "#%02X%02X%02X" % tuple(round(c * share + b * (1 - share)) for c, b in zip(_rgb(color), _rgb(base)))
 
 
 def _derived(theme):
@@ -108,12 +108,12 @@ def _soft_ramp(theme):
 # instance's primary, and dark mode is built on the instance's dark_* colors,
 # so a CLOZE_THEME restyles these pages too.
 
-def luminance(colour):
+def luminance(color):
     """WCAG relative luminance of a #RRGGBB color."""
     def channel(c):
         c /= 255
         return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-    r, g, b = (channel(c) for c in _rgb(colour))
+    r, g, b = (channel(c) for c in _rgb(color))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 

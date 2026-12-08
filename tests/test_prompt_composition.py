@@ -131,7 +131,7 @@ def test_sections_say_where_each_part_is_set(registry):
         + registry.get_domain_prompt("anxiety").name, "Exercise instructions", "The participant's safety plan"]
 
 
-def test_defaults_are_labelled_as_clozes(registry):
+def test_defaults_are_labeled_as_clozes(registry):
     labels = {s.label: s.source for s in compose_sections()}
     assert labels["Persona (Cloze's default)"] == "cloze"
     assert labels["Study instructions (Cloze's default)"] == "cloze"

@@ -373,7 +373,7 @@ def test_without_a_message_home_loads_no_markdown(v2_people, login_as):
     assert "data-study-md" not in html and "study-content.js" not in html and 'aria-label="Study pages"' not in html
 
 
-def test_raw_html_is_never_put_on_the_page_unsanitised(v2_people, login_as, db):
+def test_raw_html_is_never_put_on_the_page_unsanitized(v2_people, login_as, db):
     p = v2_people
     nasty = '<script>alert(1)</script><iframe src="https://example.com"></iframe><b onclick="alert(2)">Hi</b>'
     db.session.add(ProviderFeatureFlags(provider_id=p["provider"].id, study_message=nasty))

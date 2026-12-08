@@ -27,7 +27,7 @@ def test_custom_primary_gets_a_matching_soft_ramp():
     assert soft[50] > soft[400]  # lighter shades are closer to white
 
 
-def test_overriding_other_colours_keeps_the_default_ramp():
+def test_overriding_other_colors_keeps_the_default_ramp():
     assert load_theme('{"dark_page": "#000000"}')["soft"] == SOFT_DEFAULTS
 
 
@@ -66,7 +66,7 @@ def test_theme_reaches_the_page(monkeypatch):
     assert "#5B5FC7" not in html  # no hardcoded Cloze color left on the page
 
 
-def test_chat_and_action_colours_follow_a_custom_theme():
+def test_chat_and_action_colors_follow_a_custom_theme():
     assert load_theme(None)["derived"] == DERIVED_DEFAULTS  # Cloze keeps its exact values
     derived = load_theme(BIDMC)["derived"]
     assert derived["action"] == "#223D71" and derived["action-hover"] == "#1C488F"
@@ -101,7 +101,7 @@ _READABLE_PAIRS = [
 @pytest.mark.parametrize("raw", [None, BIDMC], ids=["cloze", "bidmc"])
 @pytest.mark.parametrize("mode", [0, 1], ids=["light", "dark"])
 @pytest.mark.parametrize("fg, bg", _READABLE_PAIRS)
-def test_participant_text_colours_are_readable(raw, mode, fg, bg):
+def test_participant_text_colors_are_readable(raw, mode, fg, bg):
     tokens = participant_tokens(load_theme(raw))[mode]
     assert contrast(tokens[fg], tokens[bg]) >= 4.5, f"{fg} on {bg}: {contrast(tokens[fg], tokens[bg]):.2f}"
 

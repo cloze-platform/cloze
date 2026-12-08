@@ -98,7 +98,7 @@ def test_a_groups_name_reaches_everyone_in_it_at_once(two, login_as):
 
 def test_a_groups_days_reach_only_participants_enrolled_after(two, login_as):
     resp = login_as(two.provider).get(f"/api/provider/phases/{two.phase.id}/reach?fields=start_day,end_day")
-    assert resp.get_json()["changes"] == [{"fields": ["start_day", "end_day"], "rule": "enrolment",
+    assert resp.get_json()["changes"] == [{"fields": ["start_day", "end_day"], "rule": "enrollment",
                                            "reaches": "Participants enrolled after you save.", "detail": None}]
 
 
