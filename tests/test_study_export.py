@@ -12,7 +12,7 @@ import pytest
 from conftest import start_exercise
 
 from llm_chat.extensions import db
-from llm_chat.models import (AuditLog, ChatTemplate, Conversation, ProviderFeatureFlags, ProviderPatient, User)
+from llm_chat.models import (AuditLog, ProviderFeatureFlags, ProviderPatient, User)
 from llm_chat.services import participant_nav, test_participants
 from llm_chat.services.generation import capture
 

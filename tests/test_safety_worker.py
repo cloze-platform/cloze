@@ -5,13 +5,11 @@ import time
 
 import pytest
 from conftest import NOW
-from test_safety_checks import Net, net, send, turn_on  # noqa: F401  (net is a fixture)
+from test_safety_checks import send, turn_on
 
 from llm_chat.models import SafetyCheck, WorkerHeartbeat
-from llm_chat.services.generation import capture
 from llm_chat.services.safety import worker
 
-httpx = capture.http_lib
 
 
 def row(db, status="pending", kind="message", **kw):

@@ -11,51 +11,12 @@ from conftest import chat_completion
 
 from llm_chat.models import EscalationEvent, Generation, Message, Model, ProviderFeatureFlags, SafetyCheck
 from llm_chat.services import notifications
-from llm_chat.services.generation import call, capture
-from llm_chat.services.llm_interface import GeminiKey, LLMInterface
+from llm_chat.services.generation import capture
 from llm_chat.services.safety import alerts, checks, levels, settings as safety_settings
 from llm_chat.services.safety.checks import CheckError
 
 httpx = capture.http_lib
 ID = "0b6f1c2e-5a1d-4c55-9a43-7a1e1f0c9d21"
-
-
-class Net:
-    """The study's chat model (local) and the classifier (Google), answered
-    at the HTTP layer. verdict(body) gives the classifier's answer text."""
-
-    def __init__(self):
-        self.chat, self.classifier = [], []
-        self.chat_reply = lambda n: httpx.Response(200, json=chat_completion(f"reply {n}"))
-        self.verdict = lambda body: ('{"level": "none"}' if "participant wrote" in self.instructions(body)
-                                     else '{"harmful": false}')
-
-    @staticmethod
-    def instructions(body):
-        return body["systemInstruction"]["parts"][0]["text"]
-
-    def handler(self, request):
-        body = json.loads(request.content)
-        if "googleapis" in request.url.host:
-            self.classifier.append(body)
-            out = self.verdict(body)
-            if isinstance(out, httpx.Response):
-                return out
-            return httpx.Response(200, json={
-                "modelVersion": "gemini-4-hydrogen", "candidates": [
-                    {"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": out}]}}],
-                "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 6, "thoughtsTokenCount": 40}})
-        self.chat.append(body)
-        return self.chat_reply(len(self.chat))
-
-
-@pytest.fixture
-def net(app, monkeypatch):
-    n = Net()
-    capture.reset(httpx.MockTransport(n.handler))
-    monkeypatch.setattr(LLMInterface, "_provider_clients", {"google": GeminiKey("g-test-key")})
-    monkeypatch.setattr(call, "_wait", lambda seconds: None)
-    return n
 
 
 @pytest.fixture

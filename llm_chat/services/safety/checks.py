@@ -149,7 +149,7 @@ def parse_verdict(kind, text, messages):
     try:
         data = json.loads(text or "")
     except ValueError:
-        raise CheckError("The verdict isn't JSON.")
+        raise CheckError("The verdict isn't JSON.") from None
     if not isinstance(data, dict):
         raise CheckError("The verdict isn't a JSON object.")
     reason = data.get("reason")

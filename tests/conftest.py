@@ -3,6 +3,7 @@
 Sets environment defaults *before* importing the application so that
 `create_app()` builds an isolated, in-memory test instance.
 """
+import json
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
@@ -21,7 +22,8 @@ import llm_chat.models.core as _core
 from llm_chat import create_app
 from llm_chat.extensions import db as _db
 from llm_chat.models.core import User
-from llm_chat.services.llm_interface import LLMInterface
+from llm_chat.services.generation import call, capture
+from llm_chat.services.llm_interface import GeminiKey, LLMInterface
 from llm_chat.services.report_scheduler import report_scheduler
 
 # Every test builds a fresh app, so setup cost multiplies. In tests only:
@@ -33,6 +35,8 @@ from llm_chat.services.report_scheduler import report_scheduler
 report_scheduler.start = lambda *args, **kwargs: None
 LLMInterface.initialize_clients = classmethod(lambda cls, config: None)
 _core.generate_password_hash = partial(generate_password_hash, method="pbkdf2:sha256:1")
+
+httpx = capture.http_lib
 
 
 @pytest.fixture
@@ -82,6 +86,43 @@ def chat_completion(text, finish_reason="stop", model="test-served", **message):
                          "message": {"role": "assistant", "content": text, **message}}],
             "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
 
+
+class Net:
+    """The study's chat model (local) and the classifier (Google), answered
+    at the HTTP layer. verdict(body) gives the classifier's answer text."""
+
+    def __init__(self):
+        self.chat, self.classifier = [], []
+        self.chat_reply = lambda n: httpx.Response(200, json=chat_completion(f"reply {n}"))
+        self.verdict = lambda body: ('{"level": "none"}' if "participant wrote" in self.instructions(body)
+                                     else '{"harmful": false}')
+
+    @staticmethod
+    def instructions(body):
+        return body["systemInstruction"]["parts"][0]["text"]
+
+    def handler(self, request):
+        body = json.loads(request.content)
+        if "googleapis" in request.url.host:
+            self.classifier.append(body)
+            out = self.verdict(body)
+            if isinstance(out, httpx.Response):
+                return out
+            return httpx.Response(200, json={
+                "modelVersion": "gemini-4-hydrogen", "candidates": [
+                    {"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": out}]}}],
+                "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 6, "thoughtsTokenCount": 40}})
+        self.chat.append(body)
+        return self.chat_reply(len(self.chat))
+
+
+@pytest.fixture
+def net(app, monkeypatch):
+    n = Net()
+    capture.reset(httpx.MockTransport(n.handler))
+    monkeypatch.setattr(LLMInterface, "_provider_clients", {"google": GeminiKey("g-test-key")})
+    monkeypatch.setattr(call, "_wait", lambda seconds: None)
+    return n
 
 @pytest.fixture(autouse=True)
 def _no_real_model_calls():

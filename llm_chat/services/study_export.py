@@ -20,7 +20,6 @@ conversations that started on 0.9.0 or later: each participant message as a
 described in README.txt (README below).
 """
 import csv
-import io
 import json
 import os
 import tempfile
