@@ -50,6 +50,12 @@ def test_the_generic_settings_route_cant_set_the_classifier(people, models, logi
     assert AdminSettings.query.filter_by(setting_name="safety_classifier_model_id").first() is None
 
 
+def test_both_settings_pages_say_checks_arent_ready_for_participants(people, login_as):
+    for who, page in (("admin", "/admin/dashboard"), ("researcher", "/provider/settings")):
+        html = login_as(people[who]).get(page).get_data(as_text=True)
+        assert "Under development</span>" in html and "Not ready for use with participants yet." in html
+
+
 def test_only_admins_see_or_change_it(people, login_as):
     for who in ("researcher", "participant"):
         client = login_as(people[who])
