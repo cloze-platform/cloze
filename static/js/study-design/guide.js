@@ -104,7 +104,7 @@ export function renderGuideEditor(app, route) {
     { title: guide ? guide.title : '', body_md: guide ? guide.body_md : '' });
   const others = guide ? (guide.used_by || []).filter((u) => !found || u.chat_id !== found.exercise.id) : [];
 
-  // The participant page's own sanitiser (static/js/shared.js).
+  // The participant page's own sanitizer (static/js/shared.js).
   const preview = livePreview(draft,
     () => window.renderGuideMarkdown(`# ${draft.value('title') || 'Untitled guide'}\n\n${draft.value('body_md') || ''}`),
     { class: 'sd-phone-screen sd-guide-preview', style: 'justify-content: flex-start; align-items: stretch; text-align: left; min-height: 360px; display: block' });

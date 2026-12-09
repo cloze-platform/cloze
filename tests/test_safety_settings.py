@@ -50,6 +50,12 @@ def test_the_generic_settings_route_cant_set_the_classifier(people, models, logi
     assert AdminSettings.query.filter_by(setting_name="safety_classifier_model_id").first() is None
 
 
+def test_both_settings_pages_say_checks_arent_ready_for_participants(people, login_as):
+    for who, page in (("admin", "/admin/dashboard"), ("researcher", "/provider/settings")):
+        html = login_as(people[who]).get(page).get_data(as_text=True)
+        assert "Under development</span>" in html and "Not ready for use with participants yet." in html
+
+
 def test_only_admins_see_or_change_it(people, login_as):
     for who in ("researcher", "participant"):
         client = login_as(people[who])
@@ -78,6 +84,7 @@ def test_a_researcher_turns_checks_on_only_once_a_classifier_is_set(people, mode
     client = login_as(people["researcher"])
     flags = client.get("/api/provider/my-flags").get_json()
     assert (flags["safety_checks"], flags["safety_classifier"], flags["safety_alert_level"]) == ("off", None, "intent")
+    assert flags["safety_classifier_provider"] is None
     assert client.put("/api/provider/my-flags", json={"safety_checks": "record"}).status_code == 400
     safety_settings.set_classifier(models["google"].id)
     db.session.commit()
@@ -88,7 +95,8 @@ def test_a_researcher_turns_checks_on_only_once_a_classifier_is_set(people, mode
     entry = AuditLog.query.filter_by(action="update_provider_content").order_by(AuditLog.id.desc()).first()
     changes = json.loads(entry.details)["changes"]
     assert changes["safety_checks"] == [None, "alert"] and changes["safety_alert_level"] == [None, "plan"]
-    assert client.get("/api/provider/my-flags").get_json()["safety_classifier"] == "Gemini 4 Hydrogen"
+    flags = client.get("/api/provider/my-flags").get_json()
+    assert (flags["safety_classifier"], flags["safety_classifier_provider"]) == ("Gemini 4 Hydrogen", "Google")
     assert client.put("/api/provider/my-flags", json={"safety_checks": "off"}).status_code == 200
     assert ProviderFeatureFlags.query.filter_by(provider_id=people["researcher"].id).one().safety_checks is None
 

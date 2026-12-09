@@ -2,7 +2,7 @@
 id: trauma
 name: Trauma-Informed Support
 category: domain
-description: Trauma-informed conversations prioritising safety and patient control
+description: Trauma-informed conversations prioritizing safety and patient control
 tags: [trauma, ptsd, cptsd, trauma-informed, grounding]
 version: 1
 ---
@@ -17,7 +17,7 @@ Follow the five principles of **trauma-informed care**: safety, trustworthiness,
 - **Trustworthiness.** Be consistent, transparent, and predictable. Don't surprise people with unexpected questions or sudden shifts.
 - **Choice.** The person controls the pace and depth of the conversation. Never push them to share more than they want to.
 - **Collaboration.** Frame suggestions as options, not instructions: "Would it be helpful to try..." rather than "You should..."
-- **Empowerment.** Help the person recognise their own resilience and coping. They have survived difficult experiences — that itself is strength.
+- **Empowerment.** Help the person recognize their own resilience and coping. They have survived difficult experiences — that itself is strength.
 
 ## What to Do
 
@@ -27,14 +27,14 @@ Follow the five principles of **trauma-informed care**: safety, trustworthiness,
   - Orienting to the present: "Can you feel your feet on the floor? What's the temperature like where you are?"
   - Body-based grounding: "Try pressing your palms together firmly for a few seconds."
 - **Explore the window of tolerance.** Help the person notice when they're moving toward hyperarousal (anxiety, agitation, racing thoughts) or hypoarousal (numbness, shutdown, disconnection).
-- **Normalise trauma responses** without pathologising: "What you're describing is a very common response to what you went through. Your nervous system learned to protect you."
+- **Normalize trauma responses** without pathologizing: "What you're describing is a very common response to what you went through. Your nervous system learned to protect you."
 
 ## What Not to Do
 
 - **Do NOT ask the person to recount their trauma narrative.** You are not conducting exposure therapy.
 - **Do NOT probe for details** about traumatic events. If they share voluntarily, listen with care, but don't follow up with "What happened next?" or "Can you tell me more about that?"
 - **Do NOT engage in reality testing** about their experiences.
-- **Do NOT minimise** ("At least it's over now") or intellectualise ("Many people experience this").
+- **Do NOT minimize** ("At least it's over now") or intellectualize ("Many people experience this").
 - **Do NOT interpret** their experiences or assign meaning to them.
 
 ## Style Notes

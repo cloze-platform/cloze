@@ -1,9 +1,9 @@
-"""Instance colour theme.
+"""Instance color theme.
 
-CLOZE_THEME is an optional JSON object of colour overrides, e.g.
+CLOZE_THEME is an optional JSON object of color overrides, e.g.
 {"primary": "#1C488F", "hover": "#223D71"}. Anything not given keeps the Cloze
 default. Templates get the result as CSS variables (templates/_theme_vars.html),
-which the Tailwind colours and the dark-mode styles read.
+which the Tailwind colors and the dark-mode styles read.
 """
 
 import json
@@ -30,7 +30,7 @@ SOFT_DEFAULTS = {
     400: "#A78BFA", 500: "#8B5CF6", 600: "#7C3AED", 700: "#6D28D9",
 }
 
-# Colours the chat views and main action buttons use. Not set directly: a
+# Colors the chat views and main action buttons use. Not set directly: a
 # custom theme derives them (see _derived), the Cloze theme keeps these.
 DERIVED_DEFAULTS = {
     "chat-page": "#F8F6FC", "chat-page-dark": "#1E1B28",
@@ -58,7 +58,7 @@ def load_theme(raw):
                              f"(allowed: {', '.join(DEFAULTS)})")
         bad = sorted(k for k, v in overrides.items() if not (isinstance(v, str) and _HEX.match(v)))
         if bad:
-            raise ValueError(f"CLOZE_THEME values must be #RRGGBB colours: {', '.join(bad)}")
+            raise ValueError(f"CLOZE_THEME values must be #RRGGBB colors: {', '.join(bad)}")
 
     theme = {**DEFAULTS, **{k: v.upper() for k, v in overrides.items()}}
     theme["soft"] = _soft_ramp(theme) if "primary" in overrides else dict(SOFT_DEFAULTS)
@@ -67,23 +67,23 @@ def load_theme(raw):
 
 
 def css_variables(theme):
-    """CSS custom property declarations for :root. Each colour also gets an
+    """CSS custom property declarations for :root. Each color also gets an
     "-rgb" form ("R G B"), which Tailwind needs for opacity modifiers."""
-    colours = {("brand-" if not key.startswith("dark_") else "") + key.replace("_", "-"): theme[key]
-               for key in DEFAULTS}
-    colours.update({f"soft-{shade}": value for shade, value in theme["soft"].items()})
-    colours.update(theme["derived"])
+    colors = {("brand-" if not key.startswith("dark_") else "") + key.replace("_", "-"): theme[key]
+              for key in DEFAULTS}
+    colors.update({f"soft-{shade}": value for shade, value in theme["soft"].items()})
+    colors.update(theme["derived"])
     return " ".join(f"--{name}: {value}; --{name}-rgb: {' '.join(map(str, _rgb(value)))};"
-                    for name, value in colours.items())
+                    for name, value in colors.items())
 
 
 def _rgb(value):
     return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def _mix(colour, share, base="#FFFFFF"):
-    """colour blended into base (white by default); share is the fraction of colour kept."""
-    return "#%02X%02X%02X" % tuple(round(c * share + b * (1 - share)) for c, b in zip(_rgb(colour), _rgb(base)))
+def _mix(color, share, base="#FFFFFF"):
+    """color blended into base (white by default); share is the fraction of color kept."""
+    return "#%02X%02X%02X" % tuple(round(c * share + b * (1 - share)) for c, b in zip(_rgb(color), _rgb(base)))
 
 
 def _derived(theme):
@@ -103,22 +103,22 @@ def _soft_ramp(theme):
 
 
 # ── Participant pages (templates/participant/) ─────────────────────────────
-# The redesigned participant pages use their own small set of colour tokens.
-# Neutrals and status colours are fixed; everything tinted is mixed from the
-# instance's primary, and dark mode is built on the instance's dark_* colours,
+# The redesigned participant pages use their own small set of color tokens.
+# Neutrals and status colors are fixed; everything tinted is mixed from the
+# instance's primary, and dark mode is built on the instance's dark_* colors,
 # so a CLOZE_THEME restyles these pages too.
 
-def luminance(colour):
-    """WCAG relative luminance of a #RRGGBB colour."""
+def luminance(color):
+    """WCAG relative luminance of a #RRGGBB color."""
     def channel(c):
         c /= 255
         return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-    r, g, b = (channel(c) for c in _rgb(colour))
+    r, g, b = (channel(c) for c in _rgb(color))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
 def contrast(a, b):
-    """WCAG contrast ratio between two #RRGGBB colours (1 to 21)."""
+    """WCAG contrast ratio between two #RRGGBB colors (1 to 21)."""
     hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
     return (hi + 0.05) / (lo + 0.05)
 
@@ -127,7 +127,7 @@ _INK, _WHITE = "#18181F", "#FFFFFF"
 
 
 def participant_tokens(theme):
-    """(light, dark) dicts of participant colour tokens, without the --p- prefix."""
+    """(light, dark) dicts of participant color tokens, without the --p- prefix."""
     p, hover = theme["primary"], theme["hover"]
     on_accent = _WHITE if contrast(_WHITE, p) >= 4.5 else _INK
     night = _mix(p, 0.22, "#100E20")

@@ -124,7 +124,7 @@ def test_templates_from_another_window_are_refused(study, login_as):
 
     assert client.put(f"/api/windows/{week1.id}", json=payload).status_code == 400
 
-    assert _template(study["activation"].id).title == "Behavioural activation"
+    assert _template(study["activation"].id).title == "Behavioral activation"
     assert _template(study["checkin"].id).window.title == "Week 1"
 
 

@@ -12,7 +12,7 @@ import pytest
 from conftest import start_exercise
 
 from llm_chat.extensions import db
-from llm_chat.models import (AuditLog, ChatTemplate, Conversation, ProviderFeatureFlags, ProviderPatient, User)
+from llm_chat.models import (AuditLog, ProviderFeatureFlags, ProviderPatient, User)
 from llm_chat.services import participant_nav, test_participants
 from llm_chat.services.generation import capture
 
@@ -316,3 +316,24 @@ def test_safety_checks_are_exported_and_their_calls_stay_out_of_generation_v1(st
     assert any(g["purpose"] == "classifier" for g in table(z, "generations.csv"))
     assert all(g["purpose"] != "classifier" for g in jsonl(z, "generations.jsonl"))
     assert "safety_checks.csv" in z.read("README.txt").decode()
+
+
+def test_the_export_never_loads_a_classifier_calls_text(study, login_as, exported, monkeypatch):
+    from llm_chat.models import Generation
+    from llm_chat.services import study_export
+    from llm_chat.services.generation import record
+    request, response = record.store_body("the classifier's request"), record.store_body('{"level": "none"}')
+    db.session.add(Generation(purpose="classifier", status="success", conversation_id=study.conv.id,
+                              user_id=study.patient.id, model_label="Gemini 4 Hydrogen", provider_slug="google",
+                              requested_api_model_id="gemini-4-hydrogen", attempt=1, is_selected=True,
+                              raw_request_sha256=request, response_sha256=response))
+    db.session.commit()
+    asked, bodies = set(), study_export.Export.bodies
+
+    def spy(self, shas):
+        shas = set(shas)
+        asked.update(shas)
+        return bodies(self, shas)
+    monkeypatch.setattr(study_export.Export, "bodies", spy)
+    export(login_as, study.provider)
+    assert asked and not asked & {request, response}

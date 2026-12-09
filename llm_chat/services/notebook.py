@@ -89,7 +89,7 @@ class Notebook:
     def page_for(self, conversation_id):
         return next((p for p in self.pages if p.conversation_id == conversation_id), None)
 
-    def neighbours(self, page):
+    def neighbors(self, page):
         i = self.pages.index(page)
         return (self.pages[i - 1] if i > 0 else None,
                 self.pages[i + 1] if i + 1 < len(self.pages) else None)

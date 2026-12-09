@@ -418,6 +418,7 @@ def provider_settings_page():
 def get_my_flags():
     """Provider reads their own feature flags (admin-set + editable content)."""
     flags = ProviderFeatureFlags.query.filter_by(provider_id=current_user.id).first()
+    classifier = safety_settings.classifier_model()
     return jsonify({
         'is_clinical_use': get_effective_setting('is_clinical_use', current_user.id, True),
         'require_safety_plan': get_effective_setting('require_safety_plan', current_user.id, True),
@@ -448,13 +449,10 @@ def get_my_flags():
         'safety_alert_level': (flags.safety_alert_level if flags else None) or safety_levels.DEFAULT_ALERT_LEVEL,
         'safety_alert_levels': [{'value': v, 'label': safety_levels.LEVEL_LABELS[v]}
                                 for v in safety_levels.ALERT_LEVELS],
-        'safety_classifier': _classifier_name(),
+        'safety_classifier': classifier.name if classifier else None,
+        'safety_classifier_provider': (safety_settings.COMPANIES.get(classifier.provider, classifier.provider)
+                                       if classifier else None),
     })
-
-
-def _classifier_name():
-    model = safety_settings.classifier_model()
-    return model.name if model else None
 
 
 def _json_list(raw):
@@ -1580,7 +1578,7 @@ def _backfill_chat_to_enrollments(flow, phase, chat):
 
         if window is None:
             # Enrolled before this phase existed, so there is no window to
-            # extend — generate it now. This also materialises every other
+            # extend — generate it now. This also materializes every other
             # chat already on the phase.
             start = enrollment.enrolled_at or time.time()
             _create_window_from_phase(flow, phase, enrollment.patient_id,

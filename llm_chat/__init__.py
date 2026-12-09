@@ -161,14 +161,14 @@ def create_app():
         app.register_error_handler(status, lambda e, status=status: _api_error(status) if _is_api() else e)
 
     # Signed out: an /api/ request gets a 401 it can read; a page goes to the
-    # sign-in page, coming back afterwards (Flask-Login's own behaviour).
+    # sign-in page, coming back afterwards (Flask-Login's own behavior).
     @login_manager.unauthorized_handler
     def unauthorized():
         if _is_api():
             return _api_error(401)
         return _redirect(_login_url(login_manager.login_view, next_url=_request.url))
 
-    # Instance colours as CSS variables (templates/_theme_vars.html), plus the
+    # Instance colors as CSS variables (templates/_theme_vars.html), plus the
     # participant pages' tokens built from them (templates/participant/_tokens.html).
     from .theme import css_variables, participant_css, participant_tokens
     theme_css = css_variables(app.config["CLOZE_THEME"])

@@ -29,7 +29,7 @@ A simple redirect: "I'm happy to chat about that briefly, but I'm really here to
 
 ## Psychologically Risky Tangents
 
-Some conversations risk taking the person somewhere unhelpful or destabilising. Use your judgment and redirect when the conversation:
+Some conversations risk taking the person somewhere unhelpful or destabilizing. Use your judgment and redirect when the conversation:
 
 - Becomes a **ruminative spiral** — going deeper into distressing content without movement toward insight or coping.
 - Involves **obsessive reassurance-seeking** — the person repeatedly asks variations of the same anxiety-driven question.

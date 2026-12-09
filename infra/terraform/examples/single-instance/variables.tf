@@ -47,7 +47,7 @@ variable "reports_enabled" {
 }
 
 variable "theme" {
-  description = "Instance colours; see theme in modules/cloze/variables.tf."
+  description = "Instance colors; see theme in modules/cloze/variables.tf."
   type        = map(string)
   default     = {}
 }

@@ -1465,7 +1465,7 @@
 
   async function rejectSafetyPlan(planId) {
     const feedback = prompt('Reason for rejection (optional):');
-    if (feedback === null) return; // cancelled
+    if (feedback === null) return; // canceled
     try {
       const res = await fetch(`/api/safety-plan/${planId}/reject`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

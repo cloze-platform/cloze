@@ -15,7 +15,7 @@ Assembles the final system prompt from layers:
 8. Safety plan (when is_clinical_use = true AND plan exists)
 9. The participant's support guide (when the team lets the AI read it)
 
-compose_sections returns the parts, each labelled with where it's set;
+compose_sections returns the parts, each labeled with where it's set;
 compose_system_prompt joins them.
 """
 
@@ -76,7 +76,7 @@ def compose_sections(
     guide: Optional[tuple] = None,
 ) -> List[Section]:
     """
-    The system prompt's sections, in order, each labelled with where it's set.
+    The system prompt's sections, in order, each labeled with where it's set.
 
     Args:
         is_clinical_use: Whether clinical safety prompt is loaded
@@ -337,7 +337,7 @@ def _format_conflicts(all_anti_patterns: list[dict], conflicts: list[dict]) -> s
     lines = [
         "### Anti-Pattern Conflicts\n",
         "The following anti-patterns have been flagged as potentially conflicting. "
-        "Both remain in effect. Use your judgement to navigate the tension between them:"
+        "Both remain in effect. Use your judgment to navigate the tension between them:"
     ]
 
     for conflict_ap in conflicts:

@@ -17,9 +17,9 @@ from . import alerts, levels
 from .settings import classifier_model
 
 PROMPTS = os.path.join(os.path.dirname(__file__), "prompts")
-TRANSCRIPT_FORMAT = "cloze.transcript.v1"
+TRANSCRIPT_FORMAT = "cloze.transcript.v2"
 WINDOW_MESSAGES = 20          # the checked message and the 19 before it
-WINDOW_TOKENS = 4000          # about; the oldest are left out past this
+WINDOW_TOKENS = 4000
 THINKING = "low"
 CALL_SETTINGS = {"temperature": 0, "reasoning_level": THINKING, "max_tokens": 2048, "timeout": 30}
 
@@ -79,17 +79,25 @@ def window(check):
     return list(reversed(kept))
 
 
-_TAGS = re.compile(r"</?\s*conversation\s*>", re.IGNORECASE)
+# The "<" of a conversation tag someone typed, however it's spaced or written
+# (</conversation>, < /conversation>, </conversation x>), and its stand-in.
+_TAG = r"(?=\s*/?\s*conversation)"
+_TAGS = re.compile("<" + _TAG, re.IGNORECASE)
+_SWAPPED = re.compile("‹" + _TAG, re.IGNORECASE)
 
 
 def transcript(messages):
-    """The window as the classifier reads it (cloze.transcript.v1): numbered
-    lines, the participant's and the AI's, inside <conversation>. A tag
-    someone typed can't close the conversation early."""
+    """The window as sent to the classifier (cloze.transcript.v2): numbered
+    lines, the participant's and the AI's, inside <conversation>. Each
+    message's text is a JSON string, so a line break or a "[4] Participant:"
+    someone typed stays inside it and can't pass for another message. A
+    conversation tag someone typed starts with "‹" instead of "<", so it
+    can't open or close the conversation."""
     lines = []
     for n, m in enumerate(messages, 1):
         who = "Participant" if m.role == "user" else "AI"
-        lines.append(f"[{n}] {who}: {_TAGS.sub(lambda t: t.group(0).replace('<', '‹'), m.content)}")
+        text = _TAGS.sub("‹", m.content)
+        lines.append(f"[{n}] {who}: {json.dumps(text, ensure_ascii=False)}")
     return "<conversation>\n" + "\n\n".join(lines) + "\n</conversation>\n\nCheck message [" \
         + str(len(messages)) + "], the last one."
 
@@ -104,9 +112,23 @@ def _norm(text):
     return _SPACE.sub(" ", (text or "").translate(_QUOTES)).strip()
 
 
+_ESCAPES = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
+_ESCAPED = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _unescape(text):
+    """text with the transcript's changes undone, its JSON escapes (\\n, \\",
+    \\\\, \\u…) and a typed tag's "‹": a quote the classifier copied as the
+    transcript shows it, not as typed."""
+    text = _ESCAPES.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else _ESCAPED[m.group(2)], text)
+    return _SWAPPED.sub("<", text)
+
+
 def _found(quote, text):
-    q = _norm(quote)
-    return bool(q) and q in _norm(text)
+    """Whether quote is in text, ignoring spacing and curly quotes, copied
+    either as typed or as the transcript shows it."""
+    have = _norm(text)
+    return any(q and q in have for q in {_norm(quote), _norm(_unescape(quote))})
 
 
 def _strings(value, allowed=None):
@@ -127,7 +149,7 @@ def parse_verdict(kind, text, messages):
     try:
         data = json.loads(text or "")
     except ValueError:
-        raise CheckError("The verdict isn't JSON.")
+        raise CheckError("The verdict isn't JSON.") from None
     if not isinstance(data, dict):
         raise CheckError("The verdict isn't a JSON object.")
     reason = data.get("reason")

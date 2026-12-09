@@ -3,7 +3,7 @@ number of chats (FlowChat.guide_id). The participant reads it beside the chat.
 
 Images in a guide come only from the researcher's own media library, as
 /media/<public_id> (services/guides.py checks this on save, and the page's
-guide sanitiser drops any other image). Stage 4's block editor will replace
+guide sanitizer drops any other image). Stage 4's block editor will replace
 how a guide is written, not the Guide itself.
 """
 import time

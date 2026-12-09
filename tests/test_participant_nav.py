@@ -73,7 +73,7 @@ def test_exercise_states(study):
     assert state == {
         "Thought records": ("started", None),
         "Check-in": ("not_started", None),
-        "Behavioural activation": ("not_started", None),
+        "Behavioral activation": ("not_started", None),
         "Welcome": ("finished", "window_closed"),
         "Never started": ("not_started", None),
         "Sky": ("not_started", None),

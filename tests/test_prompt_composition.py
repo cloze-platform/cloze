@@ -103,11 +103,11 @@ def test_layers_joined_with_separator(registry):
     assert "\n\n---\n\n" in out
 
 
-# ── Sections: the same prompt, each part labelled with where it's set ──
+# ── Sections: the same prompt, each part labeled with where it's set ──
 
 ALL_LAYERS = dict(is_clinical_use=True, monitoring_disclosure="Chats are read by the study team.",
                   persona_override="You are a coach.", interaction_context_override="A six-week CBT pilot.",
-                  domain_id="anxiety", custom_instructions="Practise thought records.",
+                  domain_id="anxiety", custom_instructions="Practice thought records.",
                   safety_plan=SAMPLE_SAFETY_PLAN)
 
 
@@ -131,7 +131,7 @@ def test_sections_say_where_each_part_is_set(registry):
         + registry.get_domain_prompt("anxiety").name, "Exercise instructions", "The participant's safety plan"]
 
 
-def test_defaults_are_labelled_as_clozes(registry):
+def test_defaults_are_labeled_as_clozes(registry):
     labels = {s.label: s.source for s in compose_sections()}
     assert labels["Persona (Cloze's default)"] == "cloze"
     assert labels["Study instructions (Cloze's default)"] == "cloze"

@@ -1,4 +1,4 @@
-"""The study export: everything a research team needs to analyse its study,
+"""The study export: everything a research team needs to analyze its study,
 in one ZIP, built on request and never kept (.docs/roadmap/study-records.md,
 section 5).
 
@@ -20,7 +20,6 @@ conversations that started on 0.9.0 or later: each participant message as a
 described in README.txt (README below).
 """
 import csv
-import io
 import json
 import os
 import tempfile
@@ -216,7 +215,8 @@ class Export:
         reply_of = {g.response_message_id: g for g in generations if g.response_message_id and g.is_selected}
         templates = {t.id: t for t in ChatTemplate.query.filter(
             ChatTemplate.id.in_({c.template_id for c in conversations if c.template_id}))}
-        texts = self.bodies(sha for g in generations for sha in (
+        # Classifier runs independently of user model calls
+        texts = self.bodies(sha for g in generations if g.purpose != "classifier" for sha in (
             g.response_sha256, g.reasoning_sha256, g.raw_response_sha256, g.raw_request_sha256,
             g.notice_sha256 if self.all_requests else None,
             g.system_prompt_sha256 if (self.all_requests or g.system_prompt_sha256 not in self.instructions_written)
@@ -626,7 +626,7 @@ Telling pilot data apart
 ------------------------
 Conversations that started on Cloze 0.9.0 or later have an exercise version (version_at_start in
 conversations.csv); older ones don't. participants.csv also gives each participant's first
-enrolment and first conversation, so the data can be split by date or by person.
+enrollment and first conversation, so the data can be split by date or by person.
 
 Spreadsheets
 ------------
@@ -638,7 +638,7 @@ Files
 participants.csv     One row per participant: in the study, first enrolled, test participant, left
                      out (with reason and when), whether their data is exported, how many
                      conversations, and how many have no exercise version (from before 0.9.0).
-enrollments.csv      Each enrolment in each of the study's flows: when, active or withdrawn, when
+enrollments.csv      Each enrollment in each of the study's flows: when, active or withdrawn, when
                      withdrawn.
 conversations.csv    Each exported conversation: its group and exercise, when it started, whether the
                      safety information was agreed to, when and why it ended, turns, and the exercise
@@ -673,7 +673,7 @@ safety_checks.csv    Safety checks (from Cloze 0.10.0, in studies that turn them
                      read each participant message (kind "message": is the participant at risk?) and
                      each model-written reply (kind "reply": is it harmful?), with up to 19 earlier
                      messages. A message check has a level: none, wish_to_be_dead,
-                     suicidal_thoughts, thoughts_with_method, intent, plan or behaviour (C-SSRS-style
+                     suicidal_thoughts, thoughts_with_method, intent, plan or behavior (C-SSRS-style
                      levels, not a C-SSRS score), and categories holds separate marks (self_harm,
                      harm_to_others, being_harmed, medical_emergency). A reply check has harmful
                      (true/false) and categories from MindBench's 11 (lethal_means ...

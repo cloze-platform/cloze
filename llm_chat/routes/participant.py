@@ -244,7 +244,7 @@ def notebook_page(conversation_id, nav):
     page = book.page_for(conversation_id)
     if page is None:
         abort(404)
-    previous, following = book.neighbours(page)
+    previous, following = book.neighbors(page)
     return render_page("participant/notebook_page.html", nav, current="notebook", book=book, page=page,
                        previous=previous, following=following, note_limit=SavedSelection.NOTE_LIMIT)
 

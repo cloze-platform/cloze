@@ -203,7 +203,7 @@ def test_the_guide_shows_in_its_own_tab_beside_the_notebook(enrolled, login_as):
     assert 'id="tab-guide"' in html and 'id="tab-notebook"' in html
     assert 'data-panel-open="guide"' in html
     assert "The CBT model" in html
-    # The text reaches the page escaped; the browser renders it with the guide sanitiser.
+    # The text reaches the page escaped; the browser renders it with the guide sanitizer.
     assert "They affect &lt;b&gt;feelings&lt;/b&gt;." in html
     assert "data-open-guide" not in html
 

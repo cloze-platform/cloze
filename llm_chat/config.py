@@ -24,7 +24,7 @@ def _env(name, default=None):
 
 
 def _flag(name, default):
-    """Read an on/off environment variable; anything unrecognised is an error."""
+    """Read an on/off environment variable; anything unrecognized is an error."""
     value = _env(name)
     if value is None:
         return default
@@ -104,7 +104,7 @@ def load_config():
         # Instance-wide switch for report generation (NLP analysis and AI
         # summaries). When false it overrides every admin and provider setting.
         "CLOZE_REPORTS_ENABLED": _flag("CLOZE_REPORTS_ENABLED", True),
-        # Instance colours: optional JSON overrides of the Cloze palette (see theme.py).
+        # Instance colors: optional JSON overrides of the Cloze palette (see theme.py).
         "CLOZE_THEME": theme,
         # Base URL of this instance, used in links inside outgoing email.
         "CLOZE_PUBLIC_URL": (public_url or "http://localhost:5051").rstrip("/"),

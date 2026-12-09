@@ -309,8 +309,9 @@ class Nav:
 
     @cached_property
     def study_message(self):
-        """The Markdown at the top of Home, or None."""
-        return self.settings.get("study_message") or None
+        """The Markdown at the top of Home, or None. Only the study's own
+        message: an admin-wide value never shows."""
+        return self.settings.study_value("study_message") or None
 
     @cached_property
     def timezone(self):

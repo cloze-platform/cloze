@@ -500,7 +500,7 @@ def llama(study, monkeypatch):
 
 def test_the_reports_summary_is_a_recorded_call(study, ai, llama):
     from report.components.ai_summary import AISummaryComponent
-    ai.respond = lambda n, body: "SUMMARY:\nThey practised noticing thoughts.\n\nTHEMES:\n- noticing"
+    ai.respond = lambda n, body: "SUMMARY:\nThey practiced noticing thoughts.\n\nTHEMES:\n- noticing"
     out = AISummaryComponent(study["thoughts_conv"].window_id).generate()
     assert "noticing thoughts" in out["summary"] and "error" not in out
     row = Generation.query.one()

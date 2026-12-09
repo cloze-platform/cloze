@@ -450,7 +450,7 @@
       confirmText: 'Reset',
       danger: true
     });
-    if (entered === null) return;  // cancelled
+    if (entered === null) return;  // canceled
     var custom = (entered || '').trim();
     try {
       var response = await fetch('/api/provider/patients/' + patientId + '/reset-password', {

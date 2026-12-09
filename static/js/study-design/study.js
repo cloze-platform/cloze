@@ -33,7 +33,7 @@ const WRITING = [
   ['scribble', 'Handwriting, with a pencil on the picture'],
 ];
 
-// The four, each as participants see it, in their colours. The sample writer
+// The four, each as participants see it, in their colors. The sample writer
 // is the researcher's first character; without one, as in a chat with no
 // characters.
 function writingChooser(app, draft) {

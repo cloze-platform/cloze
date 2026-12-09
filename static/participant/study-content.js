@@ -1,6 +1,6 @@
 // The study team's Markdown on Home and on a study page: each
 // [data-study-md] holds the text, escaped by the server; it's rendered here
-// by renderStudyMarkdown (static/js/shared.js), which sanitises it and builds
+// by renderStudyMarkdown (static/js/shared.js), which sanitizes it and builds
 // any video card. Without it, the text stays as it is, as plain text.
 (function () {
   if (typeof renderStudyMarkdown !== "function") return;

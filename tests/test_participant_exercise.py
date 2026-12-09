@@ -94,7 +94,7 @@ def test_team_written_blocks_are_escaped_with_bold(study, login_as, v2, db):
     assert "Required reporting" not in main                      # the built-in text is replaced
 
 
-def test_raw_html_is_never_put_on_the_page_unsanitised(study, login_as, v2, db):
+def test_raw_html_is_never_put_on_the_page_unsanitized(study, login_as, v2, db):
     db.session.add(ProviderFeatureFlags(provider_id=study["provider"].id,
                                         safety_disclaimer_text='<p>Ours</p><img src=x onerror="alert(1)">'))
     db.session.commit()

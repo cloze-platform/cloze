@@ -4,7 +4,6 @@ refused for a provider whose adapter can't send them."""
 import json
 
 import pytest
-from test_generations import gemini_response, wire  # noqa: F401  (wire is a fixture)
 
 from llm_chat.extensions import db
 from llm_chat.models import Generation, Model
@@ -63,10 +62,10 @@ def classify(m, after=None):
                                                  "response_schema": SCHEMA, "timeout": 30})
 
 
-def test_a_classifier_call_is_recorded_with_its_settings_and_kept_whole(wire, app):
+def test_a_classifier_call_is_recorded_with_its_settings_and_kept_whole(net, app):
     m = model("google", "gemini-4-hydrogen")
     result = classify(m)
-    sent = wire.body()
+    sent = net.classifier[-1]
     assert sent["systemInstruction"] == {"parts": [{"text": "Check the reply."}]}
     assert sent["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
     assert sent["generationConfig"]["responseJsonSchema"] == SCHEMA
@@ -76,7 +75,7 @@ def test_a_classifier_call_is_recorded_with_its_settings_and_kept_whole(wire, ap
     assert record.rebuild(row) == sent
 
 
-def test_a_job_tried_again_follows_its_previous_attempt(wire, app):
+def test_a_job_tried_again_follows_its_previous_attempt(net, app):
     m = model("google", "gemini-4-hydrogen")
     first = classify(m).generation
     second = classify(m, after=first).generation

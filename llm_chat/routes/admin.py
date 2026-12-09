@@ -519,6 +519,8 @@ def update_admin_settings():
         return jsonify({'error': 'Set the classifier on its own (PUT /api/admin/safety), where it is checked.'}), 400
     if any(name in data for name in safety_settings.STUDY_SETTINGS):
         return jsonify({'error': "Safety checks are set for each study by its researcher, not for everyone."}), 400
+    if 'study_message' in data:
+        return jsonify({'error': "The Home message is set for each study by its researcher, not for everyone."}), 400
     for setting_name, setting_value in data.items():
         existing = AdminSettings.query.filter_by(setting_name=setting_name).first()
         value = json.dumps(setting_value) if isinstance(setting_value, (dict, list)) else str(setting_value)
