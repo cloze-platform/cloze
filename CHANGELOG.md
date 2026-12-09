@@ -6,9 +6,19 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behavior, settin
 
 ## [Unreleased]
 
+## [0.10.0] - Unreleased
+
+The study pages release. Researchers can put a message at the top of participants' Home and write a few study pages, with pictures and YouTube videos that load only when played. It also ships safety checks under development: a classifier that reads each participant message and AI reply, records a verdict, and can email the study's CLOZE-Guard addresses. They are not ready for use with participants, stay off until an admin picks a classifier, and the classifier isn't validated yet.
+
 ### Upgrade
-- **Run `python migrate_schema.py --apply`.** It creates `safety_checks` and `worker_heartbeats`, and adds `safety_checks` and `safety_alert_level` to `provider_feature_flags`.
-- **Run the safety checks worker** if any study will turn checks on: the same image with the command `python -m flask --app llm_chat worker` and `CLOZE_PROCESS=worker` (which keeps the report scheduler in the web app). The Terraform module adds it as the `worker` ECS service (`worker.tf`, about $9 a month). Without a worker, checks wait in the database; none are lost.
+1. **Back up the database.**
+2. **Run `python migrate_schema.py --apply` before starting this version.** It adds three columns to `provider_feature_flags` (`study_message`, `safety_checks` and `safety_alert_level`) and creates three tables (`study_pages`, `safety_checks` and `worker_heartbeats`). It changes no existing data. 0.9.0 runs on the migrated database, so the migration can go first.
+3. **Run the safety checks worker** if any study will turn checks on.
+   - It's the same image with the command `python -m flask --app llm_chat worker` and `CLOZE_PROCESS=worker`, which keeps the report scheduler in the web app.
+   - The Terraform module adds it as the `worker` ECS service (`worker.tf`, about $9 a month). Start it on this version's image: earlier images have no `worker` command, so stop it (`worker_count = 0`) before rolling back.
+   - Without a worker, checks wait in the database; none are lost.
+4. **Safety checks stay off** until an admin picks a classifier model and a researcher turns them on for their study.
+5. **Adding a Content Security Policy?** Study page videos need `frame-src https://www.youtube-nocookie.com`. Cloze doesn't set one yet (#30).
 
 ### Added
 - **Safety checks, under development: not ready for use with participants yet.** A classifier reads each participant message and each AI reply, with up to 19 earlier messages. Both settings pages say so.
@@ -24,9 +34,29 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behavior, settin
   - **Where verdicts show:** researchers and admins see them on each conversation, and the study export has `safety_checks.csv`.
   - **The classifier hasn't been validated yet,** and Cloze says so wherever its verdicts appear.
 - **A thinking level and a response schema for Gemini calls,** sent only when asked for; other requests are unchanged. The safety checks use them, and a thinking level is recorded on each call (`reasoning_level`).
+- **A Home message and study pages.**
+  - Researchers write them in Study settings, in Markdown, with pictures from their media library and unlisted YouTube videos, and a live preview.
+  - Participants see the message under Welcome on Home. The pages are listed on Home and in the menu, and they stay open while the study is closed.
+  - **Videos** load from YouTube's privacy-enhanced player (`youtube-nocookie.com`) only when the participant presses play. A YouTube link on its own line must be one Cloze can play, or the save is refused with the line number.
+  - **New pages start hidden;** test participants see them marked Hidden. Up to 12 pages, and a 5,000-character Home message.
+  - Every change is in the audit log, with before and after.
+- **`AI_ASSISTANCE.md`,** the project's policy on using AI assistants: disclosure, human review of safety-critical areas, and what can go into AI tools. `CONTRIBUTING.md` and the README link to it.
 
 ### Changed
+- **The writing line names the whole cast,** since any of them may reply.
+- **A sent message shows its time while the reply is being written,** instead of "Sending…".
+- The logo is the current one.
 - **The built-in prompts use American spelling** (behavior, minimize, counselor and so on). Only the spelling changed, but the text the chat model receives is different, so conversations from this version on record a different system prompt (`system_prompt_sha256`).
+
+### Fixed
+- **Occasional 502s on page loads.** gunicorn closed idle connections after 2 s while the load balancer reused them for 120 s; it now keeps them for 125 s (`--keep-alive`).
+- Audit rows for new models and prompts record the new item's id.
+- PDF reports: fontconfig has a cache folder it can write in the image.
+
+### AI assistance
+The safety checks (#69), study pages (#70), the fixes in #66, #67, #72 and #73, and the AI assistance policy (#71) were written with Claude Code (Claude Opus 5.5), directed by the maintainer, who approved each commit and push. The commits in #69, #70 and #72, and the policy's first commit, carry a `Co-Authored-By` trailer; the others don't.
+
+**Not yet reviewed line by line.** `AI_ASSISTANCE.md` ("Human review") requires the safety-critical areas it lists to be read line by line before release. That reading is under way, and 0.10.0 won't be released until it's done. This section will then say who read what.
 
 ## [0.9.0] - 2026-12-03
 
@@ -408,7 +438,8 @@ The first release from cloze-platform:
 
 The cloze.uk production baseline.
 
-[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/cloze-platform/cloze/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/cloze-platform/cloze/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/cloze-platform/cloze/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/cloze-platform/cloze/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/cloze-platform/cloze/compare/v0.8.0...v0.8.1
