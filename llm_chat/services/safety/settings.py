@@ -11,6 +11,9 @@ MODES = ("off", "record", "alert")
 # Set by each study's researcher only (PUT /api/provider/my-flags); never an
 # admin-wide AdminSettings row, which the generic admin settings POST refuses.
 STUDY_SETTINGS = ("safety_checks", "safety_alert_level")
+# The company that runs each provider's models. Researchers see it, because
+# their consent forms name who reads participants' messages.
+COMPANIES = {"google": "Google", "openai": "OpenAI", "anthropic": "Anthropic"}
 
 
 def can_classify(model):

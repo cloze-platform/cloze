@@ -145,6 +145,7 @@
     </div>
     <div class="p-5">
       <p id="safetyNoClassifier" class="hidden mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">No classifier is set yet, so checks can't be turned on. An admin chooses one in Settings.</p>
+      <p id="safetyClassifier" class="hidden mb-3 text-xs text-stone-600"></p>
       <fieldset id="safetyModes" class="space-y-2">
         <legend class="mb-1 block text-xs font-medium text-stone-500 uppercase tracking-wide">Checks</legend>
         <label class="flex items-start gap-2.5 cursor-pointer"><input type="radio" name="safetyChecks" value="off" class="mt-0.5">
@@ -599,6 +600,11 @@
   function renderSafetyChecks() {
     var ready = !!myFlags.safety_classifier;
     document.getElementById('safetyNoClassifier').classList.toggle('hidden', ready);
+    var classifier = document.getElementById('safetyClassifier');
+    classifier.textContent = ready ? 'Classifier: ' + myFlags.safety_classifier + ', run by '
+      + myFlags.safety_classifier_provider + '. Each check sends the recent conversation to '
+      + myFlags.safety_classifier_provider + '.' : '';
+    classifier.classList.toggle('hidden', !ready);
     document.querySelectorAll('input[name="safetyChecks"]').forEach(function(input) {
       input.checked = input.value === (myFlags.safety_checks || 'off');
       input.disabled = !ready && input.value !== 'off';

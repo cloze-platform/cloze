@@ -78,6 +78,7 @@ def test_a_researcher_turns_checks_on_only_once_a_classifier_is_set(people, mode
     client = login_as(people["researcher"])
     flags = client.get("/api/provider/my-flags").get_json()
     assert (flags["safety_checks"], flags["safety_classifier"], flags["safety_alert_level"]) == ("off", None, "intent")
+    assert flags["safety_classifier_provider"] is None
     assert client.put("/api/provider/my-flags", json={"safety_checks": "record"}).status_code == 400
     safety_settings.set_classifier(models["google"].id)
     db.session.commit()
@@ -88,7 +89,8 @@ def test_a_researcher_turns_checks_on_only_once_a_classifier_is_set(people, mode
     entry = AuditLog.query.filter_by(action="update_provider_content").order_by(AuditLog.id.desc()).first()
     changes = json.loads(entry.details)["changes"]
     assert changes["safety_checks"] == [None, "alert"] and changes["safety_alert_level"] == [None, "plan"]
-    assert client.get("/api/provider/my-flags").get_json()["safety_classifier"] == "Gemini 4 Hydrogen"
+    flags = client.get("/api/provider/my-flags").get_json()
+    assert (flags["safety_classifier"], flags["safety_classifier_provider"]) == ("Gemini 4 Hydrogen", "Google")
     assert client.put("/api/provider/my-flags", json={"safety_checks": "off"}).status_code == 200
     assert ProviderFeatureFlags.query.filter_by(provider_id=people["researcher"].id).one().safety_checks is None
 
