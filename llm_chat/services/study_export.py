@@ -216,7 +216,8 @@ class Export:
         reply_of = {g.response_message_id: g for g in generations if g.response_message_id and g.is_selected}
         templates = {t.id: t for t in ChatTemplate.query.filter(
             ChatTemplate.id.in_({c.template_id for c in conversations if c.template_id}))}
-        texts = self.bodies(sha for g in generations for sha in (
+        # Classifier runs independently of user model calls
+        texts = self.bodies(sha for g in generations if g.purpose != "classifier" for sha in (
             g.response_sha256, g.reasoning_sha256, g.raw_response_sha256, g.raw_request_sha256,
             g.notice_sha256 if self.all_requests else None,
             g.system_prompt_sha256 if (self.all_requests or g.system_prompt_sha256 not in self.instructions_written)
