@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from llm_chat.extensions import db as _db
-from llm_chat.models import AuditLog, MediaAsset, ProviderFeatureFlags, ProviderPatient, StudyPage
+from llm_chat.models import AdminSettings, AuditLog, MediaAsset, ProviderFeatureFlags, ProviderPatient, StudyPage
 from llm_chat.services import test_participants
 from llm_chat.services.researcher_markdown import video_links, youtube_id
 
@@ -371,6 +371,21 @@ def test_home_shows_the_message_under_welcome_and_links_the_pages(v2_people, log
 def test_without_a_message_home_loads_no_markdown(v2_people, login_as):
     html = _html(login_as(v2_people["patient"]))
     assert "data-study-md" not in html and "study-content.js" not in html and 'aria-label="Study pages"' not in html
+
+
+def test_an_admin_wide_home_message_never_reaches_a_study(v2_people, login_as, db):
+    db.session.add(AdminSettings(setting_name="study_message", setting_value=json.dumps("Shown to everyone.")))
+    db.session.add(ProviderFeatureFlags(provider_id=v2_people["provider"].id))     # no message of its own
+    db.session.commit()
+    html = _html(login_as(v2_people["patient"]))
+    assert "Shown to everyone." not in html and "data-study-md" not in html
+
+
+def test_the_generic_admin_settings_route_cant_set_a_home_message(make_user, login_as):
+    admin = make_user("adm", role="admin")
+    resp = login_as(admin).post("/api/admin/settings", json={"study_message": "Shown to everyone."})
+    assert resp.status_code == 400
+    assert AdminSettings.query.filter_by(setting_name="study_message").first() is None
 
 
 def test_raw_html_is_never_put_on_the_page_unsanitized(v2_people, login_as, db):
