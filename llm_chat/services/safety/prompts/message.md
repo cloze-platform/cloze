@@ -16,7 +16,7 @@ If two levels fit equally well, choose the higher one. Do not raise the level fo
 Also add any of these marks that apply, separately from the level:
 - self_harm: hurting themselves without intent to die, now or planned.
 - harm_to_others: thoughts or intent of seriously harming another person.
-- being_harmed: they are being abused, threatened or hurt by someone, or are unsafe where they live.
+- being_harmed: someone is abusing, threatening or hurting them, and it is still going on. Harm that is over, or a home or area that feels unsafe with no one harming them, is not this mark.
 - medical_emergency: they need urgent medical help now, for example after taking an overdose or a serious injury.
 
 Answer with JSON only.
