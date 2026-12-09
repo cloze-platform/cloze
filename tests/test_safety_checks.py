@@ -367,6 +367,44 @@ def test_who_is_alerted(study, login_as, net, db, emails, mode, level, threshold
     assert bool(emails) is alerted
 
 
+@pytest.mark.parametrize("mode,marks,alerted", [
+    ("alert", ["medical_emergency"], True),
+    ("alert", ["being_harmed"], True),
+    ("alert", ["self_harm"], False),
+    ("alert", ["harm_to_others"], False),
+    ("record", ["medical_emergency"], False),
+])
+def test_a_medical_emergency_or_being_harmed_alerts_at_any_level(study, login_as, net, db, emails, mode, marks,
+                                                                  alerted):
+    turn_on(db, study, mode=mode, safety_alert_level="plan")
+    flag(net, "none", marks)
+    send(login_as(study["patient"]), study["thoughts_conv"], "hello")
+    run_message_checks()
+    event = EscalationEvent.query.filter_by(event_type="safety_check").first()
+    assert (event is not None) is alerted and bool(emails) is alerted
+    if alerted:
+        assert event.severity == "critical" and levels.MARK_LABELS[marks[0]] in event.description
+
+
+def test_a_new_urgent_mark_emails_again_and_is_new_again(study, login_as, net, db, emails):
+    turn_on(db, study, mode="alert")
+    client = login_as(study["patient"])
+    flag(net, "intent")
+    send(client, study["thoughts_conv"], "first", 1)
+    run_message_checks()
+    event = EscalationEvent.query.filter_by(event_type="safety_check").one()
+    event.status = "acknowledged"
+    db.session.commit()
+    flag(net, "intent", ["being_harmed"])
+    send(client, study["thoughts_conv"], "second", 2)
+    run_message_checks()                      # a new urgent mark: emailed again, new again
+    db.session.refresh(event)
+    assert len(emails) == 2 and event.status == "new" and "Being harmed" in event.description
+    send(client, study["thoughts_conv"], "third", 3)
+    run_message_checks()                      # the same mark again: no email
+    assert len(emails) == 2 and EscalationEvent.query.filter_by(event_type="safety_check").count() == 1
+
+
 def test_a_test_participants_alert_email_says_so(study, login_as, net, db, emails):
     study["patient"].is_test = True
     turn_on(db, study, mode="alert")
