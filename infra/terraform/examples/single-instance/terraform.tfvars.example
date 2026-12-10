@@ -11,6 +11,7 @@ enable_https       = false
 image_tag          = "bootstrap"
 reports_enabled    = true
 guard_sender_email = ""
+worker_count       = 1
 
 # Optional instance colors; anything not set keeps the Cloze palette.
 # theme = {

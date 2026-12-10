@@ -57,3 +57,9 @@ variable "guard_sender_email" {
   type        = string
   default     = ""
 }
+
+variable "worker_count" {
+  description = "Safety checks worker tasks; see worker_count in modules/cloze/variables.tf. 0 runs none, and checks wait in the database."
+  type        = number
+  default     = 1
+}
