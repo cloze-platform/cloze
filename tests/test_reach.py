@@ -10,6 +10,7 @@ from llm_chat.models import (ChatTemplate, ChatWindow, Conversation, FlowChat, F
                              ProviderFeatureFlags, ProviderPatient)
 from llm_chat.services import participant_nav, reach
 from llm_chat.services.greeting import greeting_for
+from conftest import safety_plan_off
 
 
 @pytest.fixture
@@ -17,7 +18,7 @@ def two(design, make_user):
     """The design, with a second participant enrolled later in each test."""
     later = make_user("pt-later")
     db.session.add(ProviderPatient(provider_id=design.provider.id, patient_id=later.id))
-    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False))
+    safety_plan_off(design.provider.id)
     db.session.commit()
     design.later = later
     return design

@@ -7,14 +7,15 @@ import json
 import pytest
 
 from llm_chat.extensions import db
-from llm_chat.models import AuditLog, ChatTemplate, ChatWindow, Conversation, ProviderFeatureFlags
+from llm_chat.models import AuditLog, ChatTemplate, ChatWindow, Conversation
 from llm_chat.services import participant_nav
+from conftest import safety_plan_off
 
 
 @pytest.fixture
 def under_way(design, login_as, ai):
     """The participant's started conversation with Meet Sky, one exchange in."""
-    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False))
+    safety_plan_off(design.provider.id)
     db.session.commit()
     design.enroll()
     template = ChatTemplate.query.filter_by(flow_chat_id=design.chat.id).one()

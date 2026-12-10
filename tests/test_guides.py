@@ -13,6 +13,7 @@ from llm_chat.models import (AdminSettings, ChatTemplate, Conversation, Guide, M
                              ProviderPatient)
 from llm_chat.models.study_flow import FlowChat, FlowPhase, StudyFlow
 from llm_chat.services.guides import MODEL_HEADING
+from conftest import safety_plan_off
 
 
 @pytest.fixture
@@ -306,10 +307,9 @@ def started(people, login_as, chat, v2, ai):
     """start(to_model): the participant, enrolled in a flow whose chat has a
     guide, starts its conversation through the API. The model's calls are
     recorded in prompts."""
-    from llm_chat.models import ProviderFeatureFlags
     guide = make_guide(people["provider"], body="# Thoughts\n\nThey affect feelings.")
     chat.guide_id = guide.id
-    _db.session.add(ProviderFeatureFlags(provider_id=people["provider"].id, require_safety_plan=False))
+    safety_plan_off(people["provider"].id)
     _db.session.commit()
     login_as(people["provider"]).post(f"/api/provider/flows/{chat.phase.flow.id}/enroll",
                                       json={"patient_ids": [people["patient"].id]})

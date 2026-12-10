@@ -3,6 +3,7 @@
 import pytest
 
 from llm_chat.models import ProviderFeatureFlags, SafetyPlan
+from conftest import safety_plan_off
 
 
 def _plan(db, study, status, **sections):
@@ -31,7 +32,7 @@ def test_none_yet(study, login_as, v2):
 
 
 def test_off(study, login_as, v2, db):
-    db.session.add(ProviderFeatureFlags(provider_id=study["provider"].id, require_safety_plan=False))
+    safety_plan_off(study["provider"].id)
     db.session.commit()
     assert "Your study doesn't use a safety plan." in _main(login_as(study["patient"]))
 

@@ -7,7 +7,7 @@ from ..extensions import db
 from ..models import ChatWindow, ChatTemplate, User, Conversation, SafetyPlan, ProviderFeatureFlags
 from ..utils.settings_resolution import get_effective_setting
 from ..utils.prompt_access import checked_prompt_id
-from ..services import exercise_versions, participant_nav, readiness, test_participants
+from ..services import exercise_versions, participant_nav, readiness, study_features, test_participants
 from ..services.guides import note_stored_from
 
 window_bp = Blueprint("chat_windows", __name__, url_prefix="/api/windows")
@@ -390,7 +390,7 @@ def start_conversation_from_template():
 
     # Safety plan gating: patient must have an active (approved) safety plan.
     # Test participants aren't held up by it (services/test_participants.py).
-    if (get_effective_setting('require_safety_plan', window.provider_id, True)
+    if (study_features.enabled(study_features.SAFETY_PLAN, window.provider_id)
             and not current_user.is_test_participant):
         active_plan = SafetyPlan.get_active_plan(current_user.id)
         if not active_plan:

@@ -38,7 +38,7 @@ from ..models import ChatTemplate, ChatWindow, Conversation, Message, Report, Sa
 from ..models.study_flow import FlowEnrollment, FlowPhase, StudyFlow
 from ..utils.settings_resolution import Settings, get_provider_id_for_patient
 from ..utils.access_hours import DEFAULT_TZ
-from . import readiness, study_pages, test_participants
+from . import readiness, study_features, study_pages, test_participants
 from .conversation_end import stamp_window_closed, turn_limit
 
 NOT_STARTED, STARTED, FINISHED = "not_started", "started", "finished"
@@ -256,7 +256,11 @@ class Nav:
 
     @cached_property
     def can_save(self):
-        return bool(self.settings.get("users_can_save_selections", True))
+        return study_features.enabled(study_features.NOTEBOOK, self.settings)
+
+    @cached_property
+    def videos_allowed(self):
+        return study_features.videos_allowed(self.settings)
 
     @cached_property
     def notebook_count(self):
@@ -483,7 +487,7 @@ def safety_plan_state(patient_id, provider_id, settings=None, test=False):
     """A test participant sees the plan as participants do, but isn't held up
     by it (services/test_participants.py)."""
     settings = settings or Settings(provider_id)
-    if not settings.get("require_safety_plan", True):
+    if not study_features.enabled(study_features.SAFETY_PLAN, settings):
         return SafetyPlanState(required=False, state="off")
     active_plan, pending_plan, draft_plan = SafetyPlan.current(patient_id)   # one rule (#25)
     active, pending, draft = active_plan is not None, pending_plan is not None, draft_plan is not None

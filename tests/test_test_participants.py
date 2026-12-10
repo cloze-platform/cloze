@@ -6,10 +6,11 @@ import time
 
 import pytest
 
-from llm_chat.models import (AdminSettings, ChatTemplate, ChatWindow, Conversation, FlowChat, FlowPhase,
+from llm_chat.models import (ChatTemplate, ChatWindow, Conversation, FlowChat, FlowPhase,
                              ProviderFeatureFlags, StudyFlow, User)
 from llm_chat.models.study_flow import FlowEnrollment
 from llm_chat.services import test_participants
+from conftest import safety_plan_off
 
 PASSWORD = "Testing-Pass1"
 
@@ -176,7 +177,7 @@ def test_start_over_ends_the_conversation_and_starts_one_with_the_exercise_as_sa
 
 def test_only_a_test_participant_starts_over_and_only_its_own_conversation(db, design, login_as):
     design.enroll()
-    db.session.add(AdminSettings(setting_name="require_safety_plan", setting_value="false"))
+    safety_plan_off(design.provider.id)
     db.session.commit()
     real = start(login_as, design.patient, exercises_of(design.patient.id)[design.chat.id].id)
     assert login_as(design.patient).post(f"/api/conversations/{real}/start-over", json={}).status_code == 404
@@ -263,7 +264,7 @@ def test_sync_leaves_real_participants_alone(db, design):
 
 
 def test_the_pages_say_test_participant_and_offer_start_over(db, design, login_as, v2):
-    db.session.add(AdminSettings(setting_name="require_safety_plan", setting_value="false"))
+    safety_plan_off(design.provider.id)
     db.session.commit()
     design.enroll()
     test = db.session.get(User, add_test(design, login_as)["id"])

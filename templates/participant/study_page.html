@@ -18,7 +18,7 @@
   </a>
   <h1 id="page-heading" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[30px] font-semibold leading-tight tracking-tight sm:text-[32px]">{{ page.title }}{{ hidden_tag(page) }}</h1>
   {% if page.body_md.strip() %}
-    <div class="p-prose p-study text-base leading-[1.65] text-p-ink-2" data-study-md>{{ page.body_md }}</div>
+    <div class="p-prose p-study text-base leading-[1.65] text-p-ink-2" data-study-md{% if not nav.videos_allowed %} data-videos="off"{% endif %}>{{ page.body_md }}</div>
   {% endif %}
 </article>
 {% endblock %}

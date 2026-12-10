@@ -10,6 +10,7 @@ participants, marked Hidden.
 """
 from ..extensions import db
 from ..models import StudyPage
+from . import study_features
 from .researcher_markdown import check_videos, checked_body
 
 MESSAGE_LIMIT = 5_000
@@ -17,7 +18,7 @@ MESSAGE_LIMIT = 5_000
 
 def _checked_text(body, previous, researcher, name, limit):
     body = checked_body(body, previous, researcher, name, limit)
-    check_videos(body)
+    check_videos(body, allowed=study_features.videos_allowed())
     return body
 
 

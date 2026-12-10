@@ -5,11 +5,11 @@ distinct content, and never holding the participant's own text."""
 import json
 
 import pytest
-from conftest import start_exercise
+from conftest import start_exercise, safety_plan_off
 
 from llm_chat.extensions import db
 from llm_chat.models import (ChatTemplate, Conversation, ExerciseVersion, Generation, GenerationBody, Message,
-                             ProviderFeatureFlags, ProviderPatient, SafetyPlan)
+                             ProviderPatient, SafetyPlan)
 from llm_chat.services import exercise_versions
 
 PLAN_SIGN = "Pacing at night when the house is quiet"
@@ -18,8 +18,7 @@ PLAN_SIGN = "Pacing at night when the house is quiet"
 @pytest.fixture
 def setup(design, make_user, v2, ai):
     """The design with two enrolled participants and no safety plan needed."""
-    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False,
-                                        greeting_text="Welcome from the team."))
+    safety_plan_off(design.provider.id, greeting_text="Welcome from the team.")
     second = make_user("pt-second")
     db.session.add(ProviderPatient(provider_id=design.provider.id, patient_id=second.id))
     db.session.commit()

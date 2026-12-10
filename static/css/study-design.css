@@ -121,6 +121,9 @@
 
 .sd-check { display: flex; gap: 12px; align-items: flex-start; padding-top: 12px; cursor: pointer; }
 .sd-check > span > span { display: block; font-size: 13px; color: var(--sd-muted); }
+/* A switch the admin decides (services/study_features.py). */
+.sd-check > span > .sd-locked { margin-top: 4px; font-weight: 600; }
+.sd-check:has(input:disabled) { cursor: default; }
 
 .sd-savebar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 6px; }
 .sd-savebar span { font-size: 13px; color: var(--sd-muted); }

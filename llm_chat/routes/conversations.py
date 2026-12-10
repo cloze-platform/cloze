@@ -16,7 +16,7 @@ from ..utils.settings_resolution import Settings, get_effective_setting, get_pro
 from ..services.greeting import resolve_greeting
 from ..services.speakers import cast_for_template, reply_parts
 from ..services.guides import note_stored_from, with_guide
-from ..services import participant_nav, readiness, test_participants
+from ..services import participant_nav, readiness, study_features, test_participants
 from ..services.safety import checks as safety_checks, settings as safety_settings, view as safety_view
 from ..services.conversation_end import end as end_conversation, stamp_window_closed, turn_limit
 from ..utils.participant_ui import uses_v2
@@ -685,6 +685,9 @@ def save_selection():
     # read, so only save one against a conversation you can see.
     if not current_user.can_access_patient(conversation.user_id):
         abort(403)
+    if current_user.is_patient() and not study_features.enabled(
+            study_features.NOTEBOOK, get_provider_id_for_patient(current_user.id)):
+        return jsonify({'error': "This study doesn't use the notebook."}), 403
 
     text, note = data.get('text'), data.get('note')
     if not isinstance(text, str) or not text.strip() or len(text) > SavedSelection.TEXT_LIMIT:
@@ -879,8 +882,8 @@ def get_user_settings_flags():
         provider_id = current_user.id
 
     flags = {
-        'users_can_save_selections': get_effective_setting('users_can_save_selections', provider_id, True),
-        'require_safety_plan': (get_effective_setting('require_safety_plan', provider_id, True)
+        'users_can_save_selections': study_features.enabled(study_features.NOTEBOOK, provider_id),
+        'require_safety_plan': (study_features.enabled(study_features.SAFETY_PLAN, provider_id)
                                 and not current_user.is_test_participant),
         'enable_nlp_report': get_effective_setting('enable_nlp_report', provider_id, True),
     }

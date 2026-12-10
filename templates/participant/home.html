@@ -73,7 +73,7 @@
       <h1 class="text-[32px] font-semibold leading-tight tracking-tight sm:text-[34px]">{{ "Welcome back" if any_begun else "Welcome" }}</h1>
     {% endif %}
     {% if nav.study_message %}
-      <div class="p-prose p-study text-base leading-[1.65] text-p-ink-2" data-study-md>{{ nav.study_message }}</div>
+      <div class="p-prose p-study text-base leading-[1.65] text-p-ink-2" data-study-md{% if not nav.videos_allowed %} data-videos="off"{% endif %}>{{ nav.study_message }}</div>
     {% endif %}
     {% if nav.study_pages %}
       <nav aria-label="Study pages">

@@ -15,6 +15,7 @@ import pytest
 
 from llm_chat.extensions import db as _db
 from llm_chat.models import AdminSettings, ProviderFeatureFlags, Report, SafetyPlan, SavedSelection
+from conftest import safety_plan_off
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "participant_apis.json"
 
@@ -139,7 +140,7 @@ def test_safety_plan_states(study, db, statuses, state, blocks):
 
 
 def test_safety_plan_off_never_blocks(study, db):
-    db.session.add(ProviderFeatureFlags(provider_id=study["provider"].id, require_safety_plan=False))
+    safety_plan_off(study["provider"].id)
     db.session.commit()
     nav = _build(study)
     assert (nav.safety_plan.state, nav.safety_plan.blocks_starting) == ("off", False)

@@ -102,17 +102,20 @@ WRITING_INDICATORS = ('dots', 'pencil', 'robot', 'scribble')
 
 
 class ProviderFeatureFlags(db.Model):
-    """Admin-controlled feature flags scoped to a specific provider.
+    """One researcher's study settings, and the admin's limits for them.
 
-    NULL on any column means "inherit the global AdminSettings default."
+    NULL on a column means "inherit the global AdminSettings default", except
+    for the study features, where NULL is on (services/study_features.py).
     """
     __tablename__ = 'provider_feature_flags'
     id = db.Column(db.Integer, primary_key=True)
     provider_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, unique=True)
 
-    # Safety
+    # The study's choices within the admin's switches (services/study_features.py).
+    # NULL is on.
     require_safety_plan = db.Column(db.Boolean, nullable=True)
     allow_patient_anti_patterns = db.Column(db.Boolean, nullable=True)
+    notebook_enabled = db.Column(db.Boolean, nullable=True)
 
     # NLP / Reports
     enable_nlp_report = db.Column(db.Boolean, nullable=True)

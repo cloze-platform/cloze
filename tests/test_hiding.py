@@ -8,14 +8,14 @@ import json
 import pytest
 
 from llm_chat.extensions import db
-from llm_chat.models import (AdminSettings, AuditLog, ChatTemplate, FlowChat, FlowPhase, ProviderFeatureFlags,
-                             StudyFlow, User)
+from llm_chat.models import (AuditLog, ChatTemplate, FlowChat, FlowPhase, StudyFlow, User)
 from llm_chat.services import participant_nav
+from conftest import safety_plan_off
 
 
 @pytest.fixture
 def enrolled(design):
-    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False))
+    safety_plan_off(design.provider.id)
     db.session.commit()
     design.enroll()
     design.template = ChatTemplate.query.filter_by(flow_chat_id=design.chat.id).one()
@@ -185,8 +185,6 @@ def test_what_a_participant_already_started_stays_with_them(enrolled, login_as):
 
 
 def test_test_participants_see_hidden_groups_and_exercises_marked(enrolled, login_as, v2):
-    db.session.add(AdminSettings(setting_name="require_safety_plan", setting_value="false"))
-    db.session.commit()
     tester = add_test_participant(enrolled, login_as)
     shown = add_exercise(login_as(enrolled.provider), enrolled.phase, "Shown one")
     hide(login_as(enrolled.provider), "exercise", enrolled.chat)

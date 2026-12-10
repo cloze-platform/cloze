@@ -138,6 +138,15 @@ def _no_real_model_calls():
     capture.reset()
 
 
+def safety_plan_off(provider_id, **flags):
+    """The study has no safety plan: the admin lets each study choose, and this
+    study turns it off (services/study_features.py). Not committed."""
+    from llm_chat.models import AdminSettings, ProviderFeatureFlags
+    if AdminSettings.query.filter_by(setting_name="require_safety_plan").first() is None:
+        _db.session.add(AdminSettings(setting_name="require_safety_plan", setting_value="false"))
+    _db.session.add(ProviderFeatureFlags(provider_id=provider_id, require_safety_plan=False, **flags))
+
+
 def start_exercise(login_as, design, patient):
     """The participant starts the design's exercise and agrees to the safety
     information: (their client, the Conversation)."""

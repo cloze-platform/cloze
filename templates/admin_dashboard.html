@@ -289,27 +289,35 @@
         </label>
         <label class="flex cursor-pointer items-center justify-between px-5 py-4 transition hover:bg-stone-50">
           <div>
-            <div class="text-sm font-medium text-stone-800">Users can save text selections</div>
-            <div class="mt-0.5 text-xs text-stone-500">Whether participants see the bookmark/save-quote UI in conversations</div>
+            <div class="text-sm font-medium text-stone-800">Notebook</div>
+            <div class="mt-0.5 text-xs text-stone-500">Off turns the Notebook off in every study. On lets each study choose in Study settings.</div>
           </div>
           <input type="checkbox" role="switch" id="toggle_users_can_save_selections" class="cz-switch"
                  onchange="updateGlobalSetting('users_can_save_selections', this.checked)">
         </label>
         <label class="flex cursor-pointer items-center justify-between px-5 py-4 transition hover:bg-stone-50">
           <div>
-            <div class="text-sm font-medium text-stone-800">Require safety plan</div>
-            <div class="mt-0.5 text-xs text-stone-500">Whether participants must have an active safety plan to start conversations</div>
+            <div class="text-sm font-medium text-stone-800">Require a safety plan in every study</div>
+            <div class="mt-0.5 text-xs text-stone-500">On: participants in every study need an approved safety plan before their first chat. Off lets each study choose in Study settings.</div>
           </div>
           <input type="checkbox" role="switch" id="toggle_require_safety_plan" class="cz-switch"
                  onchange="updateGlobalSetting('require_safety_plan', this.checked)">
         </label>
         <label class="flex cursor-pointer items-center justify-between px-5 py-4 transition hover:bg-stone-50">
           <div>
-            <div class="text-sm font-medium text-stone-800">Allow participant anti-patterns</div>
-            <div class="mt-0.5 text-xs text-stone-500">Whether participants can add their own anti-patterns to their safety plan</div>
+            <div class="text-sm font-medium text-stone-800">Things to avoid</div>
+            <div class="mt-0.5 text-xs text-stone-500">Whether participants can add their own things to avoid to their safety plan. Off turns it off in every study. On lets each study choose.</div>
           </div>
           <input type="checkbox" role="switch" id="toggle_allow_patient_anti_patterns" class="cz-switch"
                  onchange="updateGlobalSetting('allow_patient_anti_patterns', this.checked)">
+        </label>
+        <label class="flex cursor-pointer items-center justify-between px-5 py-4 transition hover:bg-stone-50">
+          <div>
+            <div class="text-sm font-medium text-stone-800">YouTube videos on study pages</div>
+            <div class="mt-0.5 text-xs text-stone-500">Off: researchers can't add videos to study pages or the Home message, and videos already there aren't shown.</div>
+          </div>
+          <input type="checkbox" role="switch" id="toggle_allow_youtube_videos" class="cz-switch"
+                 onchange="updateGlobalSetting('allow_youtube_videos', this.checked)">
         </label>
       </div>
     </section>
@@ -1007,8 +1015,6 @@
 
   var FLAG_DEFS = [
     { key: 'is_clinical_use', label: 'Clinical use', desc: 'Loads clinical safety prompt (no diagnosis, no treatment, provider redirects). Turn off for non-clinical studies.', type: 'bool' },
-    { key: 'require_safety_plan', label: 'Require safety plan', desc: 'Must have an active safety plan to start conversations', type: 'bool' },
-    { key: 'allow_patient_anti_patterns', label: 'Allow participant anti-patterns', desc: 'Patients can add their own anti-patterns to safety plans', type: 'bool' },
     { key: 'enable_nlp_report', label: 'Enable NLP reports', desc: 'Generate NLP analysis reports when chat windows expire', type: 'bool' },
     { key: 'allow_custom_prompts', label: 'Allow custom prompts', desc: 'Provider can write custom system prompt text in templates', type: 'bool' },
     { key: 'max_turns_per_conversation', label: 'Max turns per conversation', desc: 'Maximum user exchanges per conversation (blank = unlimited)', type: 'int' },
@@ -1422,6 +1428,7 @@
         'users_can_save_selections': true,
         'require_safety_plan': true,
         'allow_patient_anti_patterns': true,
+        'allow_youtube_videos': true,
       };
 
       Object.keys(toggleMap).forEach(function(key) {

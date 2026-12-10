@@ -9,15 +9,24 @@ from flask import current_app
 from ..models import AdminSettings, ProviderFeatureFlags
 
 
+def parse_admin_value(raw):
+    """An AdminSettings value as stored: JSON, or plain text. Before 0.11 the
+    admin's Settings page stored a switch as "True" or "False", which aren't
+    JSON; they are read as booleans, so a switch turned off is off."""
+    try:
+        return json.loads(raw)
+    except Exception:
+        if raw in ("True", "False"):
+            return raw == "True"
+        return raw
+
+
 def _get_admin_setting(name, default=None):
     """Read a single global admin setting value."""
     row = AdminSettings.query.filter_by(setting_name=name).first()
     if not row or not row.setting_value:
         return default
-    try:
-        return json.loads(row.setting_value)
-    except Exception:
-        return row.setting_value
+    return parse_admin_value(row.setting_value)
 
 
 def get_effective_setting(setting_name, provider_id=None, default=None):
@@ -58,10 +67,7 @@ class Settings:
             self._admin = {}
             for row in AdminSettings.query.all():
                 if row.setting_value:
-                    try:
-                        self._admin[row.setting_name] = json.loads(row.setting_value)
-                    except Exception:
-                        self._admin[row.setting_name] = row.setting_value
+                    self._admin[row.setting_name] = parse_admin_value(row.setting_value)
         return self._admin
 
     def study_value(self, name):
@@ -69,6 +75,11 @@ class Settings:
         only the study's researcher sets (safety checks: a study showing Off
         must be off, whatever AdminSettings holds). None when unset."""
         return getattr(self._flags, name, None) if self._flags is not None else None
+
+    def admin_value(self, name, default=None):
+        """The admin's server-wide value only, with no study override
+        (services/study_features.py)."""
+        return self._admin_settings().get(name, default)
 
     def get(self, name, default=None):
         if name == 'enable_nlp_report' and not current_app.config["CLOZE_REPORTS_ENABLED"]:
