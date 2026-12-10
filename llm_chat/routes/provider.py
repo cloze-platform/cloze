@@ -454,6 +454,7 @@ def get_my_flags():
                                        if classifier else None),
         # What the study turns on or off, within the admin's switches (services/study_features.py).
         'study_features': {f.column: study_features.state(f, current_user.id) for f in study_features.FEATURES},
+        'videos_allowed': study_features.videos_allowed(),
     })
 
 

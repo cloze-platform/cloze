@@ -253,3 +253,37 @@ def test_the_admin_no_longer_sets_them_per_researcher(make_user, login_as):
     assert "require_safety_plan" not in flags and "allow_patient_anti_patterns" not in flags
     admin.post(f"/api/admin/provider/{prov.id}/feature-flags", json={"require_safety_plan": False})
     assert ProviderFeatureFlags.query.filter_by(provider_id=prov.id).one().require_safety_plan is None
+
+
+# ── YouTube videos: the admin's switch only ──
+
+VIDEO_LINE = "[Welcome video](https://youtu.be/dQw4w9WgXcQ)"
+
+
+@pytest.mark.parametrize("save", [
+    lambda c, body: c.post("/api/provider/study-pages", json={"title": "About", "body_md": body}),
+    lambda c, body: c.put("/api/provider/my-flags", json={"study_message": body}),
+], ids=["page", "home message"])
+def test_with_videos_off_a_video_line_is_refused(researcher, db, save):
+    assert features(researcher) and researcher.get("/api/provider/my-flags").get_json()["videos_allowed"] is True
+    set_admin(db, sf.VIDEOS_KEY, False)
+    assert researcher.get("/api/provider/my-flags").get_json()["videos_allowed"] is False
+    resp = save(researcher, f"Hello.\n\n{VIDEO_LINE}\n")
+    assert resp.status_code == 400
+    assert resp.get_json()["error"] == "Line 3: Videos aren't allowed on this Cloze. Your admin can turn them on."
+    # A link inside a sentence isn't a video, so it's still fine.
+    assert save(researcher, "See https://youtu.be/dQw4w9WgXcQ for more.").status_code in (200, 201)
+
+
+def test_with_videos_off_participant_pages_build_no_player(study, login_as, v2, db):
+    from llm_chat.models import StudyPage
+    set_study(db, study["provider"], "study_message", f"Hello.\n\n{VIDEO_LINE}")
+    page = StudyPage(owner_id=study["provider"].id, title="About", body_md=VIDEO_LINE, hidden=False, position=0)
+    db.session.add(page)
+    db.session.commit()
+    pt = login_as(study["patient"])
+    assert "data-videos" not in pt.get("/dashboard").get_data(as_text=True)
+
+    set_admin(db, sf.VIDEOS_KEY, False)
+    assert 'data-study-md data-videos="off"' in pt.get("/dashboard").get_data(as_text=True)
+    assert 'data-study-md data-videos="off"' in pt.get(f"/pages/{page.id}").get_data(as_text=True)

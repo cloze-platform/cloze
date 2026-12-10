@@ -181,7 +181,10 @@ function videoCard(id, title) {
 }
 
 // A study page or the Home message, as a DocumentFragment to put on the page.
-function renderStudyMarkdown(text) {
+// options.videos false: the admin has turned videos off, so a video line says
+// it isn't available, with no link or request to YouTube.
+function renderStudyMarkdown(text, options) {
+  var videos = !options || options.videos !== false;
   var fragment = guideMarkdownFragment(text);
   if (!fragment) {
     fragment = document.createDocumentFragment();
@@ -195,6 +198,12 @@ function renderStudyMarkdown(text) {
     var link = onlyLink(p);
     var id = link && youtubeVideoId(link.getAttribute('href') || '');
     if (!id) return;
+    if (!videos) {
+      var off = document.createElement('p');
+      off.textContent = 'This video isn’t available.';
+      p.replaceWith(off);
+      return;
+    }
     var words = link.textContent.trim();
     var title = !words || words === link.getAttribute('href') || /^(https?:\/\/|www\.)/i.test(words) ? 'Video' : words;
     p.replaceWith(videoCard(id, title));

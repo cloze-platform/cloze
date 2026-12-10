@@ -862,6 +862,7 @@ def get_settings_flags():
         'users_can_save_selections': _get_admin_setting('users_can_save_selections', True),
         'require_safety_plan': _get_admin_setting('require_safety_plan', True),
         'allow_patient_anti_patterns': _get_admin_setting('allow_patient_anti_patterns', True),
+        'allow_youtube_videos': _get_admin_setting('allow_youtube_videos', True),
     })
 
 

@@ -8,8 +8,18 @@
 import { api, confirmChanges, count, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
 import { Draft, livePreview, pictureTools } from './form.js';
 
-export const MARKDOWN_HELP = 'Headings, lists, bold and pictures work. For a video, put its YouTube link on a line of its own: '
-  + '[Title](https://youtu.be/…). Unlisted videos play; private ones don’t.';
+// What the editors say about the Markdown. Videos only when the admin allows them.
+export function markdownHelp(app) {
+  return app.flags.videos_allowed === false
+    ? 'Headings, lists, bold and pictures work. Videos are turned off on this Cloze.'
+    : 'Headings, lists, bold and pictures work. For a video, put its YouTube link on a line of its own: '
+      + '[Title](https://youtu.be/…). Unlisted videos play; private ones don’t.';
+}
+
+// The preview's options for renderStudyMarkdown (static/js/shared.js).
+export function studyMarkdownOptions(app) {
+  return { videos: app.flags.videos_allowed !== false };
+}
 
 function words(text) {
   return (text || '').trim().split(/\s+/).filter(Boolean).length;
@@ -87,7 +97,8 @@ export function renderPageEditor(app, route) {
   const draft = new Draft(app, `page:${route.id || 'new'}`, { title: page ? page.title : '', body_md: page ? page.body_md : '' });
 
   const preview = livePreview(draft,
-    () => window.renderStudyMarkdown(`# ${draft.value('title') || 'Untitled page'}\n\n${draft.value('body_md') || ''}`),
+    () => window.renderStudyMarkdown(`# ${draft.value('title') || 'Untitled page'}\n\n${draft.value('body_md') || ''}`,
+      studyMarkdownOptions(app)),
     { class: 'sd-phone-screen sd-guide-preview sd-study-preview' });
   const body = draft.textarea('body_md', { rows: 18, class: 'sd-textarea sd-mono', 'aria-label': 'Text' });
 
@@ -128,7 +139,7 @@ export function renderPageEditor(app, route) {
           draft.input('title', { maxlength: 80 })),
         h('label', { style: 'display: flex; flex-direction: column; gap: 6px; font-size: 14px' }, h('span', { class: 'sd-help', style: 'margin: 0' }, 'Text'), body),
         pictureTools(app, draft, 'body_md', body),
-        help(MARKDOWN_HELP)),
+        help(markdownHelp(app))),
       h('figure', { style: 'flex: 1 1 340px; margin: 0; display: flex; flex-direction: column; gap: 8px' },
         h('figcaption', { class: 'sd-help', style: 'margin: 0; font-weight: 600' }, 'What participants see'),
         h('div', { class: 'sd-phone' }, preview))),

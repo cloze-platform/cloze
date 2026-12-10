@@ -1,7 +1,7 @@
 // The study's settings (the top of the outline), a group, and a new group.
 import { api, confirmChanges, count, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
 import { Draft, greetingFields, livePreview, needHelpEditor, pictureTools } from './form.js';
-import { MARKDOWN_HELP, pagesList } from './pages.js';
+import { markdownHelp, pagesList, studyMarkdownOptions } from './pages.js';
 import { hiddenNotice, visibilityRow } from './visibility.js';
 
 const STUDY_NAMES = {
@@ -14,12 +14,13 @@ const STUDY_NAMES = {
 function homeMessage(app, draft) {
   const text = draft.textarea('study_message', { rows: 8, class: 'sd-textarea sd-mono', 'aria-label': 'Home message',
     placeholder: 'For example: what the study is, and which exercise to start with.' });
-  const preview = livePreview(draft, () => window.renderStudyMarkdown(`# Welcome\n\n${draft.value('study_message') || ''}`),
+  const preview = livePreview(draft, () => window.renderStudyMarkdown(`# Welcome\n\n${draft.value('study_message') || ''}`,
+    studyMarkdownOptions(app)),
     { class: 'sd-phone-screen sd-guide-preview sd-study-preview' });
   return h('div', { class: 'sd-main', style: 'gap: 20px' },
     h('div', { style: 'flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 10px' },
       text, pictureTools(app, draft, 'study_message', text),
-      help(`Shown under Welcome at the top of participants’ Home. Leave it empty for no message. ${MARKDOWN_HELP}`)),
+      help(`Shown under Welcome at the top of participants’ Home. Leave it empty for no message. ${markdownHelp(app)}`)),
     h('figure', { style: 'flex: 1 1 300px; margin: 0; display: flex; flex-direction: column; gap: 8px' },
       h('figcaption', { class: 'sd-help', style: 'margin: 0; font-weight: 600' }, 'What participants see'),
       h('div', { class: 'sd-phone' }, preview)));

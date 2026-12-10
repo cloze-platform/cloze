@@ -191,10 +191,14 @@ def video_links(body):
     return found
 
 
-def check_videos(body):
-    """Every YouTube link on a line of its own must be one Cloze can play.
+def check_videos(body, allowed=True):
+    """Every YouTube link on a line of its own must be one Cloze can play,
+    and there are none when the admin has turned videos off
+    (services/study_features.py).
     Raises ValueError with a message safe to show."""
     for number, url in video_links(body):
+        if not allowed:
+            raise ValueError(f"Line {number}: Videos aren't allowed on this Cloze. Your admin can turn them on.")
         full = url if re.match(r'https?://', url, re.IGNORECASE) else f'https://{url}'
         if youtube_id(full) is None:
             raise ValueError(f"Line {number}: Cloze can't play this YouTube link. Use the video's "

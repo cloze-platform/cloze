@@ -25,7 +25,8 @@ def test_on_off_settings_are_switches(app, make_user, login_as):
     assert page.count('role="switch"') == 2
     assert page.count('type="radio" name="personaMode"') == 3 and "Use this prompt layer" not in page
     admin = login_as(make_user("adm", role="admin")).get("/dashboard").get_data(as_text=True)
-    assert admin.count('role="switch"') == 4
+    # Custom prompts, the Notebook, the safety plan, things to avoid and YouTube videos.
+    assert admin.count('role="switch"') == 5
 
 
 def test_each_settings_card_saves_itself(app, make_user, login_as):

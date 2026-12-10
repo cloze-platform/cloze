@@ -259,6 +259,10 @@ class Nav:
         return study_features.enabled(study_features.NOTEBOOK, self.settings)
 
     @cached_property
+    def videos_allowed(self):
+        return study_features.videos_allowed(self.settings)
+
+    @cached_property
     def notebook_count(self):
         return SavedSelection.query.filter_by(user_id=self.user.id).count()
 

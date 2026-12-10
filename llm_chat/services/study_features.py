@@ -39,6 +39,10 @@ LOCKED_NOTES = {
     REQUIRE: "Your admin requires this in every study.",
 }
 
+# YouTube videos on study pages and the Home message: the admin's switch only.
+# A study that doesn't want videos doesn't add any.
+VIDEOS_KEY = "allow_youtube_videos"
+
 
 def _settings(settings_or_provider_id):
     if isinstance(settings_or_provider_id, Settings):
@@ -76,6 +80,10 @@ def state(feature, settings):
     settings = _settings(settings)
     return {"on": _study(feature, settings), "effective": enabled(feature, settings),
             "locked": locked(feature, settings)}
+
+
+def videos_allowed(settings=None):
+    return bool(_settings(settings).admin_value(VIDEOS_KEY, True))
 
 
 def check_choice(feature, value, settings):
