@@ -11,22 +11,12 @@ from ..models import (
     AuditLog, EscalationEvent, ProviderFeatureFlags, SafetyCheck, WorkerHeartbeat,
 )
 from ..services.safety import settings as safety_settings
+from ..utils.settings_resolution import _get_admin_setting, parse_admin_value
 
 admin_bp = Blueprint("admin", __name__, url_prefix="")
 
 
 # ── Helpers ────────────────────────────────────────────────────
-
-def _get_admin_setting(name, default=None):
-    """Read a single admin setting value."""
-    row = AdminSettings.query.filter_by(setting_name=name).first()
-    if not row or not row.setting_value:
-        return default
-    try:
-        return json.loads(row.setting_value)
-    except Exception:
-        return row.setting_value
-
 
 def _validate_password(password):
     """Shared complexity policy (see utils.passwords.validate_password)."""
@@ -504,10 +494,8 @@ def get_admin_settings():
     settings = AdminSettings.query.all()
     settings_dict = {}
     for setting in settings:
-        try:
-            settings_dict[setting.setting_name] = json.loads(setting.setting_value) if setting.setting_value else None
-        except Exception:
-            settings_dict[setting.setting_name] = setting.setting_value
+        settings_dict[setting.setting_name] = (parse_admin_value(setting.setting_value)
+                                               if setting.setting_value else None)
     return jsonify(settings_dict)
 
 
@@ -523,7 +511,9 @@ def update_admin_settings():
         return jsonify({'error': "The Home message is set for each study by its researcher, not for everyone."}), 400
     for setting_name, setting_value in data.items():
         existing = AdminSettings.query.filter_by(setting_name=setting_name).first()
-        value = json.dumps(setting_value) if isinstance(setting_value, (dict, list)) else str(setting_value)
+        # A switch is stored as JSON (true or false), so it's read as a boolean.
+        value = (json.dumps(setting_value) if isinstance(setting_value, (dict, list, bool))
+                 else str(setting_value))
         if existing:
             old_value = existing.setting_value
             existing.setting_value = value

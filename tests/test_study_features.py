@@ -287,3 +287,22 @@ def test_with_videos_off_participant_pages_build_no_player(study, login_as, v2, 
     set_admin(db, sf.VIDEOS_KEY, False)
     assert 'data-study-md data-videos="off"' in pt.get("/dashboard").get_data(as_text=True)
     assert 'data-study-md data-videos="off"' in pt.get(f"/pages/{page.id}").get_data(as_text=True)
+
+
+# ── The admin's Settings page ──
+
+@pytest.mark.parametrize("stored, on", [("False", False), ("True", True), ("false", False), ("true", True)])
+def test_a_switch_stored_by_the_older_settings_page_is_read_as_a_boolean(db, make_user, stored, on):
+    # Before this, "False" wasn't JSON, so it was read as the text "False": true.
+    prov = make_user("prov", role="provider")
+    db.session.add(AdminSettings(setting_name="users_can_save_selections", setting_value=stored))
+    db.session.commit()
+    assert sf.enabled(sf.NOTEBOOK, prov.id) is on
+
+
+def test_the_settings_page_stores_a_switch_as_json_and_it_takes_effect(study, login_as, make_user, v2, saved):
+    admin = login_as(make_user("adm", role="admin"))
+    assert admin.post("/api/admin/settings", json={"users_can_save_selections": False}).status_code == 200
+    assert AdminSettings.query.filter_by(setting_name="users_can_save_selections").one().setting_value == "false"
+    assert admin.get("/api/admin/settings").get_json()["users_can_save_selections"] is False
+    assert login_as(study["patient"]).get("/notebook").status_code == 404

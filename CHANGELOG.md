@@ -16,6 +16,7 @@ The admin decides what a server allows, and each study decides what it uses.
 
    Before upgrading, look for researchers an admin exempted (`provider_feature_flags.require_safety_plan = false`). If there are any, turn the admin switch off; they then keep running without a safety plan, and every other study still requires one.
 3. **Admins no longer set the safety plan or things to avoid per researcher.** Each study sets them in Study settings, within the admin's switches.
+4. **Admin switches turned off on the Settings page now take effect.** The page stored a switch as the text `True` or `False`, and Cloze read `False` as on, so turning a switch off did nothing. Before upgrading, look in `admin_settings` for the value `False`: those switches will be off after the upgrade.
 
 ### Added
 - **Study settings › Participants:** each study turns on or off its safety plan, participants' own things to avoid, and the Notebook.
@@ -26,6 +27,9 @@ The admin decides what a server allows, and each study decides what it uses.
 
 ### Changed
 - The admin's Notebook and Things to avoid switches now apply to every study: off turns the feature off everywhere, and on lets each study choose.
+
+### Fixed
+- Turning off an admin switch on the Settings page now takes effect. Switches are stored as `true` or `false`, and the older `True` and `False` text is read as a switch.
 
 ## [0.10.0] - Unreleased
 
