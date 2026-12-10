@@ -52,6 +52,7 @@ module "cloze" {
   reports_enabled    = var.reports_enabled
   guard_sender_email = var.guard_sender_email
   theme              = var.theme
+  worker_count       = var.worker_count
 }
 
 output "cloze" {
