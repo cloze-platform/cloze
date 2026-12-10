@@ -4,9 +4,49 @@ import { Draft, greetingFields, livePreview, needHelpEditor, pictureTools } from
 import { markdownHelp, pagesList, studyMarkdownOptions } from './pages.js';
 import { hiddenNotice, visibilityRow } from './visibility.js';
 
+// What participants get: the study's choices, within the admin's switches
+// (services/study_features.py). A switch the admin decides shows the admin's
+// choice and can't be changed here.
+const FEATURES = [
+  ['require_safety_plan', 'Safety plan',
+    'Participants write a safety plan, and need it approved before their first chat. Off hides the Safety plan tab; plans already written are kept.',
+    'Your admin requires a safety plan in every study.'],
+  ['allow_patient_anti_patterns', 'Things to avoid',
+    'Participants can add their own things to avoid to their safety plan.',
+    'Your admin has turned this off on this Cloze.'],
+  ['notebook_enabled', 'Notebook',
+    'Participants can save lines from their chats, with their own thoughts. Off hides the Notebook; what’s saved is kept.',
+    'Your admin has turned this off on this Cloze.'],
+];
+
+function featureSwitches(app, draft) {
+  const states = app.flags.study_features || {};
+  const inputs = {};
+  const rows = FEATURES.map(([field, label, detail, lockedNote]) => {
+    const state = states[field] || {};
+    const control = draft.check(field, label, detail);
+    const input = control.querySelector('input');
+    inputs[field] = input;
+    if (state.locked) {
+      input.disabled = true;
+      control.querySelector(':scope > span').append(h('span', { class: 'sd-locked' }, lockedNote));
+    }
+    return control;
+  });
+  // Things to avoid are part of the safety plan.
+  const sync = () => {
+    const avoid = inputs.allow_patient_anti_patterns;
+    if (avoid && !(states.allow_patient_anti_patterns || {}).locked) avoid.disabled = !draft.value('require_safety_plan');
+  };
+  draft.onChange(sync);
+  sync();
+  return h('div', { style: 'display: flex; flex-direction: column; gap: 4px' }, ...rows);
+}
+
 const STUDY_NAMES = {
   study_instructions: 'Study instructions', greeting_text: 'Greeting', greeting_asset_id: 'Greeting image',
   need_help: 'Need help?', writing_indicator: 'While a reply is written', study_message: 'Home message',
+  require_safety_plan: 'Safety plan', allow_patient_anti_patterns: 'Things to avoid', notebook_enabled: 'Notebook',
 };
 
 // The Home message: Markdown under Welcome on participants' Home, beside
@@ -70,6 +110,11 @@ export function renderStudy(app) {
     need_help: flags.need_help || null,
     writing_indicator: flags.writing_indicator || 'dots',
     study_message: flags.study_message || '',
+    // A switch the admin decides starts at the admin's choice, so it isn't sent.
+    ...Object.fromEntries(FEATURES.map(([field]) => {
+      const state = (flags.study_features || {})[field] || { on: true, effective: true };
+      return [field, state.locked ? state.effective : state.on];
+    })),
   });
 
   async function save() {
@@ -78,7 +123,8 @@ export function renderStudy(app) {
     if (!await confirmChanges('Save study settings?', null, reachItems(report, STUDY_NAMES))) return;
     const body = {};
     if ('study_instructions' in draft.edits) body.system_context_override = draft.value('study_instructions');
-    for (const f of ['greeting_text', 'greeting_asset_id', 'need_help', 'writing_indicator', 'study_message']) if (f in draft.edits) body[f] = draft.value(f);
+    for (const f of ['greeting_text', 'greeting_asset_id', 'need_help', 'writing_indicator', 'study_message',
+      ...FEATURES.map(([field]) => field)]) if (f in draft.edits) body[f] = draft.value(f);
     try {
       await api('PUT', '/api/provider/my-flags', body);
       draft.discard();
@@ -103,6 +149,7 @@ export function renderStudy(app) {
         help('What each exercise shows unless it has its own.')),
       row('While a reply is written', writingChooser(app, draft),
         help('What participants see while a reply is being written, in every exercise. With characters, it’s next to the main character’s picture.')),
+      row('Participants', featureSwitches(app, draft)),
       row('Length', h('p', { style: 'margin: 0; padding-top: 9px' },
         turns ? `${count(turns, 'turn')} per conversation, unless an exercise sets its own.` : 'No limit, unless an exercise sets its own.'),
       help('Your account’s limit is set by your admin.'))),

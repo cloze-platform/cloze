@@ -6,6 +6,27 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behavior, settin
 
 ## [Unreleased]
 
+The admin decides what a server allows, and each study decides what it uses.
+
+### Upgrade
+1. **Run `python migrate_schema.py --apply` before starting this version.** It adds one column, `provider_feature_flags.notebook_enabled`, and changes no existing data.
+2. **The safety plan rule changes.** The admin's "Require a safety plan in every study" switch (setting `require_safety_plan`) is now a floor:
+   - **On** (the default): every study requires a safety plan, whatever the study's own setting.
+   - **Off:** each study chooses, and a study that hasn't chosen requires one.
+
+   Before upgrading, look for researchers an admin exempted (`provider_feature_flags.require_safety_plan = false`). If there are any, turn the admin switch off; they then keep running without a safety plan, and every other study still requires one.
+3. **Admins no longer set the safety plan or things to avoid per researcher.** Each study sets them in Study settings, within the admin's switches.
+
+### Added
+- **Study settings › Participants:** each study turns on or off its safety plan, participants' own things to avoid, and the Notebook.
+  - A switch the admin decides is shown as the admin set it, with a note, and can't be changed.
+  - Changes reach participants the next time a page loads, and the audit log keeps the before and after values.
+  - With the Notebook off, participants don't see the Notebook or saving, and a save is refused. What they saved is kept, stays in the export, and shows again if it's turned back on.
+- **An admin switch for YouTube videos on study pages.** Off: researchers can't add videos to study pages or the Home message, and videos already there say "This video isn't available", with nothing loaded from YouTube.
+
+### Changed
+- The admin's Notebook and Things to avoid switches now apply to every study: off turns the feature off everywhere, and on lets each study choose.
+
 ## [0.10.0] - Unreleased
 
 The study pages release. Researchers can put a message at the top of participants' Home and write a few study pages, with pictures and YouTube videos that load only when played. It also ships safety checks under development: a classifier that reads each participant message and AI reply, records a verdict, and can email the study's CLOZE-Guard addresses. They are not ready for use with participants, stay off until an admin picks a classifier, and the classifier isn't validated yet.
