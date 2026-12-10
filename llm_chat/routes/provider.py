@@ -18,7 +18,7 @@ from ..services.greeting import apply_greeting_fields
 from ..services.study_pages import apply_study_message
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
-from ..services import exercise_copies, need_help, reach, test_participants
+from ..services import exercise_copies, need_help, reach, study_features, test_participants
 from ..services.safety import levels as safety_levels, settings as safety_settings
 from ..utils.prompt_access import checked_prompt_id
 
@@ -452,6 +452,8 @@ def get_my_flags():
         'safety_classifier': classifier.name if classifier else None,
         'safety_classifier_provider': (safety_settings.COMPANIES.get(classifier.provider, classifier.provider)
                                        if classifier else None),
+        # What the study turns on or off, within the admin's switches (services/study_features.py).
+        'study_features': {f.column: study_features.state(f, current_user.id) for f in study_features.FEATURES},
     })
 
 
@@ -564,7 +566,8 @@ def update_my_flags():
         flags = ProviderFeatureFlags(provider_id=current_user.id)
         db.session.add(flags)
     before = audit_values(flags, ('system_context_override', 'persona_override', 'monitoring_disclosure',
-                                  'writing_indicator', 'safety_checks', 'safety_alert_level', 'study_message'))
+                                  'writing_indicator', 'safety_checks', 'safety_alert_level', 'study_message',
+                                  *study_features.BY_COLUMN))
 
     editable = ['safety_disclaimer_text', 'system_context_override', 'monitoring_disclosure', 'persona_override',
                 'guard_notify_email', 'access_hours_start', 'access_hours_end', 'access_hours_timezone']
@@ -617,6 +620,10 @@ def update_my_flags():
         apply_greeting_fields(flags, data, current_user)
         need_help.apply_default(flags, data)
         apply_study_message(flags, data, current_user)
+        for feature in study_features.FEATURES:
+            if feature.column in data:
+                setattr(flags, feature.column,
+                        study_features.check_choice(feature, data[feature.column], current_user.id))
     except ValueError as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
@@ -624,7 +631,7 @@ def update_my_flags():
     details = {k: data[k] for k in data if k in editable
                or k in ('guard_enabled', 'access_hours_enabled', 'guard_keywords', 'access_hours_days',
                         'access_hours_mode', 'greeting_text', 'greeting_asset_id', 'need_help',
-                        'writing_indicator', 'safety_checks', 'safety_alert_level')}
+                        'writing_indicator', 'safety_checks', 'safety_alert_level', *study_features.BY_COLUMN)}
     # What the AI is told, before and after (the change log shows these).
     changes = audit_changes(before, flags)
     if changes:

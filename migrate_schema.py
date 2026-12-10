@@ -123,6 +123,8 @@ COLUMN_ADDITIONS = [
     # 0.10.0: safety checks (safety_checks and worker_heartbeats are new tables).
     ('provider_feature_flags', 'safety_checks', 'VARCHAR(16)'),
     ('provider_feature_flags', 'safety_alert_level', 'VARCHAR(32)'),
+    # Each study turns its Notebook on or off, within the admin's switch.
+    ('provider_feature_flags', 'notebook_enabled', 'BOOLEAN'),
 ]
 
 # ── Column types changed in place ────────────────────────────────

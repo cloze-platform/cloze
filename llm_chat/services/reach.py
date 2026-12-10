@@ -46,11 +46,11 @@ PHASE_FIELDS = {
 }
 STUDY_FIELDS = {**dict.fromkeys(("study_instructions", "persona", "monitoring_disclosure"), NEW_CONVERSATIONS),
                 # The study's greeting, Need help? defaults and writing animation
-                # are read live, and so are the Home message and the study pages
+                # are read live, and so are the Home message, the study pages
                 # (study_pages: adding, editing, showing, hiding, ordering or
-                # deleting one).
+                # deleting one) and what the study turns on (study_features).
                 **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help", "writing_indicator",
-                                 "study_message", "study_pages"), PAGE_LOAD)}
+                                 "study_message", "study_pages", "notebook_enabled"), PAGE_LOAD)}
 # A character and a guide are shared by every exercise that uses them.
 SPEAKER_FIELDS = dict.fromkeys(("name", "role", "picture_asset_id"), PAGE_LOAD)
 GUIDE_FIELDS = dict.fromkeys(("title", "body_md"), GUIDE_AI)

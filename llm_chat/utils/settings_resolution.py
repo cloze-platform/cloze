@@ -70,6 +70,11 @@ class Settings:
         must be off, whatever AdminSettings holds). None when unset."""
         return getattr(self._flags, name, None) if self._flags is not None else None
 
+    def admin_value(self, name, default=None):
+        """The admin's server-wide value only, with no study override
+        (services/study_features.py)."""
+        return self._admin_settings().get(name, default)
+
     def get(self, name, default=None):
         if name == 'enable_nlp_report' and not current_app.config["CLOZE_REPORTS_ENABLED"]:
             return False
