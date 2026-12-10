@@ -50,7 +50,8 @@ STUDY_FIELDS = {**dict.fromkeys(("study_instructions", "persona", "monitoring_di
                 # (study_pages: adding, editing, showing, hiding, ordering or
                 # deleting one) and what the study turns on (study_features).
                 **dict.fromkeys(("greeting_text", "greeting_asset_id", "need_help", "writing_indicator",
-                                 "study_message", "study_pages", "notebook_enabled"), PAGE_LOAD)}
+                                 "study_message", "study_pages", "require_safety_plan",
+                                 "allow_patient_anti_patterns", "notebook_enabled"), PAGE_LOAD)}
 # A character and a guide are shared by every exercise that uses them.
 SPEAKER_FIELDS = dict.fromkeys(("name", "role", "picture_asset_id"), PAGE_LOAD)
 GUIDE_FIELDS = dict.fromkeys(("title", "body_md"), GUIDE_AI)

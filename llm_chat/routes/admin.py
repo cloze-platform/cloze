@@ -868,9 +868,10 @@ def get_settings_flags():
 # ── Provider Feature Flags API ─────────────────────────────────
 
 # Columns that are editable via the API
+# The safety plan and things to avoid are each study's choice, within the
+# server's switches (services/study_features.py), so they aren't here.
 _FLAG_COLUMNS = [
     'is_clinical_use',
-    'require_safety_plan', 'allow_patient_anti_patterns',
     'enable_nlp_report', 'report_config',
     'default_system_prompt_id', 'allow_custom_prompts',
     'allowed_models', 'allowed_prompts', 'max_turns_per_conversation',
@@ -880,7 +881,6 @@ _FLAG_COLUMNS = [
 
 _BOOL_FLAGS = {
     'is_clinical_use',
-    'require_safety_plan', 'allow_patient_anti_patterns',
     'enable_nlp_report', 'allow_custom_prompts',
 }
 
@@ -923,8 +923,6 @@ def _resolve_effective(col, explicit):
         return explicit
     # Map column names to AdminSettings keys
     admin_key_map = {
-        'require_safety_plan': 'require_safety_plan',
-        'allow_patient_anti_patterns': 'allow_patient_anti_patterns',
         'allow_custom_prompts': 'providers_can_set_custom_prompts',
     }
     admin_key = admin_key_map.get(col)

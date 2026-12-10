@@ -10,11 +10,11 @@ import time
 import pytest
 
 from llm_chat.extensions import db as _db
-from llm_chat.models import ProviderFeatureFlags
 from llm_chat.models.chat import Conversation, Message, Model
 from llm_chat.models.chat_window import ChatWindow, ChatTemplate
 from llm_chat.models.core import ProviderPatient
 from prompts.registry import PromptRegistry
+from conftest import safety_plan_off
 
 DAY = 86400
 JSON_HEADERS = {"Content-Type": "application/json"}
@@ -32,7 +32,7 @@ def model(app):
 def provider(make_user):
     p = make_user("prov", role="provider")
     # Skip the safety-plan gate so the window route can start a conversation.
-    _db.session.add(ProviderFeatureFlags(provider_id=p.id, require_safety_plan=False))
+    safety_plan_off(p.id)
     _db.session.commit()
     return p
 

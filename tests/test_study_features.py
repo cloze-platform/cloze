@@ -182,3 +182,74 @@ def test_the_admin_switch_off_turns_it_off_in_every_study(study, login_as, v2, s
     pt = login_as(study["patient"])
     assert pt.get("/notebook").status_code == 404
     assert _save(pt, study).status_code == 403
+
+
+# ── The safety plan: the admin's switch is a floor ──
+
+def test_every_study_requires_a_safety_plan_until_the_admin_lets_each_choose(researcher, db):
+    assert features(researcher)["require_safety_plan"] == {"on": True, "effective": True, "locked": True}
+    resp = researcher.put("/api/provider/my-flags", json={"require_safety_plan": False})
+    assert resp.status_code == 400
+    assert resp.get_json()["error"] == "Safety plan: Your admin requires this in every study."
+
+    set_admin(db, "require_safety_plan", False)
+    assert features(researcher)["require_safety_plan"] == {"on": True, "effective": True, "locked": False}
+    assert researcher.put("/api/provider/my-flags", json={"require_safety_plan": False}).status_code == 200
+    assert features(researcher)["require_safety_plan"]["effective"] is False
+
+
+def test_a_study_without_a_safety_plan_has_no_tab_and_no_gate(study, login_as, v2, db):
+    pt = login_as(study["patient"])
+    assert 'href="/safety-plan"' in pt.get("/dashboard").get_data(as_text=True)
+    assert pt.post("/api/windows/start_conversation",
+                   json={"template_id": study["checkin"].id}).status_code == 403    # no approved plan yet
+
+    set_admin(db, "require_safety_plan", False)
+    set_study(db, study["provider"], "require_safety_plan", False)
+    assert 'href="/safety-plan"' not in pt.get("/dashboard").get_data(as_text=True)
+    assert pt.post("/api/windows/start_conversation",
+                   json={"template_id": study["checkin"].id}).status_code == 200
+    assert pt.get("/api/user/settings-flags").get_json()["require_safety_plan"] is False
+
+
+def test_a_study_that_hasnt_chosen_requires_one(study, login_as, v2, db):
+    set_admin(db, "require_safety_plan", False)    # each study chooses; this one hasn't
+    pt = login_as(study["patient"])
+    assert 'href="/safety-plan"' in pt.get("/dashboard").get_data(as_text=True)
+    assert pt.post("/api/windows/start_conversation",
+                   json={"template_id": study["checkin"].id}).status_code == 403
+
+
+# ── Things to avoid: the admin's switch is a ceiling ──
+
+def _add_avoid(client):
+    return client.post("/api/safety-plan/anti-pattern", json={"pattern": "No pep talks"})
+
+
+def test_a_study_can_turn_off_adding_things_to_avoid(study, login_as, v2, db):
+    assert _add_avoid(login_as(study["patient"])).status_code != 403
+    set_study(db, study["provider"], "allow_patient_anti_patterns", False)
+    resp = _add_avoid(login_as(study["patient"]))
+    assert resp.status_code == 403 and resp.get_json()["error"] == "This study doesn't let you add things to avoid."
+
+
+def test_the_admin_can_turn_off_things_to_avoid_everywhere(study, login_as, db):
+    set_admin(db, "allow_patient_anti_patterns", False)
+    set_study(db, study["provider"], "allow_patient_anti_patterns", True)
+    assert _add_avoid(login_as(study["patient"])).status_code == 403
+    assert features(login_as(study["provider"]))["allow_patient_anti_patterns"]["locked"] is True
+
+
+@pytest.mark.parametrize("field", ["require_safety_plan", "allow_patient_anti_patterns"])
+def test_both_reach_participants_the_next_time_a_page_loads(researcher, field):
+    changes = researcher.get(f"/api/provider/study/reach?fields={field}").get_json()["changes"]
+    assert [c["rule"] for c in changes] == ["page_load"]
+
+
+def test_the_admin_no_longer_sets_them_per_researcher(make_user, login_as):
+    prov = make_user("prov", role="provider")
+    admin = login_as(make_user("adm", role="admin"))
+    flags = admin.get(f"/api/admin/provider/{prov.id}/feature-flags").get_json()["flags"]
+    assert "require_safety_plan" not in flags and "allow_patient_anti_patterns" not in flags
+    admin.post(f"/api/admin/provider/{prov.id}/feature-flags", json={"require_safety_plan": False})
+    assert ProviderFeatureFlags.query.filter_by(provider_id=prov.id).one().require_safety_plan is None

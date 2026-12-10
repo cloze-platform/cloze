@@ -483,7 +483,7 @@ def safety_plan_state(patient_id, provider_id, settings=None, test=False):
     """A test participant sees the plan as participants do, but isn't held up
     by it (services/test_participants.py)."""
     settings = settings or Settings(provider_id)
-    if not settings.get("require_safety_plan", True):
+    if not study_features.enabled(study_features.SAFETY_PLAN, settings):
         return SafetyPlanState(required=False, state="off")
     active_plan, pending_plan, draft_plan = SafetyPlan.current(patient_id)   # one rule (#25)
     active, pending, draft = active_plan is not None, pending_plan is not None, draft_plan is not None

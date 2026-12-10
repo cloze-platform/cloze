@@ -421,7 +421,7 @@ def get_my_flags():
     classifier = safety_settings.classifier_model()
     return jsonify({
         'is_clinical_use': get_effective_setting('is_clinical_use', current_user.id, True),
-        'require_safety_plan': get_effective_setting('require_safety_plan', current_user.id, True),
+        'require_safety_plan': study_features.enabled(study_features.SAFETY_PLAN, current_user.id),
         'enable_nlp_report': get_effective_setting('enable_nlp_report', current_user.id, True),
         'allow_custom_prompts': get_effective_setting('allow_custom_prompts', current_user.id, True),
         'max_turns_per_conversation': get_effective_setting('max_turns_per_conversation', current_user.id, None),

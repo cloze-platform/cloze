@@ -3,7 +3,8 @@ from flask import Blueprint, jsonify, request, abort
 from flask_login import login_required, current_user
 from ..extensions import db
 from ..models import SafetyPlan, User, ProviderPatient
-from ..utils.settings_resolution import get_effective_setting, get_provider_id_for_patient
+from ..utils.settings_resolution import get_provider_id_for_patient
+from ..services import study_features
 
 safety_bp = Blueprint("safety_plan", __name__, url_prefix="/api/safety-plan")
 
@@ -131,8 +132,8 @@ def add_patient_anti_pattern():
     if not current_user.is_patient():
         abort(403)
 
-    if not get_effective_setting('allow_patient_anti_patterns', get_provider_id_for_patient(current_user.id), True):
-        return jsonify({'error': 'Adding anti-patterns is currently disabled by your administrator.'}), 403
+    if not study_features.enabled(study_features.THINGS_TO_AVOID, get_provider_id_for_patient(current_user.id)):
+        return jsonify({'error': "This study doesn't let you add things to avoid."}), 403
 
     data = request.json or {}
     pattern, reason = data.get('pattern'), data.get('reason') or ''

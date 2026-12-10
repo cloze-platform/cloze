@@ -5,6 +5,7 @@ import re
 import pytest
 
 from llm_chat.models import AdminSettings, ProviderFeatureFlags, SafetyPlan
+from conftest import safety_plan_off
 
 PAGES = ["/help", "/exercises", "/notebook", "/safety-plan", "/reports"]
 
@@ -107,7 +108,9 @@ def test_safety_plan_badge_when_its_the_participants_turn(study, login_as, v2, d
 ])
 def test_switched_off_features_leave_the_menu_and_tabs(study, login_as, v2, db, flag, setting, label, path):
     assert f'href="{path}"' in _html(login_as(study["patient"]))
-    if setting:
+    if setting == "require_safety_plan":
+        safety_plan_off(study["provider"].id)
+    elif setting:
         db.session.add(ProviderFeatureFlags(provider_id=study["provider"].id, **{setting: False}))
     else:
         db.session.add(AdminSettings(setting_name=flag, setting_value="false"))
@@ -241,7 +244,7 @@ def test_no_safety_plan_step_once_approved(study, login_as, v2, db, statuses):
 
 
 def test_no_safety_plan_step_when_the_study_has_none(study, login_as, v2, db):
-    db.session.add(ProviderFeatureFlags(provider_id=study["provider"].id, require_safety_plan=False))
+    safety_plan_off(study["provider"].id)
     db.session.commit()
     home = _home(login_as(study["patient"]))
     assert "step-heading" not in home and f'/exercise/template/{study["checkin"].id}"' in home

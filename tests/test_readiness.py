@@ -8,11 +8,12 @@ import pytest
 from llm_chat.extensions import db
 from llm_chat.models import ChatTemplate, Conversation, Guide, Model, ProviderFeatureFlags, Speaker
 from llm_chat.services import participant_nav, readiness
+from conftest import safety_plan_off
 
 
 @pytest.fixture
 def enrolled(design):
-    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False))
+    safety_plan_off(design.provider.id)
     db.session.commit()
     design.enroll()
     design.template = ChatTemplate.query.filter_by(flow_chat_id=design.chat.id).one()

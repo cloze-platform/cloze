@@ -9,10 +9,10 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from conftest import start_exercise
+from conftest import start_exercise, safety_plan_off
 
 from llm_chat.extensions import db
-from llm_chat.models import (AuditLog, ProviderFeatureFlags, ProviderPatient, User)
+from llm_chat.models import (AuditLog, ProviderPatient, User)
 from llm_chat.services import participant_nav, test_participants
 from llm_chat.services.generation import capture
 
@@ -26,7 +26,7 @@ MINDBENCH_SCHEMA = os.environ.get("MINDBENCH_GENERATION_SCHEMA", str(
 @pytest.fixture
 def study(design, make_user, login_as, v2, ai):
     """Two participants in the study, a test participant, and a demo account."""
-    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False))
+    safety_plan_off(design.provider.id)
     people = {}
     for name in ("pt-second", "pt-demo"):
         people[name] = make_user(name)

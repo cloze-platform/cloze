@@ -28,8 +28,10 @@ class Feature:
     name: str        # for messages
 
 
+SAFETY_PLAN = Feature("require_safety_plan", "require_safety_plan", REQUIRE, "Safety plan")
+THINGS_TO_AVOID = Feature("allow_patient_anti_patterns", "allow_patient_anti_patterns", ALLOW, "Things to avoid")
 NOTEBOOK = Feature("notebook_enabled", "users_can_save_selections", ALLOW, "Notebook")
-FEATURES = (NOTEBOOK,)
+FEATURES = (SAFETY_PLAN, THINGS_TO_AVOID, NOTEBOOK)
 BY_COLUMN = {f.column: f for f in FEATURES}
 
 LOCKED_NOTES = {

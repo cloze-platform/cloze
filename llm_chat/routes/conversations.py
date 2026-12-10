@@ -883,7 +883,7 @@ def get_user_settings_flags():
 
     flags = {
         'users_can_save_selections': study_features.enabled(study_features.NOTEBOOK, provider_id),
-        'require_safety_plan': (get_effective_setting('require_safety_plan', provider_id, True)
+        'require_safety_plan': (study_features.enabled(study_features.SAFETY_PLAN, provider_id)
                                 and not current_user.is_test_participant),
         'enable_nlp_report': get_effective_setting('enable_nlp_report', provider_id, True),
     }

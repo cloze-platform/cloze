@@ -1007,8 +1007,6 @@
 
   var FLAG_DEFS = [
     { key: 'is_clinical_use', label: 'Clinical use', desc: 'Loads clinical safety prompt (no diagnosis, no treatment, provider redirects). Turn off for non-clinical studies.', type: 'bool' },
-    { key: 'require_safety_plan', label: 'Require safety plan', desc: 'Must have an active safety plan to start conversations', type: 'bool' },
-    { key: 'allow_patient_anti_patterns', label: 'Allow participant anti-patterns', desc: 'Patients can add their own anti-patterns to safety plans', type: 'bool' },
     { key: 'enable_nlp_report', label: 'Enable NLP reports', desc: 'Generate NLP analysis reports when chat windows expire', type: 'bool' },
     { key: 'allow_custom_prompts', label: 'Allow custom prompts', desc: 'Provider can write custom system prompt text in templates', type: 'bool' },
     { key: 'max_turns_per_conversation', label: 'Max turns per conversation', desc: 'Maximum user exchanges per conversation (blank = unlimited)', type: 'int' },

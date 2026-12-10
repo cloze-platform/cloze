@@ -22,7 +22,7 @@ from flask_login import current_user, login_required
 from ..extensions import db
 from ..models import Message, SafetyPlan, SavedSelection
 from ..models.settings import WRITING_INDICATORS
-from ..services import exercise_versions, participant_nav, study_pages
+from ..services import exercise_versions, participant_nav, study_features, study_pages
 from ..services import notebook as notebook_layout
 from ..services.greeting import greeting_for
 from ..services.speakers import cast_for_template, reply_parts, speaker_views
@@ -269,7 +269,7 @@ def safety_plan(nav):
         care=care.to_dict(for_patient=True) if care else None,
         approved_at=active.approved_at if active else None,
         sent_at=pending.updated_at if pending else None,
-        allow_avoid=bool(nav.settings.get("allow_patient_anti_patterns", True)),
+        allow_avoid=study_features.enabled(study_features.THINGS_TO_AVOID, nav.settings),
         ratings=PLAN_RATINGS,
     )
 

@@ -4,16 +4,16 @@ without one."""
 import pytest
 
 from llm_chat.extensions import db
-from llm_chat.models import ChatTemplate, Conversation, ProviderFeatureFlags
+from llm_chat.models import ChatTemplate, Conversation
 from llm_chat.services import participant_nav
+from conftest import safety_plan_off
 
 
 @pytest.fixture
 def chatting(design, login_as, ai):
     """The participant's started conversation with Meet Sky, an account limit
     of 10 turns, and the model's prompts recorded."""
-    db.session.add(ProviderFeatureFlags(provider_id=design.provider.id, require_safety_plan=False,
-                                        max_turns_per_conversation=10))
+    safety_plan_off(design.provider.id, max_turns_per_conversation=10)
     db.session.commit()
     design.enroll()
     design.template = ChatTemplate.query.filter_by(flow_chat_id=design.chat.id).one()
