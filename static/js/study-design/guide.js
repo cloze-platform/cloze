@@ -106,7 +106,10 @@ export function renderGuideEditor(app, route) {
 
   // The participant page's own sanitizer (static/js/shared.js).
   const preview = livePreview(draft,
-    () => window.renderGuideMarkdown(`# ${draft.value('title') || 'Untitled guide'}\n\n${draft.value('body_md') || ''}`),
+    () => {
+      const text = `# ${draft.value('title') || 'Untitled guide'}\n\n${draft.value('body_md') || ''}`;
+      return window.guideMarkdownFragment(text) || window.renderGuideMarkdown(text);
+    },
     { class: 'sd-phone-screen sd-guide-preview', style: 'justify-content: flex-start; align-items: stretch; text-align: left; min-height: 360px; display: block' });
   const body = draft.textarea('body_md', { rows: 18, class: 'sd-textarea sd-mono', 'aria-label': 'Text' });
 

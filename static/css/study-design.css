@@ -247,7 +247,7 @@
 .sd-guide-preview p { margin: 0 0 10px; }
 .sd-guide-preview ul { margin: 0 0 10px; padding-left: 20px; list-style: disc; }
 .sd-guide-preview ol { margin: 0 0 10px; padding-left: 20px; list-style: decimal; }
-.sd-guide-preview img { max-width: 100%; border-radius: 10px; }
+.sd-guide-preview img { max-width: 100%; max-height: none; height: auto; border-radius: 10px; }
 .sd-guide-preview a { color: var(--sd-accent); text-decoration: underline; }
 /* A study page or the Home message as participants read it (renderStudyMarkdown),
    with a video as its card (participant/prose.css). */

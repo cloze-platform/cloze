@@ -35,9 +35,12 @@
 
   // Guides are Markdown with images from the study's media library, rendered
   // with their own sanitizer (renderGuideMarkdown in static/js/shared.js).
+  // As nodes, not HTML text, so a picture's size isn't read from a string again.
   panel.querySelectorAll("[data-guide-md]").forEach(function (el) {
-    if (typeof renderGuideMarkdown !== "function") return;
-    el.innerHTML = renderGuideMarkdown(el.textContent);
+    if (typeof guideMarkdownFragment !== "function") return;
+    var fragment = guideMarkdownFragment(el.textContent);
+    if (fragment) el.replaceChildren(fragment);
+    else el.innerHTML = renderGuideMarkdown(el.textContent);
     el.setAttribute("data-guide-done", "");
   });
 
