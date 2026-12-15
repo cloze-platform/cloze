@@ -23,6 +23,11 @@ The admin decides what a server allows, and each study decides what it uses.
   - A switch the admin decides is shown as the admin set it, with a note, and can't be changed.
   - Changes reach participants the next time a page loads, and the audit log keeps the before and after values.
   - With the Notebook off, participants don't see the Notebook or saving, and a save is refused. What they saved is kept, stays in the export, and shows again if it's turned back on.
+- **A size for each picture** in the Home message, study pages and guides.
+  - Choose Small, Medium, Large or Full width when adding a picture, or Custom… for a width, a height or both, in pixels.
+  - It's written in quotes after the picture's link, like `![Sky](/media/… "300x200")`, so a picture already in the text can be sized too.
+  - A width sets the width. A height, or both, is a box the picture fits inside without stretching. Every picture still shrinks to fit a phone.
+  - A mistyped size, such as `"300x"`, is refused on save with its line number. Other text in quotes stays a tooltip, and pictures without a size show as before.
 - **An admin switch for YouTube videos on study pages.** Off: researchers can't add videos to study pages or the Home message, and videos already there say "This video isn't available", with nothing loaded from YouTube.
 
 ### Changed

@@ -4,7 +4,7 @@
 // long, so the editor gets the page's full width, beside what participants
 // see, and has its own Save.
 import { api, confirmChanges, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
-import { Draft, livePreview, needHelpEditor, pictureTools } from './form.js';
+import { Draft, PICTURE_HELP, livePreview, needHelpEditor, pictureTools } from './form.js';
 import { FIELD_NAMES } from './exercise.js';
 
 let picking = false;
@@ -156,7 +156,7 @@ export function renderGuideEditor(app, route) {
           draft.input('title', { maxlength: 120 })),
         h('label', { style: 'display: flex; flex-direction: column; gap: 6px; font-size: 14px' }, h('span', { class: 'sd-help', style: 'margin: 0' }, 'Text'), body),
         pictureTools(app, draft, 'body_md', body),
-        help('Headings, lists and bold work. Pictures come from your media, or upload one.')),
+        help(`Headings, lists and bold work. Pictures come from your media, or upload one. ${PICTURE_HELP}`)),
       h('figure', { style: 'flex: 1 1 340px; margin: 0; display: flex; flex-direction: column; gap: 8px' },
         h('figcaption', { class: 'sd-help', style: 'margin: 0; font-weight: 600' }, 'What participants see'),
         h('div', { class: 'sd-phone' }, preview))),

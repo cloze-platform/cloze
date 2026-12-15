@@ -6,14 +6,14 @@
 // it can be read with a test participant first. Every change is read by
 // participants the next time a page loads (services/reach.py).
 import { api, confirmChanges, count, get, h, help, note, reachItems, row, seg, toast } from './ui.js';
-import { Draft, livePreview, pictureTools } from './form.js';
+import { Draft, PICTURE_HELP, livePreview, pictureTools } from './form.js';
 
 // What the editors say about the Markdown. Videos only when the admin allows them.
 export function markdownHelp(app) {
-  return app.flags.videos_allowed === false
-    ? 'Headings, lists, bold and pictures work. Videos are turned off on this Cloze.'
+  return (app.flags.videos_allowed === false
+    ? 'Headings, lists, bold and pictures work. Videos are turned off on this Cloze. '
     : 'Headings, lists, bold and pictures work. For a video, put its YouTube link on a line of its own: '
-      + '[Title](https://youtu.be/…). Unlisted videos play; private ones don’t.';
+      + '[Title](https://youtu.be/…). Unlisted videos play; private ones don’t. ') + PICTURE_HELP;
 }
 
 // The preview's options for renderStudyMarkdown (static/js/shared.js).
