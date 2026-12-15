@@ -128,9 +128,37 @@ export function needHelpEditor(draft, field) {
 // Add a picture to a Markdown text field at the cursor: one from the media
 // library, or a new upload. It's written as ![description](/media/<id>), the
 // one form the server accepts for images (services/researcher_markdown.py).
+// The sizes a picture can be added at. The size goes in quotes after its link
+// (pictureSize in static/js/shared.js).
+const PICTURE_SIZES = [['', 'As uploaded'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large'],
+  ['full', 'Full width'], ['custom', 'Custom…']];
+
+export const PICTURE_HELP = 'To size a picture already in the text, put small, medium, large, full, or a width '
+  + 'and height in pixels in quotes after its link, like ![Sky](/media/… "300x200").';
+
 export function pictureTools(app, draft, field, textarea) {
+  const number = (label) => h('input', { type: 'number', min: 16, max: 2000, step: 1, inputmode: 'numeric',
+    class: 'sd-input', style: 'width: 92px', placeholder: label, 'aria-label': `${label} in pixels` });
+  const width = number('Width');
+  const height = number('Height');
+  const custom = h('span', { class: 'sd-hidden', style: 'display: inline-flex; gap: 6px; align-items: center' },
+    width, '×', height, 'px');
+  const size = h('select', { class: 'sd-select', style: 'width: auto', 'aria-label': 'Size of the picture',
+    onchange: () => custom.classList.toggle('sd-hidden', size.value !== 'custom') },
+  PICTURE_SIZES.map(([value, label]) => h('option', { value }, label)));
+  // The size to write, '' for none, or null when Custom… isn't a size.
+  const chosen = () => {
+    if (size.value !== 'custom') return size.value;
+    const text = `${width.value.trim()}${height.value.trim() ? `x${height.value.trim()}` : ''}`;
+    return text && window.pictureSize(text) ? text : null;
+  };
   const insert = (asset) => {
-    const tag = `![${asset.alt_text || asset.label || 'Picture'}](/media/${asset.id})`;
+    const sized = chosen();
+    if (sized === null) {
+      toast('Give a width, a height or both, from 16 to 2,000 pixels.');
+      return;
+    }
+    const tag = `![${asset.alt_text || asset.label || 'Picture'}](/media/${asset.id}${sized ? ` "${sized}"` : ''})`;
     const at = textarea.selectionStart ?? textarea.value.length;
     textarea.value = textarea.value.slice(0, at) + tag + textarea.value.slice(at);
     draft.set(field, textarea.value);
@@ -142,7 +170,8 @@ export function pictureTools(app, draft, field, textarea) {
     if (!e.target.files[0]) return;
     try { const asset = await upload(e.target.files[0]); await app.reload('media'); insert(asset); toast('Uploaded'); } catch (err) { toast(err.message); }
   } });
-  return h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center' }, pictures,
+  return h('span', { style: 'display: flex; flex-wrap: wrap; gap: 10px; align-items: center' },
+    h('span', { class: 'sd-help', style: 'margin: 0' }, 'Size'), size, custom, pictures,
     h('button', { type: 'button', class: 'sd-btn', onclick: () => file.click() }, 'Upload a picture'), file);
 }
 

@@ -50,6 +50,46 @@ var GUIDE_ALLOWED_TAGS = MARKDOWN_ALLOWED_TAGS.concat(['img']);
 var GUIDE_ALLOWED_ATTR = MARKDOWN_ALLOWED_ATTR.concat(['src', 'alt']);
 var GUIDE_IMAGE_SRC = /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\?r=(display|thumb))?$/i;
 
+// A picture's size, from the quoted part after its link (its title): small,
+// medium, large or full, or a width and height in pixels from 16 to 2000
+// ("300", "x200", "300x200"). null for anything else, which stays a tooltip.
+// The same rule as picture_size in services/researcher_markdown.py.
+var PICTURE_WIDTHS = { small: 160, medium: 320, large: 480 };
+var PICTURE_SIZE = /^(?:([0-9]+) *(?:px)?)? *(?:[x×] *([0-9]+) *(?:px)?)?$/;
+
+function pictureSize(title) {
+  var text = String(title || '').trim().toLowerCase();
+  if (!text) return null;
+  if (text === 'full') return { full: true, width: null, height: null };
+  if (Object.prototype.hasOwnProperty.call(PICTURE_WIDTHS, text)) {
+    return { full: false, width: PICTURE_WIDTHS[text], height: null };
+  }
+  var match = PICTURE_SIZE.exec(text);
+  if (!match || (!match[1] && !match[2])) return null;
+  var width = match[1] ? Number(match[1]) : null;
+  var height = match[2] ? Number(match[2]) : null;
+  var bad = function (n) { return n !== null && (n < 16 || n > 2000); };
+  if (bad(width) || bad(height)) return null;
+  return { full: false, width: width, height: height };
+}
+
+// Sizes a picture from its title, with numbers only (never the researcher's
+// text). A width sets the width; a height is a box it fits inside, so it never
+// stretches. The page's CSS keeps it within the column (max-width: 100%).
+function sizePicture(img) {
+  var size = pictureSize(img.getAttribute('title'));
+  if (!size) return;
+  img.removeAttribute('title');
+  if (size.full) {
+    img.style.width = '100%';
+  } else if (size.height === null) {
+    img.style.width = size.width + 'px';
+  } else {
+    img.style.maxHeight = size.height + 'px';
+    if (size.width !== null) img.style.maxWidth = 'min(' + size.width + 'px, 100%)';
+  }
+}
+
 // The guide's Markdown, sanitized, as a DocumentFragment; null without
 // marked and DOMPurify, or if rendering fails.
 function guideMarkdownFragment(text) {
@@ -66,6 +106,7 @@ function guideMarkdownFragment(text) {
       if (!GUIDE_IMAGE_SRC.test(img.getAttribute('src') || '')) { img.remove(); return; }
       img.setAttribute('loading', 'lazy');
       if (!img.hasAttribute('alt')) img.setAttribute('alt', '');
+      sizePicture(img);
     });
     fragment.querySelectorAll('a[href]').forEach(function (a) {
       a.setAttribute('target', '_blank');

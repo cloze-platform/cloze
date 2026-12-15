@@ -6,6 +6,11 @@ library, written inline (![alt](src)) or as <img src>, since references and
 srcset aren't checked. One already in the text may stay after it has left the
 library (places already using an image keep it).
 
+Picture sizes: the quoted part after a picture's link (its title) can be a
+size: small, medium, large, full, or a width and height in pixels
+(picture_size). One that looks like a size but isn't is refused on save, with
+its line number; anything else stays a tooltip.
+
 Videos (study pages and the Home message): a YouTube link on a line of its
 own becomes a player on the participant's page. Cloze accepts only the forms
 youtube.com/watch?v=, youtu.be/, youtube.com/embed/ and youtube.com/shorts/,
@@ -99,6 +104,51 @@ def _media_id(src):
     return access.canonical_id(match.group(1)) if match else None
 
 
+# ── Picture sizes ──────────────────────────────────────────────────
+# The same rule as pictureSize in static/js/shared.js.
+
+PICTURE_WIDTHS = {'small': 160, 'medium': 320, 'large': 480}
+PICTURE_MIN, PICTURE_MAX = 16, 2000
+_PICTURE_SIZE = re.compile(r'(?:([0-9]+) *(?:px)?)? *(?:[x×] *([0-9]+) *(?:px)?)?')
+# Only digits, x, ×, px and spaces: a size, or a mistyped one.
+_LOOKS_LIKE_SIZE = re.compile(r'[0-9x× p]*[0-9][0-9x× p]*')
+# ![alt](src "title"), with the title in "", '' or ().
+_IMAGE_WITH_TITLE = re.compile(
+    r'!\[(?:[^\]\\]|\\.)*\]\(\s*<?[^\s)>]*>?\s+(?:"([^"]*)"|\'([^\']*)\'|\(([^)]*)\))\s*\)')
+PICTURE_SIZE_ERROR = ("A picture's size is small, medium, large, full, or a width and height in pixels "
+                      f"from {PICTURE_MIN} to {PICTURE_MAX:,}, like 300 or 300x200.")
+
+
+def picture_size(title):
+    """{'full', 'width', 'height'} from a picture's title, or None when it
+    isn't a size (then it stays a tooltip)."""
+    text = (title or '').strip().lower()
+    if not text:
+        return None
+    if text == 'full':
+        return {'full': True, 'width': None, 'height': None}
+    if text in PICTURE_WIDTHS:
+        return {'full': False, 'width': PICTURE_WIDTHS[text], 'height': None}
+    match = _PICTURE_SIZE.fullmatch(text)
+    if not match or not (match.group(1) or match.group(2)):
+        return None
+    width, height = (int(g) if g else None for g in match.groups())
+    if any(n is not None and not PICTURE_MIN <= n <= PICTURE_MAX for n in (width, height)):
+        return None
+    return {'full': False, 'width': width, 'height': height}
+
+
+def _check_picture_sizes(body):
+    """A picture title that looks like a size must be one. Raises ValueError
+    with the line number."""
+    for number, line in enumerate(body.splitlines(), start=1):
+        for match in _IMAGE_WITH_TITLE.finditer(line):
+            title = next((g for g in match.groups() if g is not None), '')
+            text = title.strip().lower()
+            if _LOOKS_LIKE_SIZE.fullmatch(text) and picture_size(text) is None:
+                raise ValueError(f'Line {number}: {PICTURE_SIZE_ERROR}')
+
+
 def checked_body(body, previous, researcher, name, limit):
     """body, checked: text of at most limit characters, whose images all come
     from the researcher's library, apart from ones already in previous (the
@@ -110,6 +160,7 @@ def checked_body(body, previous, researcher, name, limit):
     if len(body) > limit:
         raise ValueError(f'A {name} can be at most {limit:,} characters.')
     _check_image_forms(body, name)
+    _check_picture_sizes(body)
     already = {_media_id(s) for s in image_sources(previous)} - {None}
     for src in image_sources(body):
         public_id = _media_id(src)
