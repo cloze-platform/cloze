@@ -12,7 +12,7 @@ import { Draft, PICTURE_HELP, livePreview, pictureTools } from './form.js';
 export function markdownHelp(app) {
   return (app.flags.videos_allowed === false
     ? 'Headings, lists, bold and pictures work. Videos are turned off on this Cloze. '
-    : 'Headings, lists, bold and pictures work. For a video, put its YouTube link on a line of its own: '
+    : 'Headings, lists, bold and pictures work. For a video, put its YouTube link on a line of its own, with an empty line above and below: '
       + '[Title](https://youtu.be/…). Unlisted videos play; private ones don’t. ') + PICTURE_HELP;
 }
 
