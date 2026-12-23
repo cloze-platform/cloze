@@ -122,6 +122,9 @@ class FlowChat(db.Model):
     # Need help?: NULL (the researcher's default), 'custom' (need_help, JSON) or 'off'.
     need_help_mode = db.Column(db.String(10), nullable=True)
     need_help = db.Column(db.Text, nullable=True)
+    # Words from the AI's final message: a reply with them ends the
+    # conversation as completed (services/final_message.py). Read live.
+    final_phrase = db.Column(db.Text, nullable=True)
     # Hidden from participants by the research team, like FlowPhase.hidden.
     # A hidden group hides its exercises whatever this says.
     hidden = db.Column(db.Boolean, nullable=True, default=False)
@@ -152,6 +155,7 @@ class FlowChat(db.Model):
             'guide_to_model': bool(self.guide_to_model),
             'need_help_mode': self.need_help_mode or 'default',
             'need_help': self._need_help_content(),
+            'final_phrase': self.final_phrase,
             'hidden': bool(self.hidden),
         }
 

@@ -125,6 +125,8 @@ COLUMN_ADDITIONS = [
     ('provider_feature_flags', 'safety_alert_level', 'VARCHAR(32)'),
     # Each study turns its Notebook on or off, within the admin's switch.
     ('provider_feature_flags', 'notebook_enabled', 'BOOLEAN'),
+    # Words from an exercise's final message, which end its conversations.
+    ('flow_chats', 'final_phrase', 'TEXT'),
 ]
 
 # ── Column types changed in place ────────────────────────────────

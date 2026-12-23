@@ -642,7 +642,9 @@ enrollments.csv      Each enrollment in each of the study's flows: when, active 
                      withdrawn.
 conversations.csv    Each exported conversation: its group and exercise, when it started, whether the
                      safety information was agreed to, when and why it ended, turns, and the exercise
-                     version it started with.
+                     version it started with. end_reason is completed (the AI sent the exercise's
+                     final message), turn_limit (the turns ran out) or window_closed (its group
+                     closed). It's empty while the conversation can go on.
 messages.csv         Every message, in order (turn_index from 0), with its text. A participant message
                      has the exercise version its page showed (version_shown); a reply has the model
                      call it came from (generation).
@@ -666,9 +668,9 @@ requests.jsonl       Requests as sent, for the few calls whose request was store
                      (surface_meta.cloze.history), any turn-limit notice, and the settings.
 exercise_versions.csv / .json
                      Each exercise version referred to: everything the exercise showed and set (title,
-                     purpose, model, length, greeting, characters, guide, Need help?, safety
-                     information, writing animation) and the fingerprint of its instructions without
-                     the participant's own sections. The .json has each in full.
+                     purpose, model, length, final message, greeting, characters, guide, Need help?,
+                     safety information, writing animation) and the fingerprint of its instructions
+                     without the participant's own sections. The .json has each in full.
 safety_checks.csv    Safety checks (from Cloze 0.10.0, in studies that turn them on): a classifier
                      read each participant message (kind "message": is the participant at risk?) and
                      each model-written reply (kind "reply": is it harmful?), with up to 19 earlier

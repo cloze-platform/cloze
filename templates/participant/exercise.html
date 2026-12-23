@@ -152,14 +152,19 @@
 
     {% elif state != "agree" %}
       <section aria-labelledby="dock-heading" class="flex flex-wrap items-start gap-4 rounded-[20px] border border-p-line bg-p-quiet px-5 py-5">
+        {% if state == "finished" and exercise.end_reason == "completed" %}{{ status_icon("finished", 40, "shrink-0") }}{% else %}
         <span aria-hidden="true" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-p-raised text-p-ink-3">
           {%- if state == "finished" and exercise.end_reason == "turn_limit" %}{{ icon("chat", 20) }}
           {%- elif state in ("finished", "closed") %}{{ icon("calendar", 20) }}
           {%- elif state == "upcoming" %}{{ icon("clock", 20) }}
           {%- else %}{{ icon("lock", 20) }}{% endif -%}
         </span>
+        {% endif %}
         <div class="flex min-w-0 flex-[1_1_240px] flex-col gap-1">
-          {% if state == "finished" and exercise.end_reason == "turn_limit" %}
+          {% if state == "finished" and exercise.end_reason == "completed" %}
+            <h2 id="dock-heading" class="text-lg font-semibold">You've finished this exercise</h2>
+            <p class="text-[15px] leading-relaxed text-p-ink-3">You can come back and read this chat any time.</p>
+          {% elif state == "finished" and exercise.end_reason == "turn_limit" %}
             {% set n = exercise.max_turns or exercise.turns_used %}
             <h2 id="dock-heading" class="text-lg font-semibold">That's all {{ n }} turn{{ "s" if n != 1 }} for this exercise</h2>
             <p class="text-[15px] leading-relaxed text-p-ink-3">This exercise has a set number of turns, and you've used them all. Everything you wrote is still here to read.</p>
@@ -188,7 +193,7 @@
       </section>
     {% endif %}
 
-    {% if state in ("open", "agree") %}
+    {% if state in ("open", "agree") or (state == "finished" and exercise.end_reason == "completed") %}
       <p class="mt-2.5 text-center text-xs leading-normal text-p-hint">This AI tool does not provide therapy or medical treatment. If you are in crisis and need help right away, use <a href="{{ url_for('participant.help_page') }}" data-help-open class="font-semibold text-p-help">Get help now</a>, or call or text 988.</p>
     {% endif %}
   </div>

@@ -9,7 +9,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behavior, settin
 The admin decides what a server allows, and each study decides what it uses.
 
 ### Upgrade
-1. **Run `python migrate_schema.py --apply` before starting this version.** It adds one column, `provider_feature_flags.notebook_enabled`, and changes no existing data.
+1. **Run `python migrate_schema.py --apply` before starting this version.** It adds two columns, `provider_feature_flags.notebook_enabled` and `flow_chats.final_phrase`, and changes no existing data.
 2. **The safety plan rule changes.** The admin's "Require a safety plan in every study" switch (setting `require_safety_plan`) is now a floor:
    - **On** (the default): every study requires a safety plan, whatever the study's own setting.
    - **Off:** each study chooses, and a study that hasn't chosen requires one.
@@ -31,10 +31,12 @@ The admin decides what a server allows, and each study decides what it uses.
 - **An admin switch for YouTube videos on study pages.** Off: researchers can't add videos to study pages or the Home message, and videos already there say "This video isn't available", with nothing loaded from YouTube.
 
 ### Changed
+- In an exercise with a final message, the notice the AI gets in its last few turns tells it to end the way its instructions say. Other exercises keep the notice they had.
 - The admin's Notebook and Things to avoid switches now apply to every study: off turns the feature off everywhere, and on lets each study choose.
 
 ### Fixed
 - A test participant can start over an exercise that has ended. The new conversation opened as "not found" before.
+- When a reply ends an exercise, the page goes to the end of the chat, so the panel that replaces the reply box no longer covers the reply's last lines.
 - Turning off an admin switch on the Settings page now takes effect. Switches are stored as `true` or `false`, and the older `True` and `False` text is read as a switch.
 
 ## [0.10.0] - Unreleased

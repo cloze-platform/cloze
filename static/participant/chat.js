@@ -261,8 +261,16 @@
       var shownIn = addReply(data);
       updateTurns(data.turns_remaining);
       scrollDown();
-      // The last turn ended the exercise: show it as finished, once the reply is all shown.
-      if (data.ended) setTimeout(function () { window.location.reload(); }, 1200 + shownIn);
+      // The reply ended the exercise (its final message, or the last turn):
+      // show it as finished, once the reply is all shown. The page then goes
+      // to the end of the chat, not back to where it was scrolled: the
+      // finished panel is taller than the reply box and would cover the reply.
+      if (data.ended) {
+        setTimeout(function () {
+          if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+          window.location.reload();
+        }, 1200 + shownIn);
+      }
       return;
     }
     if (failed.status === 0) {

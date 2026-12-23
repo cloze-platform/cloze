@@ -5,6 +5,8 @@ to it is refused with its reason, even if the setting behind the reason
 changes later (a raised turn limit doesn't reopen a chat).
 
 How each reason is recorded:
+  completed      by the send whose reply is the exercise's final message
+                 (services/final_message.py)
   turn_limit     by the send that uses the last turn (routes/conversations.py)
   window_closed  the first time anyone reads the conversation after its chat
                  window ends (stamp_window_closed), and by migrate_schema.py

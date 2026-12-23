@@ -18,7 +18,7 @@ from ..services.greeting import apply_greeting_fields
 from ..services.study_pages import apply_study_message
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
-from ..services import exercise_copies, need_help, reach, study_features, test_participants
+from ..services import exercise_copies, final_message, need_help, reach, study_features, test_participants
 from ..services.safety import levels as safety_levels, settings as safety_settings
 from ..utils.prompt_access import checked_prompt_id
 
@@ -1159,7 +1159,8 @@ NO_MODEL = 'Choose a model for this chat.'
 # An exercise's settings the audit log records before and after a change.
 CHAT_AUDIT_FIELDS = ('title', 'purpose', 'model_id', 'system_prompt_id', 'custom_system_prompt', 'max_messages',
                      'order_index', 'greeting_text', 'greeting_asset_id', 'speaker_ids', 'main_speaker_id',
-                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help', 'hidden')
+                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help',
+                     'final_phrase', 'hidden')
 
 
 def _existing_model_id(value):
@@ -1212,6 +1213,7 @@ def create_flow_chat(phase_id):
         apply_cast_fields(chat, data, current_user)
         apply_chat_guide_fields(chat, data, current_user)
         need_help.apply_chat_fields(chat, data)
+        final_message.apply_chat_fields(chat, data)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     db.session.add(chat)
@@ -1270,6 +1272,7 @@ def update_flow_chat(chat_id):
         apply_cast_fields(chat, data, current_user)
         apply_chat_guide_fields(chat, data, current_user)
         need_help.apply_chat_fields(chat, data)
+        final_message.apply_chat_fields(chat, data)
     except ValueError as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
