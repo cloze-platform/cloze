@@ -10,6 +10,7 @@ from llm_chat.models import (ChatTemplate, ChatWindow, Conversation, FlowChat, F
                              ProviderFeatureFlags, StudyFlow, User)
 from llm_chat.models.study_flow import FlowEnrollment
 from llm_chat.services import test_participants
+from llm_chat.services.conversation_end import end
 from conftest import safety_plan_off
 
 PASSWORD = "Testing-Pass1"
@@ -173,6 +174,22 @@ def test_start_over_ends_the_conversation_and_starts_one_with_the_exercise_as_sa
     # Starting the exercise again finds the new conversation, not a third one.
     resp = login_as(test).post("/api/windows/start_conversation", json={"template_id": fresh.template_id})
     assert resp.get_json()["conversation_id"] == fresh.id
+
+
+def test_start_over_works_on_an_exercise_that_has_ended(db, design, login_as):
+    test = db.session.get(User, add_test(design, login_as)["id"])
+    first = start(login_as, test, exercises_of(test.id)[design.chat.id].id)
+    old = db.session.get(Conversation, first)
+    end(old, Conversation.TURN_LIMIT, at=1000.0)
+    db.session.commit()
+
+    resp = login_as(test).post(f"/api/conversations/{first}/start-over", json={})
+    assert resp.status_code == 201, resp.get_json()
+    fresh = resp.get_json()["conversation_id"]
+    db.session.expire_all()
+    old = db.session.get(Conversation, first)
+    assert (old.end_reason, old.ended_at) == (Conversation.RESTARTED, 1000.0)
+    assert open_page(login_as, test)[0]["templates"][0]["conversation_id"] == fresh
 
 
 def test_only_a_test_participant_starts_over_and_only_its_own_conversation(db, design, login_as):

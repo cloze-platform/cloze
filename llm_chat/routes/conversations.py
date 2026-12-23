@@ -18,7 +18,7 @@ from ..services.speakers import cast_for_template, reply_parts
 from ..services.guides import note_stored_from, with_guide
 from ..services import participant_nav, readiness, study_features, test_participants
 from ..services.safety import checks as safety_checks, settings as safety_settings, view as safety_view
-from ..services.conversation_end import end as end_conversation, stamp_window_closed, turn_limit
+from ..services.conversation_end import end as end_conversation, restart, stamp_window_closed, turn_limit
 from ..utils.participant_ui import uses_v2
 from ..utils.decorators import role_required
 from ..utils.prompt_access import prompts_for_provider
@@ -637,7 +637,7 @@ def start_over(conversation_id):
     if readiness.hidden_from_participants(template, window.provider_id):
         db.session.commit()
         return jsonify({'error': "This exercise isn't ready to start. Study Design says why."}), 409
-    end_conversation(conversation, Conversation.RESTARTED)
+    restart(conversation)
     instructions, version = exercise_versions.opening(template, current_user)
     fresh = Conversation(
         user_id=current_user.id,

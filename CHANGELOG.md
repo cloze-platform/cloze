@@ -34,6 +34,7 @@ The admin decides what a server allows, and each study decides what it uses.
 - The admin's Notebook and Things to avoid switches now apply to every study: off turns the feature off everywhere, and on lets each study choose.
 
 ### Fixed
+- A test participant can start over an exercise that has ended. The new conversation opened as "not found" before.
 - Turning off an admin switch on the Settings page now takes effect. Switches are stored as `true` or `false`, and the older `True` and `False` text is read as a switch.
 
 ## [0.10.0] - Unreleased

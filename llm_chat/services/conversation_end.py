@@ -9,6 +9,7 @@ How each reason is recorded:
   window_closed  the first time anyone reads the conversation after its chat
                  window ends (stamp_window_closed), and by migrate_schema.py
                  for windows that ended before the columns existed
+  restarted      by Start over (test participants), even if it had ended
 
 Recording an end never touches updated_at, which orders the participant's
 chats by their last activity.
@@ -45,6 +46,19 @@ def end(conversation, reason, at=None):
     set_committed_value(conversation, "ended_at", at)
     set_committed_value(conversation, "end_reason", reason)
     return True
+
+
+def restart(conversation):
+    """End the conversation as restarted, even if it already ended: a new one
+    takes its place (services/participant_nav.py). One that had ended keeps
+    its time. Doesn't commit."""
+    if end(conversation, Conversation.RESTARTED):
+        return
+    db.session.execute(
+        update(Conversation).where(Conversation.id == conversation.id)
+        .values(end_reason=Conversation.RESTARTED, updated_at=Conversation.updated_at)
+        .execution_options(synchronize_session=False))
+    set_committed_value(conversation, "end_reason", Conversation.RESTARTED)
 
 
 def window_has_ended(window, now=None):
