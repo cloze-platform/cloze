@@ -15,7 +15,7 @@ export const FIELD_NAMES = {
   speaker_ids: 'Characters', main_speaker_id: 'Unnamed lines', guide_id: 'Guide', guide_opens_on_start: 'Open the guide when the chat starts',
   guide_to_model: 'Let the AI read the guide', guide_text: 'The guide’s text', need_help_mode: 'Need help?', need_help: 'Need help?',
   model_id: 'Model', system_prompt_id: 'Exercise instructions', custom_system_prompt: 'Exercise instructions',
-  max_messages: 'Length', order_index: 'Order', delete: 'Delete this exercise',
+  max_messages: 'Length', final_phrase: 'Final message', order_index: 'Order', delete: 'Delete this exercise',
 };
 
 // What a tab's draft starts from: the exercise's saved values, as the API takes them.
@@ -28,6 +28,7 @@ function original(exercise) {
     need_help_mode: exercise.need_help_mode, need_help: exercise.need_help,
     model_id: exercise.model_id, system_prompt_id: exercise.system_prompt_id,
     custom_system_prompt: exercise.custom_system_prompt || '', max_messages: exercise.max_messages,
+    final_phrase: exercise.final_phrase || '',
   };
 }
 
@@ -42,8 +43,16 @@ export function renderExercise(app, found, tab) {
     const fields = draft.fields.filter((f) => !f.startsWith('_'));
     const items = [];
     if (fields.length) {
-      const report = await get(`/api/provider/chats/${exercise.id}/reach?fields=${fields.join(',')}`);
-      items.push(...reachItems(report, FIELD_NAMES));
+      const path = `/api/provider/chats/${exercise.id}/reach?fields=${fields.join(',')}`;
+      // A new final message is sent too: the report counts the conversations that already have it.
+      try {
+        const report = fields.includes('final_phrase')
+          ? await api('POST', path, { final_phrase: draft.value('final_phrase') }) : await get(path);
+        items.push(...reachItems(report, FIELD_NAMES));
+      } catch (e) {
+        toast(e.message);
+        return false;
+      }
     }
     items.push(...(extraItems || []));
     const intro = `${count(exercise.participants, 'participant')} ${exercise.participants === 1 ? 'has' : 'have'} this exercise · ${count(exercise.under_way, 'conversation')} under way.`;
@@ -156,32 +165,40 @@ function aiTab(ctx) {
       value: draft.value('max_messages') ?? '', oninput: (e) => draft.set('max_messages', e.target.value === '' ? null : Number(e.target.value)) }),
     'turns');
 
+  const missing = note('These words aren’t in the exercise’s instructions, so the AI may never send them and chats may not finish.', true);
+  missing.classList.add('sd-hidden');
+  missing.setAttribute('role', 'status');
   const layers = h('div', {}, h('p', { class: 'sd-help' }, 'Working out what the AI is told…'));
   let timer = null;
-  const refresh = () => { clearTimeout(timer); timer = setTimeout(() => drawLayers(app, exercise, draft, layers), 400); };
+  const refresh = () => { clearTimeout(timer); timer = setTimeout(() => drawLayers(app, exercise, draft, layers, missing), 400); };
   draft.onChange(refresh);
-  drawLayers(app, exercise, draft, layers);
+  drawLayers(app, exercise, draft, layers, missing);
 
   return h('div', {},
     h('div', { class: 'sd-form' },
       row('Model', modelSelect),
       row('Exercise instructions', instructions),
       row('Length', length, help(turns ? `Leave empty to use your account’s limit: ${count(turns, 'turn')}.` : 'Leave empty for no limit.')),
+      row('Final message', draft.input('final_phrase', { maxlength: 200, 'aria-label': 'Final message' }), missing,
+      help('Words from the message the AI ends this exercise with, like “you’re done with the chat exercise”. When a reply has them, the exercise shows as finished and the participant can’t send more messages.'),
+      help('Use words the AI says only at the end. The wording has to match; capitals, bold and punctuation around it don’t. Leave empty if chats don’t end this way.')),
       row('What the AI is told', layers)),
-    help('Fixed when a conversation starts. Edits on this tab reach participants who join after you save.'),
+    help('The model, instructions and length are fixed once a participant starts. The final message also works in conversations under way.'),
     draft.saveBar(() => saveChat()));
 }
 
 const SOURCE_NAMES = { cloze: 'Cloze', settings: 'Settings', study: 'This study', exercise: 'This exercise', participant: 'Participant' };
 
-async function drawLayers(app, exercise, draft, box) {
+// missing: the note shown when the final message isn't in the instructions.
+async function drawLayers(app, exercise, draft, box, missing) {
   const unsaved = {};
-  for (const f of ['system_prompt_id', 'custom_system_prompt']) if (f in draft.edits) unsaved[f] = draft.value(f);
+  for (const f of ['system_prompt_id', 'custom_system_prompt', 'final_phrase']) if (f in draft.edits) unsaved[f] = draft.value(f);
   // Unsaved guide choices from the Guide and help tab count too.
   const guideEdits = app.drafts[`${exercise.id}:guide`] || {};
   for (const f of ['guide_id', 'guide_to_model']) if (f in guideEdits) unsaved[f] = guideEdits[f];
   try {
     const result = await api('POST', `/api/provider/chats/${exercise.id}/prompt-preview`, unsaved);
+    missing.classList.toggle('sd-hidden', result.final_message_found !== false);
     const items = result.sections.map((s, i) => h('li', {},
       h('details', {}, h('summary', {}, h('span', {}, `${i + 1}. ${s.label}`), h('span', { class: 'sd-tag', 'data-source': s.source }, SOURCE_NAMES[s.source] || s.source)),
         h('pre', {}, s.text))));

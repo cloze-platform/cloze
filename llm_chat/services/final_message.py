@@ -13,8 +13,12 @@ dashes, spacing, and punctuation around the phrase don't matter.
 import re
 import unicodedata
 
+from prompts.composer import compose_sections
+
 from ..extensions import db
-from ..models import ExerciseVersion
+from ..models import ChatTemplate, ChatWindow, Conversation, ExerciseVersion, Message
+from . import conversation_end
+from .prompt_layers import layers_for
 
 # Long enough that an ordinary reply doesn't have it by chance.
 MIN_LENGTH, MAX_LENGTH = 12, 200
@@ -82,3 +86,44 @@ def phrases_for(conversation, template):
 def finishes(reply, phrases):
     """Whether this reply is the exercise's final message."""
     return any(contains(reply, phrase) for phrase in phrases)
+
+
+def already_sent(flow_chat, phrase):
+    """[(conversation, when)] for the exercise's open conversations in which
+    the AI has already sent this message."""
+    found = {}
+    rows = (db.session.query(Conversation, Message.content, Message.timestamp)
+            .join(ChatTemplate, Conversation.template_id == ChatTemplate.id)
+            .join(ChatWindow, Conversation.window_id == ChatWindow.id)
+            .join(Message, Message.conversation_id == Conversation.id)
+            .filter(ChatTemplate.flow_chat_id == flow_chat.id, ChatTemplate.visible.is_(True),
+                    ChatWindow.visible.is_(True), Conversation.ended_at.is_(None), Message.role == "assistant")
+            .order_by(Message.id))
+    for conversation, content, sent_at in rows:
+        if conversation.id not in found and contains(content, phrase):
+            found[conversation.id] = (conversation, sent_at)
+    return list(found.values())
+
+
+def finish_past(flow_chat):
+    """End the conversations that already have the exercise's final message,
+    at the time it was sent. Returns how many. Not committed."""
+    if not flow_chat.final_phrase:
+        return 0
+    return sum(conversation_end.end(conversation, Conversation.COMPLETED, at=sent_at)
+               for conversation, sent_at in already_sent(flow_chat, flow_chat.final_phrase))
+
+
+def in_instructions(phrase, sections):
+    """Whether the instructions (compose_sections) have the phrase. If they
+    don't, the AI may never say it."""
+    return any(contains(section.text, phrase) for section in sections)
+
+
+def missing_from_instructions(flow_chat, provider_id):
+    """Whether the exercise has a phrase that its saved instructions don't."""
+    if not flow_chat.final_phrase:
+        return False
+    sections = compose_sections(**layers_for(provider_id, system_prompt=flow_chat.system_prompt,
+                                             custom_text=flow_chat.custom_system_prompt))
+    return not in_instructions(flow_chat.final_phrase, sections)

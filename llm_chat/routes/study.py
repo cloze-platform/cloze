@@ -60,7 +60,7 @@ def when(t):
 
 
 def _problems(chat, allowed):
-    codes = readiness.problems(current_user.id, chat.model, chat, allowed)
+    codes = readiness.chat_problems(chat, allowed)
     return [{"code": c, "message": readiness.MESSAGES[c], "blocking": c in readiness.BLOCKING} for c in codes]
 
 

@@ -11,8 +11,11 @@ What makes an exercise not ready:
   models the admin allows this researcher;
 - its guide is set to open when the chat starts, or for the AI to read, but
   the guide is gone.
-A cast whose characters have all been deleted is a warning only: the chat
-still works, its replies just show without characters.
+These are warnings only:
+- a cast whose characters have all been deleted: the chat still works, its
+  replies just show without characters;
+- a final message that isn't in the exercise's instructions
+  (services/final_message.py): the chat works, but may never finish.
 
 A model's reachability (Model.is_available) isn't used: it changes with
 every outage.
@@ -26,11 +29,13 @@ import json
 
 from ..extensions import db
 from ..models import FlowPhase, Guide, ProviderFeatureFlags, Speaker
+from . import final_message
 
 MODEL_HIDDEN = "model_hidden"
 MODEL_NOT_ALLOWED = "model_not_allowed"
 GUIDE_MISSING = "guide_missing"
 CAST_MISSING = "cast_missing"
+FINAL_MESSAGE_MISSING = "final_message_missing"
 
 BLOCKING = {MODEL_HIDDEN, MODEL_NOT_ALLOWED, GUIDE_MISSING}
 
@@ -39,6 +44,8 @@ MESSAGES = {
     MODEL_NOT_ALLOWED: "Its model isn't one your account can use. Choose another model.",
     GUIDE_MISSING: "Its guide has been deleted. Choose another guide, or turn off the guide settings.",
     CAST_MISSING: "All of its characters have been deleted, so replies show without characters.",
+    FINAL_MESSAGE_MISSING: "Its final message isn't in its instructions, so the AI may never send it and chats may "
+                           "not finish. Check it on the AI tab.",
 }
 
 
@@ -77,9 +84,14 @@ def problems(provider_id, model, flow_chat=None, allowed=False):
     return found
 
 
-def chat_problems(flow_chat):
-    """problems() for a study-design exercise, as the researcher's outline shows it."""
-    return problems(flow_chat.phase.flow.provider_id, flow_chat.model, flow_chat)
+def chat_problems(flow_chat, allowed=False):
+    """problems() for a study-design exercise, as the researcher's outline
+    shows it: with its final message checked too."""
+    provider_id = flow_chat.phase.flow.provider_id
+    found = problems(provider_id, flow_chat.model, flow_chat, allowed)
+    if final_message.missing_from_instructions(flow_chat, provider_id):
+        found.append(FINAL_MESSAGE_MISSING)
+    return found
 
 
 def hidden_from_participants(template, provider_id, allowed=False):

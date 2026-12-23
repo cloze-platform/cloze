@@ -1277,13 +1277,16 @@ def update_flow_chat(chat_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
+    # A new final message finishes the conversations that already have it.
+    finished = final_message.finish_past(chat) if chat.final_phrase != before['final_phrase'] else 0
     # Copies nobody has started follow the exercise (services/exercise_copies.py),
     # including copies made before 0.9.0 that were left behind.
     followed = exercise_copies.follow(chat) if set(data) & set(exercise_copies.COPIED) else 0
     changes = audit_changes(before, chat)
     if changes or followed:
         _log_provider_action('flow_chat_updated', 'flow_chat', chat.id,
-                             {'changes': changes, **({'copies_updated': followed} if followed else {})})
+                             {'changes': changes, **({'copies_updated': followed} if followed else {}),
+                              **({'conversations_finished': finished} if finished else {})})
     db.session.commit()
     return jsonify(chat.to_dict())
 
@@ -1306,8 +1309,10 @@ def preview_chat_prompt(chat_id):
     the saved settings, with any unsaved values from the request laid over
     them. Nothing is saved. Optional keys: system_prompt_id,
     custom_system_prompt, study_instructions, persona, guide_id,
-    guide_to_model. The participant's safety plan isn't included; "clinical"
-    says whether one would be."""
+    guide_to_model, final_phrase. The participant's safety plan isn't
+    included; "clinical" says whether one would be. "final_message_found" says
+    whether the instructions have the exercise's final message (null: it has
+    none)."""
     from types import SimpleNamespace
 
     from prompts.composer import compose_sections
@@ -1345,8 +1350,12 @@ def preview_chat_prompt(chat_id):
     if guide is not None and guide.deleted_at is None and guide_choice.guide_to_model and uses_v2():
         layers['guide'] = (guide.title, guide.body_md)
 
-    return jsonify({'sections': [section.to_dict() for section in compose_sections(**layers)],
-                    'clinical': layers['is_clinical_use']})
+    sections = compose_sections(**layers)
+    phrase = data.get('final_phrase', chat.final_phrase)
+    found = (final_message.in_instructions(phrase, sections)
+             if isinstance(phrase, str) and phrase.strip() else None)
+    return jsonify({'sections': [section.to_dict() for section in sections],
+                    'clinical': layers['is_clinical_use'], 'final_message_found': found})
 
 
 @provider_bp.route("/api/provider/chats/<int:chat_id>", methods=['DELETE'])
@@ -1384,15 +1393,18 @@ def _reach_response(report):
         return jsonify({'error': str(e)}), 400
 
 
-@provider_bp.route("/api/provider/chats/<int:chat_id>/reach", methods=['GET'])
+@provider_bp.route("/api/provider/chats/<int:chat_id>/reach", methods=['GET', 'POST'])
 @role_required('provider')
 def chat_reach(chat_id):
     """Who saving changes to these fields of an exercise reaches, in words
-    the save dialog shows (services/reach.py)."""
+    the save dialog shows (services/reach.py). POST {"final_phrase": ...} to
+    count the conversations that already have a new final message."""
     chat = db.get_or_404(FlowChat, chat_id)
     if chat.phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
-    return _reach_response(lambda: reach.for_chat(chat, _reach_fields()))
+    data = (request.get_json(silent=True) or {}) if request.method == 'POST' else {}
+    return _reach_response(lambda: reach.for_chat(chat, _reach_fields(),
+                                                  final_message.checked(data.get('final_phrase'))))
 
 
 @provider_bp.route("/api/provider/phases/<int:phase_id>/reach", methods=['GET'])
