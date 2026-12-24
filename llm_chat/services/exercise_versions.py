@@ -81,6 +81,8 @@ def snapshot(template, participant, provider_id=None, instructions=None, writing
         "agreement": DEFAULT_AGREEMENT,
         "writing_indicator": writing,
         "instructions": instructions,
+        # Only when set, so exercises without one keep the versions they have.
+        **({"final_phrase": chat.final_phrase} if chat is not None and chat.final_phrase else {}),
     }
 
 

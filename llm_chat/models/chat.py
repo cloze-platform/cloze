@@ -65,6 +65,7 @@ class Conversation(db.Model):
     ended_at = db.Column(db.Float, nullable=True)
     end_reason = db.Column(db.String(32), nullable=True)
 
+    COMPLETED = 'completed'            # the AI sent the exercise's final message
     TURN_LIMIT = 'turn_limit'          # the participant used the last turn
     WINDOW_CLOSED = 'window_closed'    # its chat window ended
     RESTARTED = 'restarted'            # started over (test participants, for now); a new one follows

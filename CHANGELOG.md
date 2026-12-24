@@ -9,7 +9,7 @@ Cloze is still in 0.x: a minor release (0.6 → 0.7) can change behavior, settin
 The admin decides what a server allows, and each study decides what it uses.
 
 ### Upgrade
-1. **Run `python migrate_schema.py --apply` before starting this version.** It adds one column, `provider_feature_flags.notebook_enabled`, and changes no existing data.
+1. **Run `python migrate_schema.py --apply` before starting this version.** It adds two columns, `provider_feature_flags.notebook_enabled` and `flow_chats.final_phrase`, and changes no existing data.
 2. **The safety plan rule changes.** The admin's "Require a safety plan in every study" switch (setting `require_safety_plan`) is now a floor:
    - **On** (the default): every study requires a safety plan, whatever the study's own setting.
    - **Off:** each study chooses, and a study that hasn't chosen requires one.
@@ -19,6 +19,13 @@ The admin decides what a server allows, and each study decides what it uses.
 4. **Admin switches turned off on the Settings page now take effect.** The page stored a switch as the text `True` or `False`, and Cloze read `False` as on, so turning a switch off did nothing. Before upgrading, look in `admin_settings` for the value `False`: those switches will be off after the upgrade.
 
 ### Added
+- **An exercise can finish when its AI sends its final message.** In Study Design, on an exercise's AI tab, set **Final message**: words from the message the AI ends with, such as "you're done with the chat exercise".
+  - When a reply has those words, the participant sees the reply, can't send more messages, and the exercise shows as finished with its check mark.
+  - The wording has to match. Capitals, bold, the style of quotes, and punctuation around it don't matter.
+  - It works in conversations already under way. If the ending is rewritten during a study, conversations that started with the old instructions still end the old way.
+  - Messages sent before the words were set don't count. A conversation that already has the final message finishes the next time the AI sends it.
+  - Study Design warns when the words aren't in the exercise's instructions.
+  - The export's `end_reason` is `completed` for these conversations, and the exercise version records the words.
 - **Study settings › Participants:** each study turns on or off its safety plan, participants' own things to avoid, and the Notebook.
   - A switch the admin decides is shown as the admin set it, with a note, and can't be changed.
   - Changes reach participants the next time a page loads, and the audit log keeps the before and after values.
@@ -31,9 +38,12 @@ The admin decides what a server allows, and each study decides what it uses.
 - **An admin switch for YouTube videos on study pages.** Off: researchers can't add videos to study pages or the Home message, and videos already there say "This video isn't available", with nothing loaded from YouTube.
 
 ### Changed
+- In an exercise with a final message, the notice the AI gets in its last few turns tells it to end the way its instructions say. Other exercises keep the notice they had.
 - The admin's Notebook and Things to avoid switches now apply to every study: off turns the feature off everywhere, and on lets each study choose.
 
 ### Fixed
+- A test participant can start over an exercise that has ended. The new conversation opened as "not found" before.
+- When a reply ends an exercise, the page goes to the end of the chat, so the panel that replaces the reply box no longer covers the reply's last lines.
 - Turning off an admin switch on the Settings page now takes effect. Switches are stored as `true` or `false`, and the older `True` and `False` text is read as a switch.
 
 ## [0.10.0] - Unreleased

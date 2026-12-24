@@ -18,7 +18,7 @@ from ..services.greeting import apply_greeting_fields
 from ..services.study_pages import apply_study_message
 from ..services.speakers import apply_cast_fields
 from ..services.guides import apply_chat_guide_fields
-from ..services import exercise_copies, need_help, reach, study_features, test_participants
+from ..services import exercise_copies, final_message, need_help, reach, study_features, test_participants
 from ..services.safety import levels as safety_levels, settings as safety_settings
 from ..utils.prompt_access import checked_prompt_id
 
@@ -1159,7 +1159,8 @@ NO_MODEL = 'Choose a model for this chat.'
 # An exercise's settings the audit log records before and after a change.
 CHAT_AUDIT_FIELDS = ('title', 'purpose', 'model_id', 'system_prompt_id', 'custom_system_prompt', 'max_messages',
                      'order_index', 'greeting_text', 'greeting_asset_id', 'speaker_ids', 'main_speaker_id',
-                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help', 'hidden')
+                     'guide_id', 'guide_opens_on_start', 'guide_to_model', 'need_help_mode', 'need_help',
+                     'final_phrase', 'hidden')
 
 
 def _existing_model_id(value):
@@ -1212,6 +1213,7 @@ def create_flow_chat(phase_id):
         apply_cast_fields(chat, data, current_user)
         apply_chat_guide_fields(chat, data, current_user)
         need_help.apply_chat_fields(chat, data)
+        final_message.apply_chat_fields(chat, data)
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
     db.session.add(chat)
@@ -1270,12 +1272,12 @@ def update_flow_chat(chat_id):
         apply_cast_fields(chat, data, current_user)
         apply_chat_guide_fields(chat, data, current_user)
         need_help.apply_chat_fields(chat, data)
+        final_message.apply_chat_fields(chat, data)
     except ValueError as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
-    # Copies nobody has started follow the exercise (services/exercise_copies.py),
-    # including copies made before 0.9.0 that were left behind.
+    # Copies nobody has started follow the exercise.
     followed = exercise_copies.follow(chat) if set(data) & set(exercise_copies.COPIED) else 0
     changes = audit_changes(before, chat)
     if changes or followed:
@@ -1303,8 +1305,9 @@ def preview_chat_prompt(chat_id):
     the saved settings, with any unsaved values from the request laid over
     them. Nothing is saved. Optional keys: system_prompt_id,
     custom_system_prompt, study_instructions, persona, guide_id,
-    guide_to_model. The participant's safety plan isn't included; "clinical"
-    says whether one would be."""
+    guide_to_model, final_phrase. The participant's safety plan isn't
+    included; "clinical" says whether one would be. "final_message_found" is
+    null when the exercise has no final message."""
     from types import SimpleNamespace
 
     from prompts.composer import compose_sections
@@ -1342,8 +1345,12 @@ def preview_chat_prompt(chat_id):
     if guide is not None and guide.deleted_at is None and guide_choice.guide_to_model and uses_v2():
         layers['guide'] = (guide.title, guide.body_md)
 
-    return jsonify({'sections': [section.to_dict() for section in compose_sections(**layers)],
-                    'clinical': layers['is_clinical_use']})
+    sections = compose_sections(**layers)
+    phrase = data.get('final_phrase', chat.final_phrase)
+    found = (final_message.in_instructions(phrase, sections)
+             if isinstance(phrase, str) and phrase.strip() else None)
+    return jsonify({'sections': [section.to_dict() for section in sections],
+                    'clinical': layers['is_clinical_use'], 'final_message_found': found})
 
 
 @provider_bp.route("/api/provider/chats/<int:chat_id>", methods=['DELETE'])

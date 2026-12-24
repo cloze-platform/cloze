@@ -5,10 +5,13 @@ to it is refused with its reason, even if the setting behind the reason
 changes later (a raised turn limit doesn't reopen a chat).
 
 How each reason is recorded:
+  completed      by the send whose reply is the exercise's final message
+                 (services/final_message.py)
   turn_limit     by the send that uses the last turn (routes/conversations.py)
   window_closed  the first time anyone reads the conversation after its chat
                  window ends (stamp_window_closed), and by migrate_schema.py
                  for windows that ended before the columns existed
+  restarted      by Start over (test participants), even if it had ended
 
 Recording an end never touches updated_at, which orders the participant's
 chats by their last activity.
@@ -45,6 +48,18 @@ def end(conversation, reason, at=None):
     set_committed_value(conversation, "ended_at", at)
     set_committed_value(conversation, "end_reason", reason)
     return True
+
+
+def restart(conversation):
+    """End the conversation as restarted. One that had already ended keeps its
+    time. Doesn't commit."""
+    if end(conversation, Conversation.RESTARTED):
+        return
+    db.session.execute(
+        update(Conversation).where(Conversation.id == conversation.id)
+        .values(end_reason=Conversation.RESTARTED, updated_at=Conversation.updated_at)
+        .execution_options(synchronize_session=False))
+    set_committed_value(conversation, "end_reason", Conversation.RESTARTED)
 
 
 def window_has_ended(window, now=None):

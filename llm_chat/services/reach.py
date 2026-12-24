@@ -12,6 +12,8 @@ reaches"):
 - greeting, characters, Need help?, which guide, the Home message and the
   study pages are read live, at the next page load;
 - a group's name, description and order are read live, at once;
+- an exercise's final message works from the AI's next reply
+  (services/final_message.py);
 - what the AI is told (study instructions, persona, monitoring disclosure,
   the guide for the AI) is fixed when a conversation starts;
 - deleting hides the exercise or group from participants at once;
@@ -27,9 +29,10 @@ from ..extensions import db
 from ..models import ChatTemplate, ChatWindow, Conversation, Message
 from . import exercise_copies, test_participants
 
-ENROLLMENT, UNSTARTED, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE = (
-    "enrollment", "unstarted", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide")
-ORDER = [DELETE, SHOW, HIDE, UNSTARTED, ENROLLMENT, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
+ENROLLMENT, UNSTARTED, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE, FINAL_MESSAGE = (
+    "enrollment", "unstarted", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide",
+    "final_message")
+ORDER = [DELETE, SHOW, HIDE, UNSTARTED, ENROLLMENT, FINAL_MESSAGE, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS]
 
 CHAT_FIELDS = {
     **dict.fromkeys(exercise_copies.COPIED, UNSTARTED),
@@ -37,6 +40,7 @@ CHAT_FIELDS = {
                      "need_help_mode", "need_help", "guide_id", "guide_opens_on_start"), PAGE_LOAD),
     # guide_text: the guide's own text, edited from this exercise.
     **dict.fromkeys(("guide_to_model", "guide_text"), GUIDE_AI),
+    "final_phrase": FINAL_MESSAGE,
     "delete": DELETE, "show": SHOW, "hide": HIDE,
 }
 PHASE_FIELDS = {
@@ -82,6 +86,9 @@ def _wording(rule, people, under_way, copies=(0, 0)):
                 f"The {who} already enrolled {_verb(people, 'keeps', 'keep')} what they were enrolled with." if people else None)
     if rule == PAGE_LOAD:
         return f"Everyone who has it ({who}), the next time a page loads.", None
+    if rule == FINAL_MESSAGE:
+        return f"Everyone who has it ({who}), from the AI's next reply.", (
+            "Messages the AI has already sent don't count." if under_way else None)
     if rule == AT_ONCE:
         return f"Everyone in this group ({who}), at once.", None
     if rule == GUIDE_AI:

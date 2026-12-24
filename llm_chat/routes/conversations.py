@@ -10,7 +10,7 @@ from ..models import (
     User, ProviderPatient, ProviderSettings, SystemPrompt,
     Conversation, Model, Message, SavedSelection, ChatWindow, ChatTemplate
 )
-from ..services import exercise_versions, generation
+from ..services import exercise_versions, final_message, generation
 from ..models import ProviderFeatureFlags
 from ..utils.settings_resolution import Settings, get_effective_setting, get_provider_id_for_patient
 from ..services.greeting import resolve_greeting
@@ -18,7 +18,7 @@ from ..services.speakers import cast_for_template, reply_parts
 from ..services.guides import note_stored_from, with_guide
 from ..services import participant_nav, readiness, study_features, test_participants
 from ..services.safety import checks as safety_checks, settings as safety_settings, view as safety_view
-from ..services.conversation_end import end as end_conversation, stamp_window_closed, turn_limit
+from ..services.conversation_end import end as end_conversation, restart, stamp_window_closed, turn_limit
 from ..utils.participant_ui import uses_v2
 from ..utils.decorators import role_required
 from ..utils.prompt_access import prompts_for_provider
@@ -443,8 +443,10 @@ def send_message(conversation_id):
     # Near the limit, the model is told how many turns are left. The notice
     # is sent after the history, not added to the instructions, so the start
     # of the request stays the same and the provider's cache keeps working.
+    # With a final message, the instructions say how to end, not the notice.
     turns_remaining = None
     turn_notice = None
+    final_phrases = final_message.phrases_for(conversation, template)
     if max_turns:
         turns_remaining = max_turns - (turns_used + 1)  # +1 for the message being sent now
         if turns_remaining <= 5:
@@ -453,7 +455,14 @@ def send_message(conversation_id):
                 f"This conversation has {turns_remaining} exchange{'s' if turns_remaining != 1 else ''} remaining "
                 f"(out of {max_turns} total). "
             )
-            if turns_remaining <= 1:
+            if final_phrases:
+                turn_notice += (
+                    "This is the last reply in this conversation. End it the way your instructions say. "
+                    "If the exercise isn't complete, don't say that it is."
+                    if turns_remaining <= 0 else
+                    "Keep following your instructions, including how they say to end the conversation."
+                )
+            elif turns_remaining <= 1:
                 turn_notice += (
                     "This is the FINAL exchange. Wrap up the conversation naturally. "
                     "Let the person know you've enjoyed the conversation and that this is "
@@ -526,7 +535,9 @@ def send_message(conversation_id):
         safety_checks.enqueue_reply_check(conversation, assistant_message, provider_id, safety_mode,
                                           result.generation)
     conversation.updated_at = time.time()
-    if max_turns and turns_remaining <= 0:
+    if result.ok and final_message.finishes(response_text, final_phrases):
+        end_conversation(conversation, Conversation.COMPLETED, at=assistant_message.timestamp)
+    elif max_turns and turns_remaining <= 0:
         end_conversation(conversation, Conversation.TURN_LIMIT)
     db.session.commit()
     return _send_result(conversation, user_message, assistant_message, max_turns=max_turns)
@@ -610,6 +621,7 @@ def _send_result(conversation, user_message, reply, max_turns=None, repeat=False
 
 
 ENDED_MESSAGES = {
+    Conversation.COMPLETED: "You've finished this exercise.",
     Conversation.TURN_LIMIT: 'This conversation has used all its turns.',
     Conversation.WINDOW_CLOSED: 'This chat window has closed.',
     Conversation.RESTARTED: 'This exercise was started over.',
@@ -637,7 +649,7 @@ def start_over(conversation_id):
     if readiness.hidden_from_participants(template, window.provider_id):
         db.session.commit()
         return jsonify({'error': "This exercise isn't ready to start. Study Design says why."}), 409
-    end_conversation(conversation, Conversation.RESTARTED)
+    restart(conversation)
     instructions, version = exercise_versions.opening(template, current_user)
     fresh = Conversation(
         user_id=current_user.id,
