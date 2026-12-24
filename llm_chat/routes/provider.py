@@ -1277,16 +1277,13 @@ def update_flow_chat(chat_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
-    # A new final message finishes the conversations that already have it.
-    finished = final_message.finish_past(chat) if chat.final_phrase != before['final_phrase'] else 0
     # Copies nobody has started follow the exercise (services/exercise_copies.py),
     # including copies made before 0.9.0 that were left behind.
     followed = exercise_copies.follow(chat) if set(data) & set(exercise_copies.COPIED) else 0
     changes = audit_changes(before, chat)
     if changes or followed:
         _log_provider_action('flow_chat_updated', 'flow_chat', chat.id,
-                             {'changes': changes, **({'copies_updated': followed} if followed else {}),
-                              **({'conversations_finished': finished} if finished else {})})
+                             {'changes': changes, **({'copies_updated': followed} if followed else {})})
     db.session.commit()
     return jsonify(chat.to_dict())
 
@@ -1393,18 +1390,15 @@ def _reach_response(report):
         return jsonify({'error': str(e)}), 400
 
 
-@provider_bp.route("/api/provider/chats/<int:chat_id>/reach", methods=['GET', 'POST'])
+@provider_bp.route("/api/provider/chats/<int:chat_id>/reach", methods=['GET'])
 @role_required('provider')
 def chat_reach(chat_id):
     """Who saving changes to these fields of an exercise reaches, in words
-    the save dialog shows (services/reach.py). POST {"final_phrase": ...} to
-    count the conversations that already have a new final message."""
+    the save dialog shows (services/reach.py)."""
     chat = db.get_or_404(FlowChat, chat_id)
     if chat.phase.flow.provider_id != current_user.id:
         abort(404)   # another researcher's: as if it didn't exist
-    data = (request.get_json(silent=True) or {}) if request.method == 'POST' else {}
-    return _reach_response(lambda: reach.for_chat(chat, _reach_fields(),
-                                                  final_message.checked(data.get('final_phrase'))))
+    return _reach_response(lambda: reach.for_chat(chat, _reach_fields()))
 
 
 @provider_bp.route("/api/provider/phases/<int:phase_id>/reach", methods=['GET'])

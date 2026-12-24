@@ -12,8 +12,8 @@ reaches"):
 - greeting, characters, Need help?, which guide, the Home message and the
   study pages are read live, at the next page load;
 - a group's name, description and order are read live, at once;
-- an exercise's final message works from the AI's next reply, and finishes
-  the conversations that already have it (services/final_message.py);
+- an exercise's final message works from the AI's next reply
+  (services/final_message.py);
 - what the AI is told (study instructions, persona, monitoring disclosure,
   the guide for the AI) is fixed when a conversation starts;
 - deleting hides the exercise or group from participants at once;
@@ -27,7 +27,7 @@ from sqlalchemy import exists
 
 from ..extensions import db
 from ..models import ChatTemplate, ChatWindow, Conversation, Message
-from . import exercise_copies, final_message, test_participants
+from . import exercise_copies, test_participants
 
 ENROLLMENT, UNSTARTED, PAGE_LOAD, AT_ONCE, GUIDE_AI, NEW_CONVERSATIONS, DELETE, SHOW, HIDE, FINAL_MESSAGE = (
     "enrollment", "unstarted", "page_load", "at_once", "guide_ai", "new_conversations", "delete", "show", "hide",
@@ -87,7 +87,8 @@ def _wording(rule, people, under_way, copies=(0, 0)):
     if rule == PAGE_LOAD:
         return f"Everyone who has it ({who}), the next time a page loads.", None
     if rule == FINAL_MESSAGE:
-        return f"Everyone who has it ({who}), from the AI's next reply.", None
+        return f"Everyone who has it ({who}), from the AI's next reply.", (
+            "Messages the AI has already sent don't count." if under_way else None)
     if rule == AT_ONCE:
         return f"Everyone in this group ({who}), at once.", None
     if rule == GUIDE_AI:
@@ -166,38 +167,11 @@ def phase_counts(phase):
     return _counts(ChatWindow.query.filter_by(phase_id=phase.id))
 
 
-def _finishing(flow_chat, phrase):
-    """What saving this final message does to the conversations that already
-    have it, or None when none do."""
-    people = [c.user_id for c, _ in final_message.already_sent(flow_chat, phrase)]
-    tests = test_participants.test_ids(set(people))
-    trying = sum(1 for user_id in people if user_id in tests)
-    going = len(people) - trying
-    if not people:
-        return None
-    if going:
-        also = f", and so {_verb(trying, 'does', 'do')} {_count(trying, 'test conversation')}" if trying else ""
-        have = f"{_count(going, 'conversation')} under way already {_verb(going, 'has', 'have')} this message{also}."
-    else:
-        have = f"{_count(trying, 'test conversation')} already {_verb(trying, 'has', 'have')} this message."
-    it = _verb(len(people), "It finishes", "They finish")
-    return f"{have} {it} when you save, which can't be undone."
-
-
-def for_chat(flow_chat, fields, final_phrase=None):
-    """Who changing these fields of a study-design exercise reaches.
-    final_phrase: the final message about to be saved, checked, to count the
-    conversations that already have it."""
+def for_chat(flow_chat, fields):
+    """Who changing these fields of a study-design exercise reaches."""
     # Test participants are left out, as in _counts (there are only a few).
-    report = _report(fields, CHAT_FIELDS, _chats_counts([flow_chat.id]),
-                     lambda: exercise_copies.counts(flow_chat, exclude=test_participants.test_ids()))
-    for change in report["changes"]:
-        if change["rule"] == FINAL_MESSAGE:
-            if final_phrase:
-                change["detail"] = _finishing(flow_chat, final_phrase)
-            else:
-                change["reaches"] = "Everyone who has it. Conversations no longer finish on their own."
-    return report
+    return _report(fields, CHAT_FIELDS, _chats_counts([flow_chat.id]),
+                   lambda: exercise_copies.counts(flow_chat, exclude=test_participants.test_ids()))
 
 
 def for_shared(kind, flow_chat_ids, fields):

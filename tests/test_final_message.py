@@ -5,10 +5,9 @@ from conftest import chat_completion, httpx, safety_plan_off, start_exercise
 
 from llm_chat.extensions import db
 from llm_chat.models import (AuditLog, ChatTemplate, Conversation, ExerciseVersion, FlowChat, Message,
-                             ProviderPatient, SystemPrompt, User)
+                             SystemPrompt)
 from llm_chat.routes.conversations import BLOCKED_REPLY
 from llm_chat.services import exercise_versions, final_message, participant_nav
-from llm_chat.services.conversation_end import end
 
 PHRASE = "you're done with the chat exercise"
 FINAL = "**Star:** Great job! That's everything, so **you’re done with the chat exercise!** Tonight, try it yourself."
@@ -203,107 +202,25 @@ def test_the_version_has_the_phrase_only_when_there_is_one(chatting):
 
 # ── Study Design ───────────────────────────────────────────────
 
-def past_reply(conv, text=FINAL, at=1_700_000_000.0):
-    db.session.add_all([Message(conversation_id=conv.id, role="user", content="All done.", timestamp=at - 5),
-                        Message(conversation_id=conv.id, role="assistant", content=text, timestamp=at),
-                        Message(conversation_id=conv.id, role="assistant", content=text, timestamp=at + 60)])
+def test_messages_already_sent_dont_count(chatting, login_as):
+    """Saving a phrase ends nothing. The save box says so when it matters."""
+    chatting.chat.final_phrase = None
+    db.session.add_all([Message(conversation_id=chatting.conv.id, role="user", content="All done.", timestamp=1_700_000_000.0),
+                        Message(conversation_id=chatting.conv.id, role="assistant", content=FINAL, timestamp=1_700_000_005.0)])
     db.session.commit()
-
-
-def without_a_phrase(d):
-    d.chat.final_phrase = None
-    db.session.commit()
-
-
-def reach(client, d, phrase):
-    resp = client.post(f"/api/provider/chats/{d.chat.id}/reach?fields=final_phrase", json={"final_phrase": phrase})
-    assert resp.status_code == 200, resp.get_json()
-    return resp.get_json()["changes"][0]
-
-
-def test_saving_a_phrase_finishes_the_conversations_that_already_have_it(chatting, login_as, make_user):
-    without_a_phrase(chatting)
-    other = make_user("pt-other")
-    db.session.add(ProviderPatient(provider_id=chatting.provider.id, patient_id=other.id))
-    db.session.commit()
-    chatting.enroll(other)
-    _, going = start_exercise(login_as, chatting, other)
-    past_reply(chatting.conv)
-    past_reply(going, "Shall we go on?")
-    updated = db.session.get(Conversation, chatting.conv.id).updated_at
-
     client = login_as(chatting.provider)
-    change = reach(client, chatting, PHRASE)
-    assert change["reaches"] == "Everyone who has it (2 participants), from the AI's next reply."
-    assert change["detail"] == ("1 conversation under way already has this message. It finishes when you save, "
-                                "which can't be undone.")
-    assert reason(chatting) is None                          # asking changes nothing
-
-    assert client.put(f"/api/provider/chats/{chatting.chat.id}", json={"final_phrase": PHRASE}).status_code == 200
-    db.session.expire_all()
-    done = db.session.get(Conversation, chatting.conv.id)
-    # Ended when the message was first sent, and still in its place in the list.
-    assert (done.end_reason, done.ended_at, done.updated_at) == ("completed", 1_700_000_000.0, updated)
-    assert db.session.get(Conversation, going.id).ended_at is None
-    entry = AuditLog.query.filter_by(action="flow_chat_updated").order_by(AuditLog.id.desc()).first()
-    assert '"conversations_finished": 1' in entry.details
-
-
-def test_only_this_exercises_open_conversations_finish(chatting, login_as):
-    """Not another exercise's, one that already ended, or one started over."""
-    without_a_phrase(chatting)
-    other = FlowChat(phase_id=chatting.phase.id, title="Meet Star", model_id=chatting.model.id, order_index=1)
-    db.session.add(other)
-    db.session.commit()
-    past_reply(chatting.conv)
-    client = login_as(chatting.provider)
-    client.put(f"/api/provider/chats/{other.id}", json={"final_phrase": PHRASE})
+    path = f"/api/provider/chats/{chatting.chat.id}"
+    change, = client.get(f"{path}/reach?fields=final_phrase").get_json()["changes"]
+    assert (change["reaches"], change["detail"]) == (
+        "Everyone who has it (1 participant), from the AI's next reply.",
+        "Messages the AI has already sent don't count.")
+    assert client.put(path, json={"final_phrase": PHRASE}).status_code == 200
     assert reason(chatting) is None
 
-    end(db.session.get(Conversation, chatting.conv.id), Conversation.TURN_LIMIT)
-    db.session.commit()
-    assert reach(client, chatting, PHRASE)["detail"] is None
-    client.put(f"/api/provider/chats/{chatting.chat.id}", json={"final_phrase": PHRASE})
-    assert reason(chatting) == "turn_limit"
 
-
-def test_saving_something_else_looks_at_no_messages(chatting, login_as, monkeypatch):
-    monkeypatch.setattr(final_message, "already_sent", lambda *args: pytest.fail("read the messages"))
-    client = login_as(chatting.provider)
-    path = f"/api/provider/chats/{chatting.chat.id}"
-    assert client.put(path, json={"title": "Meet Sky again", "final_phrase": PHRASE}).status_code == 200
-    assert client.put(path, json={"final_phrase": ""}).status_code == 200
-
-
-def test_test_participants_conversations_are_counted_apart(chatting, login_as):
-    without_a_phrase(chatting)
-    client = login_as(chatting.provider)
-    test = client.post("/api/provider/study/test-participants", json={"password": "Testing-Pass1"}).get_json()
-    _, trying = start_exercise(login_as, chatting, db.session.get(User, test["id"]))
-    past_reply(trying)
-    client = login_as(chatting.provider)
-    assert reach(client, chatting, PHRASE)["detail"] == (
-        "1 test conversation already has this message. It finishes when you save, which can't be undone.")
-    past_reply(chatting.conv)
-    client = login_as(chatting.provider)
-    assert reach(client, chatting, PHRASE)["detail"] == (
-        "1 conversation under way already has this message, and so does 1 test conversation. They finish when "
-        "you save, which can't be undone.")
-
-
-def test_clearing_or_mistyping_a_phrase_before_saving(chatting, login_as):
-    client = login_as(chatting.provider)
-    change = reach(client, chatting, "")
-    assert change["reaches"] == "Everyone who has it. Conversations no longer finish on their own."
-    resp = client.post(f"/api/provider/chats/{chatting.chat.id}/reach?fields=final_phrase",
-                       json={"final_phrase": "great job"})
-    assert resp.status_code == 400 and "at least 12" in resp.get_json()["error"]
-
-
-def test_another_researcher_cant_ask_or_set(chatting, login_as, make_user):
+def test_another_researcher_cant_set_it(chatting, login_as, make_user):
     client = login_as(make_user("prov-other", role="provider"))
     path = f"/api/provider/chats/{chatting.chat.id}"
-    assert client.post(f"{path}/reach?fields=final_phrase", json={"final_phrase": PHRASE}).status_code == 404
     assert client.put(path, json={"final_phrase": PHRASE}).status_code == 404
 
 

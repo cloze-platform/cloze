@@ -23,7 +23,7 @@ The admin decides what a server allows, and each study decides what it uses.
   - When a reply has those words, the participant sees the reply, can't send more messages, and the exercise shows as finished with its check mark.
   - The wording has to match. Capitals, bold, the style of quotes, and punctuation around it don't matter.
   - It works in conversations already under way. If the ending is rewritten during a study, conversations that started with the old instructions still end the old way.
-  - Conversations that already have the message finish when it's saved. The save box says how many first, because it can't be undone.
+  - Messages sent before the words were set don't count. A conversation that already has the final message finishes the next time the AI sends it.
   - Study Design warns when the words aren't in the exercise's instructions.
   - The export's `end_reason` is `completed` for these conversations, and the exercise version records the words.
 - **Study settings › Participants:** each study turns on or off its safety plan, participants' own things to avoid, and the Notebook.

@@ -43,16 +43,8 @@ export function renderExercise(app, found, tab) {
     const fields = draft.fields.filter((f) => !f.startsWith('_'));
     const items = [];
     if (fields.length) {
-      const path = `/api/provider/chats/${exercise.id}/reach?fields=${fields.join(',')}`;
-      // A new final message is sent too: the report counts the conversations that already have it.
-      try {
-        const report = fields.includes('final_phrase')
-          ? await api('POST', path, { final_phrase: draft.value('final_phrase') }) : await get(path);
-        items.push(...reachItems(report, FIELD_NAMES));
-      } catch (e) {
-        toast(e.message);
-        return false;
-      }
+      const report = await get(`/api/provider/chats/${exercise.id}/reach?fields=${fields.join(',')}`);
+      items.push(...reachItems(report, FIELD_NAMES));
     }
     items.push(...(extraItems || []));
     const intro = `${count(exercise.participants, 'participant')} ${exercise.participants === 1 ? 'has' : 'have'} this exercise · ${count(exercise.under_way, 'conversation')} under way.`;
