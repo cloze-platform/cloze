@@ -85,8 +85,7 @@ def problems(provider_id, model, flow_chat=None, allowed=False):
 
 
 def chat_problems(flow_chat, allowed=False):
-    """problems() for a study-design exercise, as the researcher's outline
-    shows it: with its final message checked too."""
+    """problems() for a study-design exercise, and its final message."""
     provider_id = flow_chat.phase.flow.provider_id
     found = problems(provider_id, flow_chat.model, flow_chat, allowed)
     if final_message.missing_from_instructions(flow_chat, provider_id):

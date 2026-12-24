@@ -1277,8 +1277,7 @@ def update_flow_chat(chat_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 400
 
-    # Copies nobody has started follow the exercise (services/exercise_copies.py),
-    # including copies made before 0.9.0 that were left behind.
+    # Copies nobody has started follow the exercise.
     followed = exercise_copies.follow(chat) if set(data) & set(exercise_copies.COPIED) else 0
     changes = audit_changes(before, chat)
     if changes or followed:
@@ -1307,9 +1306,8 @@ def preview_chat_prompt(chat_id):
     them. Nothing is saved. Optional keys: system_prompt_id,
     custom_system_prompt, study_instructions, persona, guide_id,
     guide_to_model, final_phrase. The participant's safety plan isn't
-    included; "clinical" says whether one would be. "final_message_found" says
-    whether the instructions have the exercise's final message (null: it has
-    none)."""
+    included; "clinical" says whether one would be. "final_message_found" is
+    null when the exercise has no final message."""
     from types import SimpleNamespace
 
     from prompts.composer import compose_sections

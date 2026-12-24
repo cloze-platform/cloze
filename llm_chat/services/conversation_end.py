@@ -51,9 +51,8 @@ def end(conversation, reason, at=None):
 
 
 def restart(conversation):
-    """End the conversation as restarted, even if it already ended: a new one
-    takes its place (services/participant_nav.py). One that had ended keeps
-    its time. Doesn't commit."""
+    """End the conversation as restarted. One that had already ended keeps its
+    time. Doesn't commit."""
     if end(conversation, Conversation.RESTARTED):
         return
     db.session.execute(

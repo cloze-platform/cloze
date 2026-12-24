@@ -443,8 +443,7 @@ def send_message(conversation_id):
     # Near the limit, the model is told how many turns are left. The notice
     # is sent after the history, not added to the instructions, so the start
     # of the request stays the same and the provider's cache keeps working.
-    # An exercise with a final message ends the way its instructions say, not
-    # the way the notice does.
+    # With a final message, the instructions say how to end, not the notice.
     turns_remaining = None
     turn_notice = None
     final_phrases = final_message.phrases_for(conversation, template)

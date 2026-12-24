@@ -261,10 +261,8 @@
       var shownIn = addReply(data);
       updateTurns(data.turns_remaining);
       scrollDown();
-      // The reply ended the exercise (its final message, or the last turn):
-      // show it as finished, once the reply is all shown. The page then goes
-      // to the end of the chat, not back to where it was scrolled: the
-      // finished panel is taller than the reply box and would cover the reply.
+      // The exercise ended: show it as finished once the reply is all shown,
+      // at the end of the chat, so the finished panel doesn't cover the reply.
       if (data.ended) {
         setTimeout(function () {
           if ("scrollRestoration" in history) history.scrollRestoration = "manual";

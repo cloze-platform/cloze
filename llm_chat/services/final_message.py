@@ -1,14 +1,8 @@
-"""An exercise's final message: words the research team picks from the message
-its AI ends with (FlowChat.final_phrase). When a reply the model wrote has
-them, the conversation ends as completed (services/conversation_end.py).
+"""An exercise's final message (FlowChat.final_phrase): when a reply the model
+wrote has these words, the conversation ends as completed.
 
-The phrase is read live, so it works in conversations already under way. A
-conversation keeps the instructions it started with, though: if those don't
-have the current phrase, the phrase it started with
-(services/exercise_versions.py) counts too.
-
-Only the wording has to match: capitals, Markdown, the style of quotes and
-dashes, spacing, and punctuation around the phrase don't matter.
+The phrase is read live, but a conversation keeps the instructions it started
+with. If those don't have the current phrase, the one it started with counts too.
 """
 import re
 import unicodedata
@@ -88,8 +82,7 @@ def finishes(reply, phrases):
 
 
 def in_instructions(phrase, sections):
-    """Whether the instructions (compose_sections) have the phrase. If they
-    don't, the AI may never say it."""
+    """Whether the instructions (compose_sections) have the phrase."""
     return any(contains(section.text, phrase) for section in sections)
 
 
